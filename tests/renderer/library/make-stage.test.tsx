@@ -30,7 +30,17 @@ const nothing: BridgeData = { past: [], sessions: [], waiting: [], inbox: { stat
 type Drafts = NonNullable<BridgeData["templateDrafts"]>;
 const BLANK = "2a1d3e4f-5b6c-4d7e-8f90-1a2b3c4d5e6f";
 const blank = (): Drafts[number] => ({
-  ...{ id: BLANK, asked: "", of: null, folder: null, title: null, drawn: false, problem: null, changed: NOW },
+  ...{
+    id: BLANK,
+    asked: "",
+    of: null,
+    untouched: false,
+    folder: null,
+    title: null,
+    drawn: false,
+    problem: null,
+    changed: NOW,
+  },
   ...{ dsl: "", shown: null, others: [], mine: false },
 });
 

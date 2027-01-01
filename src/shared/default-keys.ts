@@ -36,6 +36,7 @@ export const DEFAULT_KEYS = {
   "home.worktree": "Mod+T",
   "library.view": "V",
   "library.find": "/",
+  "library.edit": "E",
   "library.rename": "F2",
   "library.delete": "Mod+Backspace",
   "library.save": "Mod+S",

@@ -18,16 +18,20 @@ import { type KitTab, type ShelfTab, shelfTab, templateKey } from "./place.js";
 /** A template on its shelf, with the macros of its kit, which its surface may use; none for one of your own. */
 export type Row = { at: TemplateRef; key: string; template: Template; macros: MacroSet };
 
+/** Where a template's file is, as its shelf has it. */
+export const fileOf = (at: TemplateRef): string =>
+  at.shelf === "own" ? `Yours · ${at.file}` : `.moonvane/surfaces/${at.file}`;
+
 /** A kit's macros from the text main read of them; none while it has none, or its file has a mistake. */
-const macrosOf = (source: string | undefined): MacroSet =>
-  source === undefined ? NO_MACROS : parseMacros(source).macros;
+export const macrosOf = (source: string | null | undefined): MacroSet =>
+  source === undefined || source === null ? NO_MACROS : parseMacros(source).macros;
 
 /** A mistake in a template's source, and where. */
 export type Mistake = { line: number; col: number; message: string };
 
-/** What keeps a surface from starting from `source`, as main finds it when it lists a draft. */
-export function mistakesIn(source: string): Mistake[] {
-  const { surface, diagnostics } = parseAndValidateSurface(source);
+/** What keeps a surface from starting from `source`, which may use `macros`, as main finds it when it lists a draft. */
+export function mistakesIn(source: string, macros: MacroSet): Mistake[] {
+  const { surface, diagnostics } = parseAndValidateSurface(source, macros);
   const found = diagnostics
     .filter((d) => d.severity === "error")
     .map(({ line, col, message }) => ({ line, col, message }));

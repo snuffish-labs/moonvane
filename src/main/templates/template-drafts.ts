@@ -136,6 +136,9 @@ export function dropBlank(dir: string, id: string): void {
   if (kept && isBlank(kept)) dropDraft(dir, id);
 }
 
+/** One that changes a template, in which nothing was changed or asked yet. */
+const isUntouched = ({ asked, dsl, of }: Kept): boolean => asked === "" && dsl === of?.was;
+
 /**
  * The draft that changes the template at `path`, which holds `text`: the one there is, else a new one. One in which
  * nothing was changed or asked yet takes the template as it is now.
@@ -145,8 +148,7 @@ export function draftOfTemplate(dir: string, path: string, text: string): string
   const fresh = { dsl: text, of: { path, was: text } };
   if (id === null) return begin(dir, { asked: "", ...fresh });
   const kept = readDraft(dir, id);
-  if (kept.asked === "" && kept.dsl === kept.of?.was && kept.dsl !== text)
-    keep(draftPath(dir, id), { ...kept, ...fresh });
+  if (isUntouched(kept) && kept.dsl !== text) keep(draftPath(dir, id), { ...kept, ...fresh });
   return id;
 }
 
@@ -307,11 +309,15 @@ export function beginTalk(dir: string, id: string, words: string | null): string
 /** Removes the draft `id` for good: for one that was saved as a template. */
 export const dropDraft = (dir: string, id: string): void => rmSync(draftPath(dir, id));
 
-/** What the window lists of the surface drawn so far, but for what is wrong with it. Read as text and never run. */
-function drawnIn(dsl: string): Pick<TemplateDraft, "title" | "drawn"> {
-  if (dsl.trim() === "") return { title: null, drawn: false };
+/**
+ * What the window lists of the surface drawn so far, but for what is wrong with it. Read as text and never run. A change
+ * to a template has its template's name, as its shelf lists that.
+ */
+function drawnIn({ dsl, of }: Kept): Pick<TemplateDraft, "title" | "drawn"> {
+  const drawn = dsl.trim() !== "";
   const { surface } = parseAndValidateSurface(dsl);
-  return { title: surface ? extractSurfaceSummary(surface).title : null, drawn: true };
+  const title = drawn && surface ? extractSurfaceSummary(surface).title : null;
+  return { title: of ? (saidOf(dsl).template ?? title ?? basename(of.path)) : title, drawn };
 }
 
 /** Which template a draft changes, by its file's path or null for a new one, and what is wrong with its source. */
@@ -324,13 +330,18 @@ function draftIn(dir: string, id: string, look: Looked): TemplateDraft | null {
   if (stat === undefined) return null;
   const changed = stat.mtimeMs;
   try {
-    const { asked, dsl, of, talk } = keptIn(path);
-    return { id, asked, folder: talk?.cwd ?? null, changed, ...drawnIn(dsl), ...look(of?.path ?? null, dsl) };
+    const kept = keptIn(path);
+    const { asked, dsl, of, talk } = kept;
+    return {
+      ...{ id, asked, folder: talk?.cwd ?? null, changed, untouched: isUntouched(kept) },
+      ...drawnIn(kept),
+      ...look(of?.path ?? null, dsl),
+    };
   } catch (err) {
     // It lists all the same, so that you can delete it.
     const message = err instanceof Error ? err.message : String(err);
     const problem = { message, line: null, col: null };
-    return { id, asked: "", folder: null, title: null, drawn: false, changed, of: null, problem };
+    return { id, asked: "", folder: null, title: null, drawn: false, changed, of: null, untouched: false, problem };
   }
 }
 

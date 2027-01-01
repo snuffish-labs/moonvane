@@ -5,7 +5,7 @@
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { KIT_DIR, readTemplate, templateProblem, writeTemplate } from "@moonvane/core/surface-kit";
+import { KIT_DIR, macrosText, readTemplate, templateProblem, writeTemplate } from "@moonvane/core/surface-kit";
 import type { DraftDrawn, TemplateRef } from "../../shared/templates.js";
 import { refOf } from "./serve-templates.js";
 import {
@@ -103,6 +103,16 @@ export function serveTemplateDrafts(deps: {
     shelves.dirOf(at);
     return at.shelf === "project" ? at.folder : null;
   };
+  /** The text of the macros the template `at` may use; null without any. */
+  const macrosOf = (at: TemplateRef): string | null => {
+    try {
+      const kit = kitFor(at);
+      return kit && macrosText(kit);
+    } catch {
+      // A shelf that isn't read gives none: the list says why on the draft.
+      return null;
+    }
+  };
   /** A draft is checked as what it is saved as: a change to a project's template with the macros of its kit. */
   const look = (path: string | null, dsl: string) => {
     const of = path === null ? null : refAt(path);
@@ -136,8 +146,8 @@ export function serveTemplateDrafts(deps: {
 
   handle("template-drafts:list", () => listDrafts(dir, look));
   handle("template-drafts:read", (id) => {
-    const { dsl, shown, others, mine } = readDraft(dir, idOf(id));
-    return { dsl, shown, others, mine };
+    const { dsl, shown, others, mine, of } = readDraft(dir, idOf(id));
+    return { dsl, shown, others, mine, macros: of && macrosOf(refAt(of.path)) };
   });
   handle("template-drafts:talk", (id, cwd, asks) => {
     const draft = idOf(id);

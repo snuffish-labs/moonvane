@@ -50,6 +50,14 @@ const blocksIn = (nodes: readonly DslNode[]): string[] =>
     .filter((n) => !QUIET.has(n.kind))
     .flatMap((n) => (HOLDS.has(n.kind) && n.children.length > 0 ? blocksIn(n.children) : [named(n)]));
 
+/** What a template's file says it is for, in the lines it begins with; null when it doesn't. */
+export function whenIn(source: string): string | null {
+  const lines = source.split("\n");
+  const starts = lines.findIndex((line) => !/^\s*($|#|\/\/)/.test(line));
+  const head = starts < 0 ? lines : lines.slice(0, starts);
+  return head.map((line) => /^\s*#\s*when:\s*(.*\S)/.exec(line)?.[1]).find((says) => says !== undefined) ?? null;
+}
+
 const MOST = 4;
 
 /** What the surface `dsl` shows, block by block; null for one that isn't drawn or can't be read. */

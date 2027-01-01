@@ -396,13 +396,15 @@ export function NameAndSave(props: {
   onOpen: (open: boolean) => void;
   variant: "primary" | "quiet";
   align: "start" | "end";
-  kbd: string;
+  /** What the button says, for a draft that has a template already. */
+  name?: string;
+  kbd?: string;
 }) {
-  const { cwd, surface, data, save, onSaved, open, onOpen, variant, align, kbd } = props;
+  const { cwd, surface, data, save, onSaved, open, onOpen, variant, align, name = "Name and save", kbd } = props;
   if (!surface)
     return (
-      <Button variant={variant} kbd={kbd} disabled>
-        Name and save
+      <Button variant={variant} {...(kbd && { kbd })} disabled>
+        {name}
       </Button>
     );
   return (
@@ -410,8 +412,8 @@ export function NameAndSave(props: {
       {...{ open, onOpen, variant, align }}
       label={
         <>
-          Name and save
-          <Kbd keys={kbd} />
+          {name}
+          {kbd && <Kbd keys={kbd} />}
         </>
       }
       sheet={{ cwd, surface, data, save: (_host, _dsl, as) => save(as), isDraft: true, onSaved }}

@@ -9,8 +9,11 @@ export type KitTab = "macros" | "tokens";
  */
 export type ShelfTab = "all" | "drafts" | "own" | `project ${string}` | KitTab;
 
-/** What you make in place of the shelves: a template you have said nothing of yet, or a draft by its id. */
-export type Making = { draft: string | null };
+/**
+ * What you make in place of the shelves: a template you have said nothing of yet, or a draft by its id. `back` is where
+ * you were when you began to change a template, which is where leaving goes.
+ */
+export type Making = { draft: string | null; back?: Pick<LibraryAt, "shelf" | "query" | "picked"> };
 
 /**
  * Where you are in the Library: the shelf, what you search for, the template picked last, by its key, or the draft, by
@@ -28,6 +31,12 @@ export const makeIn = (draft: string | null) =>
 /** The Library's Drafts shelf, at a draft by its id. */
 export const draftIn = (picked: string) =>
   ({ view: "library", shelf: "drafts", query: "", making: null, picked }) as const;
+
+/** The Library's view for making a template, on the draft that changes the one at `at`. */
+export const editIn = (draft: string, at: TemplateRef) => {
+  const back = { shelf: "all", query: "", picked: templateKey(at) } as const;
+  return { view: "library", ...back, shelf: "drafts", making: { draft, back } } as const;
+};
 
 /** A shelf's tab. */
 export const shelfTab = (at: ShelfRef): ShelfTab => (at.shelf === "own" ? "own" : `project ${at.folder}`);

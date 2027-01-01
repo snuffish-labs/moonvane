@@ -4,7 +4,7 @@
 
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { TemplateDraftsBridge } from "../../../shared/ipc.js";
-import type { TemplateDraft } from "../../../shared/templates.js";
+import type { SaveAs, TemplateDraft } from "../../../shared/templates.js";
 import { Button } from "../../../ui/components/Button.js";
 import { type KeyHint, KeysFooter } from "../../../ui/components/KeysFooter.js";
 import { isAside, layerOpen } from "../../../ui/sheet-open.js";
@@ -15,11 +15,14 @@ import type { SessionViews } from "../../session/session-views.js";
 import { NameAndSave } from "../../surface/SaveTemplateButton.js";
 import { shortPath } from "../../window/sessions.js";
 import { type Drew, draftTitle } from "../read-drafts.js";
+import { fileOf } from "../shelves.js";
 import { BeforeMistake, type Bench, BenchSide, fixOf, NothingDrawn, Picture, SourceSays, useBench } from "./bench.js";
+import { type Change, ChangeFailed, useChange } from "./change.js";
 import "./make.css";
 import { ViewSteps } from "./Steps.js";
 import { Talk } from "./Talk.js";
 import { Segments, TryWith } from "./TryWith.js";
+import { useGone } from "./use-gone.js";
 
 /** What making a template takes of the window. */
 export type Maker = {
@@ -42,39 +45,32 @@ const SIDES = [
   ["asks", "What it asks for"],
 ] as const;
 
-/** The folder Claude works in when a talk begins: the one you were last in, or another you pick. */
-function useFolder(maker: Maker) {
+/**
+ * The folder Claude works in when a talk begins: the project of the template it changes, `of`, else the one you were last
+ * in, or another you pick.
+ */
+function useFolder(maker: Maker, of: TemplateDraft["of"]) {
+  const its = of?.shelf === "project" ? of.folder : null;
   const [picked, setPicked] = useState<string | null>(null);
   const pick = async (): Promise<string | null> => {
     const to = await maker.pickFolder();
     if (to !== null) setPicked(to);
     return to;
   };
-  return { folder: picked ?? maker.folder, last: picked === null, pick };
+  const why = picked !== null ? "" : its === null ? ", the folder you were last in," : ", the template's project,";
+  return { folder: picked ?? its ?? maker.folder, why, pick };
 }
 type Folder = ReturnType<typeof useFolder>;
 
-/** Whether you left the view: what it began goes on, and has no place there to say how it ended. */
-function useGone() {
-  const gone = useRef(false);
-  useEffect(() => {
-    gone.current = false;
-    return () => {
-      gone.current = true;
-    };
-  }, []);
-  return gone;
-}
-
 /** Where Claude will work, with the way to another folder. */
-function WorksIn({ folder, last, pick, onError }: Folder & { onError: (why: string) => void }) {
+function WorksIn({ folder, why, pick, onError }: Folder & { onError: (why: string) => void }) {
   const change = () => void pick().catch((err: unknown) => onError(`Couldn't pick a folder: ${errorText(err)}`));
   return (
     <div className="kd-make-folder">
       <p>
         {folder === null
           ? "Pick the folder Claude works in. It can use that project's macros and tokens."
-          : `Claude works in ${shortPath(folder)}${last ? ", the folder you were last in," : ""} and can use its macros and tokens.`}
+          : `Claude works in ${shortPath(folder)}${why} and can use its macros and tokens.`}
       </p>
       <Button variant="quiet" onClick={change}>
         {folder === null ? "Pick a folder" : "Another folder"}
@@ -157,7 +153,7 @@ export function NewTemplate(props: {
   const [words, setWords] = useState("");
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const folder = useFolder(maker);
+  const folder = useFolder(maker, null);
   const view = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => box.current?.focus(), []);
@@ -275,8 +271,11 @@ function useTalk(maker: Maker, bench: Bench, folder: Folder, failed: string | nu
   const gone = useGone();
   const open = useOpen(views, draft.id);
   const begins = draft.folder === null && !open;
-  /** Does `act` with the draft's session, which has the draft as it is here. One at a time; what fails is said at the box. */
-  const withSession = (what: string, act: (id: string) => Promise<void> | void) => {
+  /**
+   * Does `act` with the draft's session, which has the draft as it is here. One at a time; what fails is said at the box.
+   * `asks` is what a talk begins with, in place of what the draft has.
+   */
+  const withSession = (what: string, act: (id: string) => Promise<void> | void, asks?: string) => {
     if (asking) return;
     setAsking(true);
     setError(null);
@@ -284,7 +283,7 @@ function useTalk(maker: Maker, bench: Bench, folder: Folder, failed: string | nu
       const cwd = draft.folder ?? folder.folder ?? (await folder.pick());
       if (cwd === null) return;
       await source.flush();
-      await act(await drafts.talk(draft.id, cwd));
+      await act(await drafts.talk(draft.id, cwd, asks));
     };
     go()
       .catch((err: unknown) => {
@@ -294,14 +293,21 @@ function useTalk(maker: Maker, bench: Bench, folder: Folder, failed: string | nu
       })
       .finally(() => setAsking(false));
   };
-  const ask = (message: string) =>
-    withSession("ask Claude", async (id) => {
-      if (message.trim() !== "") await views.sendWhenRunning(id, message);
-      setWords((was) => (was === message ? "" : was));
-    });
+  const ask = (message: string) => {
+    // A change to a template has nothing asked before its talk, which your words begin.
+    const first = begins && draft.of !== null;
+    withSession(
+      "ask Claude",
+      async (id) => {
+        if (message.trim() !== "" && !first) await views.sendWhenRunning(id, message);
+        setWords((was) => (was === message ? "" : was));
+      },
+      first ? message : undefined,
+    );
+  };
   return {
     ...{ box, words, setWords, asking, error, setError, open, begins, ask },
-    can: !asking && (words.trim() !== "" || begins),
+    can: !asking && (words.trim() !== "" || (begins && draft.of === null)),
     show: () => withSession("show it as a session", (id) => (gone.current ? undefined : onSession(id))),
     /** Puts the start of a message in the box, for you to go on with. */
     write: (start: string) => {
@@ -309,6 +315,88 @@ function useTalk(maker: Maker, bench: Bench, folder: Folder, failed: string | nu
       box.current?.focus();
     },
   };
+}
+
+/** What stands over the bench: what you are at, and that it is kept. */
+function headOf({ of }: TemplateDraft, changed: boolean): string {
+  if (!of) return "New template · a draft, kept as you go";
+  return `Edit template · ${changed ? "changed, kept as a draft" : "nothing changed yet"}`;
+}
+
+/** What the picture is of, for a change that Claude named no other data to try with. */
+function LooksNow({ bench }: { bench: Bench }) {
+  const { draft, drawn, mistakes } = bench;
+  if (!draft.of || drawn?.others.length !== 0 || mistakes.length > 0) return null;
+  return <h3 className="kd-library-panel-head">How it looks, with example numbers</h3>;
+}
+
+/** What stands under the picture's title: where the draft goes, and that the picture follows its source. */
+function metaOf({ of }: TemplateDraft, empty: boolean): string {
+  const goes = of ? fileOf(of) : "A draft, not saved yet";
+  return empty ? goes : `${goes} · follows the source as you type`;
+}
+
+/**
+ * The view's foot: what you go on with later, and Save. A new template is named and given a shelf there; a change is let
+ * go, or saved in its template's place.
+ */
+function Foot(props: {
+  maker: Maker;
+  mac: boolean;
+  bench: Bench;
+  talk: ReturnType<typeof useTalk>;
+  change: Change;
+  cwd: string | null;
+  saving: boolean;
+  onSaving: (open: boolean) => void;
+  onLeave: () => void;
+  onSaved: (said: string) => void;
+}) {
+  const { maker, mac, bench, talk, change, cwd, saving, onSaving, onLeave, onSaved } = props;
+  const { draft, source, surface, data } = bench;
+  const kbd = useKeys(mac)("library.save");
+  const numbered = talk.open ? maker.keyOf(talk.open.snap.info.id) : undefined;
+  const saveAs = async (as: SaveAs) => {
+    await source.flush();
+    return maker.drafts.save(draft.id, cwd, as);
+  };
+  const { save, discard } = change;
+  return (
+    <>
+      <ChangeFailed {...{ change, bench, cwd, onSaved }} save={saveAs} />
+      <div className="kd-library-actions">
+        {draft.of && (
+          <Button variant="quiet" disabled={!discard} onClick={() => discard?.()}>
+            Discard the change
+          </Button>
+        )}
+        <span className="kd-library-actions-gap" />
+        <Button variant="quiet" kbd="Esc" onClick={onLeave}>
+          Finish later
+        </Button>
+        {/* A change has no session before you asked for something. */}
+        {!(draft.of && talk.begins) && (
+          <Button variant="secondary" {...(numbered && { kbd: numbered })} disabled={talk.asking} onClick={talk.show}>
+            Show as a session
+          </Button>
+        )}
+        {draft.of ? (
+          <Button variant="primary" kbd={kbd} disabled={!save} onClick={() => save?.()}>
+            Save
+          </Button>
+        ) : (
+          <NameAndSave
+            {...{ cwd, surface, data, onSaved, kbd }}
+            save={saveAs}
+            open={saving}
+            onOpen={onSaving}
+            variant="primary"
+            align="end"
+          />
+        )}
+      </div>
+    </>
+  );
 }
 
 /** The view on a draft. */
@@ -324,46 +412,59 @@ export function MakeTemplate(props: {
   onSaved: (said: string) => void;
 }) {
   const { maker, draft, drew, mac, divider, failed, onLeave, onSaved } = props;
+  const { of } = draft;
   const chips = useKeys(mac);
-  const folder = useFolder(maker);
+  const folder = useFolder(maker, of);
   const bench = useBench(maker.drafts, draft, drew, maker.notice);
   const talk = useTalk(maker, bench, folder, failed);
-  const [side, setSide] = useState<(typeof SIDES)[number][0]>("steps");
+  const change = useChange(maker.drafts, bench, onSaved, maker.notice);
+  const [side, setSide] = useState<(typeof SIDES)[number][0]>(of ? "source" : "steps");
   const [saving, setSaving] = useState(false);
   const view = useRef<HTMLDivElement>(null);
-  const { source, surface, data, drawn, empty, mistakes } = bench;
+  // A template you change is there already, so what you came for is its source.
+  const begin = useRef(of !== null);
+  useEffect(() => {
+    if (begin.current) view.current?.querySelector<HTMLElement>('[role="textbox"]')?.focus();
+  }, []);
+  const { source, surface, drawn, empty, mistakes } = bench;
   const { words, asking, open } = talk;
   const cwd = draft.folder ?? folder.folder;
-  const numbered = open ? maker.keyOf(open.snap.info.id) : undefined;
   useMakeKeys(view, {
     ask: talk.can ? () => talk.ask(words) : null,
-    save: surface ? () => setSaving(true) : null,
+    save: of ? change.save : surface ? () => setSaving(true) : null,
     leave: onLeave,
   });
   return (
     <Layout
       view={view}
       title={draftTitle(draft)}
-      meta={empty ? "A draft, not saved yet" : "A draft, not saved yet · follows the source as you type"}
+      meta={metaOf(draft, empty)}
       divider={divider}
       hints={[
         [[modKey(mac, "↵")], "ask Claude"],
-        [[chips("library.save")], "name and save"],
+        [[chips("library.save")], of ? "save" : "name and save"],
         ...(side === "source" ? [[[modKey(mac, "Z")], "undo"] as const] : []),
         [["Esc"], "finish later"],
       ]}
       left={
         <>
           <header className="kd-make-head">
-            <h2 className="kd-library-panel-head">New template · a draft, kept as you go</h2>
+            <h2 className="kd-library-panel-head">{headOf(draft, change.changed)}</h2>
             <Segments label="Show" value={side} choices={SIDES} onPick={setSide} />
           </header>
-          <BenchSide {...{ side, bench }} strip onChange={talk.write} onName={() => setSaving(true)} />
+          <BenchSide
+            {...{ side, bench }}
+            strip
+            onChange={talk.write}
+            onName={() => setSaving(true)}
+            onSource={() => setSide("source")}
+          />
           <SourceSays bench={bench} />
           <Talk
             {...{ words, asking, mac }}
             maker={open}
             asked={draft.asked}
+            changes={of !== null}
             box={talk.box}
             onWords={talk.setWords}
             offers={mistakes.slice(0, 1).map((one) => fixOf(one, source.text))}
@@ -373,32 +474,13 @@ export function MakeTemplate(props: {
             onSession={talk.show}
           />
           {talk.begins && <WorksIn {...folder} onError={talk.setError} />}
-          <div className="kd-library-actions">
-            <span className="kd-library-actions-gap" />
-            <Button variant="quiet" kbd="Esc" onClick={onLeave}>
-              Finish later
-            </Button>
-            <Button variant="secondary" {...(numbered && { kbd: numbered })} disabled={asking} onClick={talk.show}>
-              Show as a session
-            </Button>
-            <NameAndSave
-              {...{ cwd, surface, data, onSaved }}
-              save={async (as) => {
-                await source.flush();
-                return maker.drafts.save(draft.id, cwd, as);
-              }}
-              open={saving}
-              onOpen={setSaving}
-              variant="primary"
-              align="end"
-              kbd={chips("library.save")}
-            />
-          </div>
+          <Foot {...{ maker, mac, bench, talk, change, cwd, saving, onLeave, onSaved }} onSaving={setSaving} />
         </>
       }
       right={
         <>
           {drawn && !empty && <TryWith drawn={drawn} set={bench.set} onSet={bench.setSet} />}
+          <LooksNow bench={bench} />
           <BeforeMistake bench={bench} />
           <Picture bench={bench} />
         </>

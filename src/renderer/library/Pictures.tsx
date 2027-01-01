@@ -115,12 +115,14 @@ export function Pictures(props: {
   shown: Row | undefined;
   now: number;
   sources: ReadonlyMap<string, Source>;
+  /** What a template is for, or that a change to it waits. */
+  saysOf: (row: Row) => string | null;
   /** What a shelf says in place of templates it can't show. */
   notes: (group: Group) => ReactNode;
   onPick: (row: Row) => void;
   menuOf: (row: Row) => readonly (readonly (MenuAction | MenuSubmenu)[])[];
 }) {
-  const { groups, shown, now, sources, notes, onPick, menuOf } = props;
+  const { groups, shown, now, sources, saysOf, notes, onPick, menuOf } = props;
   return (
     <CardShelves>
       {groups.map((group) => (
@@ -129,7 +131,7 @@ export function Pictures(props: {
             <Card
               key={row.key}
               name={row.template.name}
-              words={row.template.when}
+              words={saysOf(row)}
               age={usedAgo(row.template.used, now)}
               picture={pictureOf(row, sources.get(row.key))}
               picked={row.key === shown?.key}

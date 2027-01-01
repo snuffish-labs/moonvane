@@ -103,7 +103,7 @@ const inSession: BridgeData = {
 };
 /** The same once you started over: a draft with nothing said in it yet. */
 const BLANK = "2a1d3e4f-5b6c-4d7e-8f90-1a2b3c4d5e6f";
-const nothing = { asked: "", of: null, folder: null, title: null, drawn: false, problem: null };
+const nothing = { asked: "", of: null, untouched: false, folder: null, title: null, drawn: false, problem: null };
 const startedOver: BridgeData = {
   ...inSession,
   templateDrafts: [

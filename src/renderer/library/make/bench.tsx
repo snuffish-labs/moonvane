@@ -1,24 +1,22 @@
 // The bench a template's draft is made on (plan LB11): its picture, its steps, its source and what it asks for.
 
-import { NO_MACROS, parseAndValidateSurface, printedData } from "@moonvane/dsl";
-import { useMemo, useState } from "react";
+import { type MacroSet, parseAndValidateSurface, printedData } from "@moonvane/dsl";
+import { useCallback, useMemo, useState } from "react";
 import type { TemplateDraftsBridge } from "../../../shared/ipc.js";
 import type { TemplateDraft } from "../../../shared/templates.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Drawn } from "../Drawn.js";
 import { type Drew, draftTitle, isBlank } from "../read-drafts.js";
-import { type Mistake, mistakesIn } from "../shelves.js";
+import { type Mistake, macrosOf, mistakesIn, withMacros } from "../shelves.js";
 import { SourceField } from "./SourceField.js";
 import { StepLines, ViewSteps } from "./Steps.js";
 import { triedWith } from "./TryWith.js";
 import { useSource } from "./use-source.js";
-import { asksFor } from "./words.js";
+import { asksFor, whenIn } from "./words.js";
 
-const isWhole = (text: string) => mistakesIn(text).length === 0;
-
-/** A source's surface, and the example data in it. */
-function read(source: string) {
-  const { surface } = parseAndValidateSurface(source);
+/** A source's surface, which may use `macros`, and the example data in it. */
+function read(source: string, macros: MacroSet) {
+  const { surface } = parseAndValidateSurface(source, macros);
   try {
     return { surface, data: printedData(source) };
   } catch {
@@ -36,18 +34,21 @@ export function useBench(
   notice: (text: string) => void,
 ) {
   const drawn = drew && "dsl" in drew ? drew : null;
+  const kit = drawn?.macros;
+  const macros = useMemo(() => macrosOf(kit), [kit]);
+  const isWhole = useCallback((text: string) => mistakesIn(text, macros).length === 0, [macros]);
   const source = useSource(drafts, draft.id, drawn?.dsl, drawn?.mine ?? false, isWhole, notice);
   const { text } = source;
   const empty = text.trim() === "";
-  const mistakes = useMemo(() => (empty ? [] : mistakesIn(text)), [text, empty]);
+  const mistakes = useMemo(() => (empty ? [] : mistakesIn(text, macros)), [text, empty, macros]);
   // The picture keeps the last text that could be drawn, so it doesn't go away with each letter of a word half written.
   const [good, setGood] = useState<string | null>(null);
   if (!empty && mistakes.length === 0 && good !== text) setGood(text);
-  const { surface, data } = useMemo(() => read(text), [text]);
+  const { surface, data } = useMemo(() => read(text, macros), [text, macros]);
   const [set, setSet] = useState<string | null>(null);
   const saves = surface !== null && mistakes.length === 0 && !empty;
   return {
-    ...{ draft, drawn, source, empty, mistakes, good, data, set, setSet },
+    ...{ draft, drawn, macros, source, empty, mistakes, good, data, set, setSet },
     failed: drew && "error" in drew ? drew.error : null,
     /** What Name and save takes; null while there is nothing to save, or a mistake in it. */
     surface: saves ? surface : null,
@@ -61,15 +62,17 @@ export type Side = "picture" | "steps" | "source" | "asks";
 export function BenchSide(props: {
   side: Exclude<Side, "picture">;
   bench: Bench;
-  /** Steps has its strip over its lines: the stage has one of its own. */
+  /** Steps has its strip over its lines: the stage has one of its own. A change to a template has none. */
   strip: boolean;
   /** Puts the start of a message to Claude in its box. */
   onChange: (start: string) => void;
   /** Opens Name and save. */
   onName: () => void;
+  /** Shows the source, whose first lines say what a template is for. */
+  onSource: () => void;
 }) {
-  const { side, bench, strip, onChange, onName } = props;
-  const { draft, source, mistakes, data, empty, surface } = bench;
+  const { side, bench, strip, onChange, onName, onSource } = props;
+  const { draft, macros, source, mistakes, data, empty, surface } = bench;
   if (side === "asks") return <AsksFor data={data} drawn={!empty} />;
   if (side === "source")
     return (
@@ -82,13 +85,14 @@ export function BenchSide(props: {
     );
   return (
     <div className="kd-make-card">
-      {strip && <ViewSteps described={!isBlank(draft)} drawn={!empty} />}
+      {strip && !draft.of && <ViewSteps described={!isBlank(draft)} drawn={!empty} />}
       <StepLines
-        asked={draft.asked}
-        source={source.text}
+        source={withMacros(source.text, macros)}
         data={data}
         onChange={onChange}
-        onName={surface ? onName : null}
+        {...(draft.of
+          ? { of: { name: draftTitle(draft), when: whenIn(source.text), at: draft.of }, onSource }
+          : { asked: draft.asked, onName: surface ? onName : null })}
       />
     </div>
   );
@@ -111,7 +115,9 @@ export function SourceSays({ bench }: { bench: Bench }) {
       <Failed text={failed} />
       {first && (
         <p className="kd-library-note" role="status">
-          Name and save waits until line {first.line} is right.
+          {bench.draft.of
+            ? `Save waits until line ${first.line} is right. Until then the template on its shelf stays as it was.`
+            : `Name and save waits until line ${first.line} is right.`}
         </p>
       )}
       <Failed text={source.error} />
@@ -148,10 +154,10 @@ export const NothingDrawn = ({ title }: { title: string }) => (
 
 /** The draft as it looks, with the data you try it with. */
 export function Picture({ bench }: { bench: Bench }) {
-  const { draft, empty, good, drawn, set } = bench;
+  const { draft, macros, empty, good, drawn, set } = bench;
   if (empty) return <NothingDrawn title={isBlank(draft) ? "A new draft" : "Nothing is drawn yet"} />;
   if (good === null) return <p className="kd-library-note">There is no picture until the source has no mistake.</p>;
-  return <Drawn source={good} macros={NO_MACROS} data={drawn ? triedWith(drawn, set) : undefined} />;
+  return <Drawn source={good} macros={macros} data={drawn ? triedWith(drawn, set) : undefined} />;
 }
 
 /** Says that the picture is an older one, while the source has a mistake. */

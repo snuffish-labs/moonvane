@@ -66,8 +66,9 @@ function tab(given: { shelves?: Shelves; cwd?: string; send?: ((message: string)
   const startNew = vi.fn(async (_message: string) => undefined);
   const onUsed = vi.fn();
   const onLibrary = vi.fn();
-  renderInApp(<StageTemplates {...{ templates, cwd: given.cwd ?? SHOP, send, startNew, onLibrary, onUsed }} />);
-  return { templates, send, startNew, onLibrary, onUsed };
+  const onEdit = vi.fn(async (_at: TemplateRef) => undefined);
+  renderInApp(<StageTemplates {...{ templates, cwd: given.cwd ?? SHOP, send, startNew, onEdit, onLibrary, onUsed }} />);
+  return { templates, send, startNew, onEdit, onLibrary, onUsed };
 }
 
 const card = (name: string) => screen.findByRole("group", { name });
@@ -96,7 +97,7 @@ describe("the stage's Templates tab", () => {
         return () => undefined;
       },
     };
-    const does = { send: vi.fn(), startNew: undefined, onLibrary: undefined, onUsed: vi.fn() };
+    const does = { send: vi.fn(), startNew: undefined, onEdit: undefined, onLibrary: undefined, onUsed: vi.fn() };
     renderInApp(<StageTemplates {...{ templates, cwd: SHOP, ...does }} />);
     act(() => changed());
     await act(async () => answers[1]?.(listed()));

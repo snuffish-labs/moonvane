@@ -4,7 +4,7 @@
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, useState } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
-import type { Shelves, WorktreeShelf } from "../../shared/templates.js";
+import type { Shelves, TemplateRef, WorktreeShelf } from "../../shared/templates.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { useKeys } from "../bound-keys.js";
@@ -100,12 +100,14 @@ export function StageTemplates(props: {
   send: ((message: string) => void) | undefined;
   /** Starts a session in the same folder with this first message. */
   startNew: ((message: string) => Promise<void>) | undefined;
+  /** Opens the template at `at` to change it, in the Library. */
+  onEdit: ((at: TemplateRef) => Promise<void>) | undefined;
   /** Shows the Library, where every template is and can be changed. */
   onLibrary: (() => void) | undefined;
   /** One was used here, so what Claude opens from it is what to look at. */
   onUsed: () => void;
 }) {
-  const { templates, cwd, send, startNew, onLibrary, onUsed } = props;
+  const { templates, cwd, send, startNew, onEdit, onLibrary, onUsed } = props;
   const chips = useKeys();
   const { shelves, error } = useShelves(templates, cwd);
   const [filter, setFilter] = useState("");
@@ -135,9 +137,15 @@ export function StageTemplates(props: {
       (err: unknown) => setFailed(`Couldn't use ${picked.name}: ${errorText(err)}`),
     );
   };
+  const edit = ({ at, template }: Shelved) => {
+    setFailed(null);
+    onEdit?.(at).catch((err: unknown) => setFailed(`Couldn't open ${template.name} to change it: ${errorText(err)}`));
+  };
   const actionsOf = (shelved: Shelved): MenuAction[] => [
     { label: "Use here", keys: "↵", disabled: !send, onSelect: () => send && use(shelved, send, true) },
     ...(startNew ? [{ label: "Use in a new session", onSelect: () => use(shelved, startNew, false) }] : []),
+    // One that only the branch has can be changed once its repository has it (decision 2932).
+    ...(onEdit && !branch.includes(shelved) ? [{ label: "Edit", onSelect: () => edit(shelved) }] : []),
   ];
   /** The arrows move through the cards, in the order they are read. */
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {

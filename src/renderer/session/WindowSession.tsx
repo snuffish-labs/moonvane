@@ -9,6 +9,7 @@ import type { AppPage } from "../../shared/app-pane.js";
 import { cardsOf, pushedSince, type Waiting } from "../../shared/cards.js";
 import type { OpenPull } from "../../shared/landing.js";
 import type { OtherAppShown } from "../../shared/other-app.js";
+import type { TemplateRef } from "../../shared/templates.js";
 import { bridge } from "../bridge.js";
 import { agentsAtWork } from "../chat/agents.js";
 import type { ChatColumnProps } from "../chat/ChatColumn.js";
@@ -19,7 +20,7 @@ import { Queued } from "../coordinator/Queued.js";
 import type { FollowSource } from "../devops/FollowCard.js";
 import { isMac } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
-import { draftIn, makeIn, THE_SHELVES } from "../library/place.js";
+import { draftIn, editIn, makeIn, THE_SHELVES } from "../library/place.js";
 import type { ReviewAsk } from "../review/ReviewView.js";
 import type { StoppedPhaseFiles } from "../window/actions.js";
 import { chatOf, type Go, type Land, reviewOf } from "../window/route.js";
@@ -144,6 +145,7 @@ function linksOf(
     ...(there === undefined && { onReopenSurface: (message: string) => acts.current.reopenSurface(cwd, message) }),
     // Whole Library: every shelf, with no search left in the way.
     onLibrary: () => acts.current.go(THE_SHELVES),
+    onEdit: async (at: TemplateRef) => acts.current.go(editIn(await bridge().templateDrafts.edit(at), at)),
     making: (draft: string) => ({
       onRename: (title: string) => acts.current.rename(id, title),
       onSession: (session: string) => acts.current.go({ view: "session", id: session }),
@@ -246,6 +248,7 @@ export const WindowSession = memo(function WindowSession(props: {
       there={there}
       {...(links.onReopenSurface && { onReopenSurface: links.onReopenSurface })}
       {...(links.onReopenSurface && info.makes === undefined && { templates: bridge().templates })}
+      onEdit={links.onEdit}
       onLibrary={links.onLibrary}
       onAppPage={links.onAppPage}
       onOtherApp={links.onOtherApp}

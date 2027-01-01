@@ -161,10 +161,11 @@ function TemplateList(props: {
   shown: Row | undefined;
   query: string;
   now: number;
+  saysOf: (row: Row) => string | null;
   onPick: (row: Row) => void;
   menuOf: (row: Row) => RowMenu;
 }) {
-  const { groups, shown, query, now, onPick, menuOf } = props;
+  const { groups, shown, query, now, saysOf, onPick, menuOf } = props;
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return (
     <GroupedList columns={COLUMNS}>
@@ -176,7 +177,7 @@ function TemplateList(props: {
             </li>
           )}
           {group.rows.map((row) => {
-            const { name, when, used, problem } = row.template;
+            const { name, used, problem } = row.template;
             return (
               <ListRow
                 key={row.key}
@@ -192,7 +193,7 @@ function TemplateList(props: {
                 onPick={() => onPick(row)}
                 onOpen={() => onPick(row)}
                 columns={COLUMNS}
-                cells={[problem ? problemText(problem) : (when ?? undefined), usedCell(used, now)]}
+                cells={[problem ? problemText(problem) : (saysOf(row) ?? undefined), usedCell(used, now)]}
                 menu={{ top: { kind: "none", label: name }, groups: menuOf(row) }}
               />
             );
@@ -308,13 +309,14 @@ interface ViewActs {
   /** Null under Macros and Tokens, which are a list alone. */
   view: (() => void) | null;
   /** Null while no template is picked. */
+  edit: (() => void) | null;
   rename: (() => void) | null;
   remove: (() => void) | null;
   /** ↵ and ⌘↵ on the picked one: use the template in a new session and in the one shown last, or open the draft as a view
    * and as a session; null where that can't be. */
   inNew: (() => void) | null;
   inLast: (() => void) | null;
-  /** Names and saves the picked draft; null for a template, which has both, and for a draft that can't be saved. */
+  /** Saves the picked draft, or the change to the picked template; null for a template without one, and while it can't be. */
   save: (() => void) | null;
   /** Empties the search; null while it is empty. */
   clear: (() => void) | null;
@@ -347,6 +349,7 @@ function onOwnKey(e: globalThis.KeyboardEvent, acts: ViewActs): (() => void) | n
   if (e.repeat && (isKey(e, "library.delete") || isKey(e, "library.view"))) return null;
   if (isKey(e, "library.find")) return acts.find;
   if (isKey(e, "library.view")) return acts.view;
+  if (isKey(e, "library.edit")) return acts.edit;
   if (isKey(e, "library.rename")) return acts.rename;
   if (isKey(e, "library.delete")) return acts.remove;
   if (isKey(e, "library.save")) return acts.save;
@@ -394,31 +397,33 @@ const TEMPLATES_MIN = 400;
 /** What the keys do to the picked template or draft: nothing while none is picked. */
 function keysOf(
   act: TemplateActs | null,
+  /** The change to it that waits in Drafts. */
+  waits: DraftActs | null,
   draft: DraftActs | null,
-): Pick<ViewActs, "rename" | "remove" | "inNew" | "inLast" | "save"> {
-  // A draft has no name to change: its surface has a title, and Name and save gives it the rest.
-  if (draft)
-    return { rename: null, remove: draft.remove, inNew: draft.asView, inLast: draft.asSession, save: draft.save };
+): Pick<ViewActs, "edit" | "rename" | "remove" | "inNew" | "inLast" | "save"> {
+  // A draft has no name to change: its surface has a title, and Name and save gives it the rest. ↵ opens it.
+  if (draft) {
+    const { remove, asView, asSession, save } = draft;
+    return { edit: null, rename: null, remove, inNew: asView, inLast: asSession, save };
+  }
   return {
+    edit: act?.edit ?? null,
     rename: act?.rename ?? null,
     remove: act?.remove ?? null,
     inNew: act?.inNew ?? null,
     inLast: act?.inLast?.use ?? null,
-    save: null,
+    save: waits?.save ?? null,
   };
 }
 
 /** The keys that are about the picked template, for what it can be used in, or about the picked draft. */
 const usesOf = (act: TemplateActs | null, draft: DraftActs | null, chips: Chips, mac: boolean): KeyHint[] =>
   draft
-    ? [
-        [["↵"], "open as a view"],
-        [[modKey(mac, "↵")], "open as a session"],
-      ]
+    ? [[["↵"], "open as a view"], ...(draft.asSession ? [[[modKey(mac, "↵")], "open as a session"] as const] : [])]
     : [
         ...(act?.inNew ? [[["↵"], "use in a new session"] as const] : []),
         ...(act?.inLast ? [[[modKey(mac, "↵")], "use in the last session"] as const] : []),
-        ...(act ? [[[chips("library.rename")], "rename"] as const] : []),
+        ...(act ? [[[chips("library.edit")], "edit"] as const, [[chips("library.rename")], "rename"] as const] : []),
       ];
 
 /** The keys that act where you are, for the view's foot. */
@@ -472,10 +477,13 @@ function useTemplateActs(given: {
   chips: Chips;
   mac: boolean;
   use: UseIn;
+  /** Has the draft that changes a template, by its id. */
+  edit: (at: TemplateRef) => Promise<string>;
+  onEdit: (draft: string, row: Row) => void;
   onPicked: (key: string) => void;
   onDone: () => void;
 }) {
-  const { templates, shelves, read, chips, mac, use, onPicked, onDone } = given;
+  const { templates, shelves, read, chips, mac, use, edit, onEdit, onPicked, onDone } = given;
   const [said, setSaid] = useState<Report | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const busy = useRef(false);
@@ -526,6 +534,11 @@ function useTemplateActs(given: {
     };
   };
   const changesOf = (row: Row): Omit<TemplateActs, "inNew" | "inLast"> => ({
+    edit: () =>
+      run("open the template to change it", async () => {
+        onEdit(await edit(row.at), row);
+        return {};
+      }),
     rename: () => {
       onPicked(row.key);
       setRenaming(row.key);
@@ -569,6 +582,7 @@ function useTemplateActs(given: {
         ...(inLast ? [{ label: `Use in “${cut(inLast.name)}”`, keys: modKey(mac, "↵"), onSelect: inLast.use }] : []),
       ],
       [
+        { label: "Edit", keys: chips("library.edit"), onSelect: act.edit },
         { label: "Rename", keys: chips("library.rename"), onSelect: act.rename },
         { label: "Duplicate", onSelect: act.duplicate },
         ...moveTo(row, act),
@@ -659,21 +673,25 @@ function ShelfRows(props: {
   query: string;
   now: number;
   sources: ReadonlyMap<string, Source>;
+  saysOf: (row: Row) => string | null;
   onPick: (row: Row) => void;
   onKitPick: (row: KitRow) => void;
   menuOf: (row: Row) => RowMenu;
   /** What stands in their place when there are none of them. */
   none: (what: "template" | "macro" | "token") => ReactNode;
 }) {
-  const { kit, groups, mode, shown, query, now, sources, onPick, onKitPick, menuOf, none } = props;
+  const { kit, groups, mode, shown, query, now, sources, saysOf, onPick, onKitPick, menuOf, none } = props;
   if (kit) {
     if (kit.groups.length === 0) return none(kit.kind === "macros" ? "macro" : "token");
     return <KitList kind={kit.kind} groups={kit.groups} shown={kit.shown?.row} onPick={onKitPick} />;
   }
   if (groups.length === 0) return none("template");
-  if (mode === "list") return <TemplateList {...{ groups, shown, query, now, onPick, menuOf }} />;
+  if (mode === "list") return <TemplateList {...{ groups, shown, query, now, saysOf, onPick, menuOf }} />;
   return (
-    <Pictures {...{ groups, shown, now, sources, onPick, menuOf }} notes={(group) => <ShelfNotes group={group} />} />
+    <Pictures
+      {...{ groups, shown, now, sources, saysOf, onPick, menuOf }}
+      notes={(group) => <ShelfNotes group={group} />}
+    />
   );
 }
 
@@ -743,7 +761,20 @@ function draftsAt(drafts: readonly TemplateDraft[], shelf: ShelfTab, at: Library
   const made = drafts.find((d) => d.id === at.making?.draft);
   // The one you make is read also with nothing drawn: you may have emptied its source.
   const drawn = made ? [made] : (mode === "pictures" ? rows : rows.filter((d) => d === shown)).filter((d) => d.drawn);
-  return { on, rows, shown, made, drawn };
+  // The changes to templates, by the template's key: its row says that one waits.
+  const changes = new Map(drafts.flatMap((d) => (d.of && !isBlank(d) ? [[templateKey(d.of), d] as const] : [])));
+  const saysOf = ({ key, template }: Row) => (changes.has(key) ? "A change waits in Drafts" : template.when);
+  return { on, rows, shown, made, drawn, changes, saysOf };
+}
+
+/** What can be done to the change that waits for the template on `row`; null while none does. */
+function waitsOn(
+  row: Row | undefined,
+  changes: ReadonlyMap<string, TemplateDraft>,
+  actsOf: (draft: TemplateDraft) => DraftActs,
+): DraftActs | null {
+  const draft = row && changes.get(row.key);
+  return draft ? actsOf(draft) : null;
 }
 
 type LibraryProps = {
@@ -781,6 +812,7 @@ function ShelfView(
     mode: Mode;
     onMode: (to: Mode) => void;
     onShelf: (to: ShelfTab) => void;
+    onEdit: (draft: string, row: Row) => void;
     onPicked: (picked: string) => void;
     onKitPicked: (key: string) => void;
     onClear: () => void;
@@ -790,14 +822,19 @@ function ShelfView(
   },
 ) {
   const { view, templates, mac, now, at, use, maker, onSettings, shelves, read, groups, tabs, where, mine } = props;
-  const { beside, drew, draftActs, mode, onMode, onShelf, onPicked, onKitPicked, onClear, find, toPicked, divider } =
-    props;
+  const { beside, drew, draftActs, mode, onMode, onShelf, onPicked, onEdit, onKitPicked, onClear } = props;
+  const { find, toPicked, divider } = props;
   const { query } = at;
   const chips = useKeys(mac);
   const { shelf, shownIn, rows, shown, kit, macro, showAs, drawn } = where;
   const sources = useSources(templates, drawn);
-  const acts = useTemplateActs({ templates, shelves, read, chips, mac, use, onPicked, onDone: toPicked });
+  const { edit } = maker.drafts;
+  const acts = useTemplateActs({
+    ...{ templates, shelves, read, chips, mac, use, edit, onEdit, onPicked },
+    onDone: toPicked,
+  });
   const act = shown ? acts.actsOf(shown) : null;
+  const waits = waitsOn(shown, mine.changes, draftActs.actsOf);
   const draftAct = mine.shown ? draftActs.actsOf(mine.shown) : null;
   const errors = props.errors.filter((text) => text !== null);
 
@@ -809,7 +846,7 @@ function ShelfView(
         onMode(showAs === "list" ? "pictures" : "list");
         toPicked();
       }),
-    ...keysOf(act, draftAct),
+    ...keysOf(act, waits, draftAct),
     clear: query ? onClear : null,
     step: (e) => {
       const all = tabs.map((t) => t.tab);
@@ -839,6 +876,7 @@ function ShelfView(
           <ShelfRows
             {...{ kit, mode, shown, query, now, sources }}
             menuOf={acts.menuOf}
+            saysOf={mine.saysOf}
             groups={shownIn}
             onPick={(row) => onPicked(row.key)}
             onKitPick={(row) => onKitPicked(row.key)}
@@ -875,6 +913,7 @@ function ShelfView(
           mac={mac}
           targets={acts.targetsOf(shown)}
           act={act}
+          waits={waits}
           onSettings={onSettings}
         />
       )}
@@ -915,7 +954,16 @@ function MakingView(props: {
   const { view, maker, mac, draft, drew, divider, find, onDraft, onLeave, onSaved } = props;
   // Why the talk of a new draft didn't begin, for the view on that draft to say.
   const [failed, setFailed] = useState<string | null>(null);
-  const nothing = { view: null, rename: null, remove: null, inNew: null, inLast: null, save: null, clear: null };
+  const nothing = {
+    view: null,
+    edit: null,
+    rename: null,
+    remove: null,
+    inNew: null,
+    inLast: null,
+    save: null,
+    clear: null,
+  };
   useViewKeys(view, { ...nothing, find, step: null });
   if (!draft)
     return (
@@ -975,8 +1023,14 @@ export function LibraryView(props: LibraryProps) {
   };
   const make = (draft: string | null) =>
     onAt((was) => ({ shelf: "drafts", query: "", picked: draft ?? was.picked, making: { draft } }));
+  /** Opens the draft that changes the template on `row`; leaving it goes back to that row. */
+  const onEdit = (draft: string, { key }: Row) =>
+    onAt(({ shelf, query }) => ({
+      ...{ shelf: "drafts", query: "", picked: key },
+      making: { draft, back: { shelf, query, picked: key } },
+    }));
   const leave = () => {
-    onAt((was) => ({ ...was, making: null }));
+    onAt((was) => ({ ...was, ...was.making?.back, making: null }));
     toPicked();
   };
   const draftActs = useDraftActs({
@@ -1019,7 +1073,7 @@ export function LibraryView(props: LibraryProps) {
         <ShelfView
           {...props}
           {...{ view, shelves, read, groups, tabs, where, mine, drew, draftActs, mode, divider, find, toPicked }}
-          {...{ onShelf, onPicked }}
+          {...{ onShelf, onPicked, onEdit }}
           beside={where.beside || mine.shown !== undefined}
           errors={[error, draftsError]}
           onMode={setMode}

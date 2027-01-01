@@ -87,7 +87,12 @@ export type TemplateDraft = {
   folder: string | null;
   /** The template it changes, and is saved in place of; null for a draft of a new one. */
   of: TemplateRef | null;
-  /** The title of the surface drawn so far; null with nothing drawn, or with a drawing that can't be read. */
+  /** It changes a template and holds just what that had: nothing was changed or asked in it yet. */
+  untouched: boolean;
+  /**
+   * The title of the surface drawn so far, or what the template it changes is called; null with nothing drawn, or with a
+   * drawing that can't be read.
+   */
   title: string | null;
   /** Whether anything is drawn yet. */
   drawn: boolean;
@@ -107,3 +112,9 @@ export type TemplateDraft = {
  * wrote the source yourself since Claude last drew.
  */
 export type DraftDrawn = { dsl: string; shown: string | null; others: TemplateExample[]; mine: boolean };
+
+/**
+ * What the window reads of a draft: what is drawn, and the text of its kit's `macros.kdl`, which a change to a project's
+ * template may use. Null for any other draft, without macros, and for a kit that isn't read.
+ */
+export type DraftRead = DraftDrawn & { macros: string | null };
