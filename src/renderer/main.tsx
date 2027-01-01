@@ -3645,6 +3645,7 @@ function App({ views }: { views: SessionViews }) {
               revert={reviewRevert}
               edit={reviewEdit}
               open={reviewOpen}
+              there={kept.info.server?.name}
               onDrafts={reviewDrafted}
               ask={askIn(route.session)}
               onAskShown={landed}

@@ -38,7 +38,7 @@ export type ServerNews = {
 };
 
 /** `started`: the session that a start gave, null for any other word. The news that has it came before. */
-export type Asked = { started: string | null; about?: ServerAbout; deletes?: Deletes };
+export type Asked = { started: string | null; about?: ServerAbout; deletes?: Deletes; review?: unknown };
 export type AskedOf = Asked | { error: string };
 
 /** What the two say about the host itself. */
@@ -133,10 +133,15 @@ function isDeletes(value: unknown): value is Deletes {
 }
 
 function askedOf(value: unknown): AskedOf | null {
-  const { started, about, deletes, error } = recordOf(value);
+  const { started, about, deletes, review, error } = recordOf(value);
   if (typeof error === "string") return { error };
   if (started !== null && typeof started !== "string") return null;
-  return { started, ...(isAbout(about) && { about }), ...(isDeletes(deletes) && { deletes }) };
+  return {
+    started,
+    ...(isAbout(about) && { about }),
+    ...(isDeletes(deletes) && { deletes }),
+    ...(review !== undefined && { review }),
+  };
 }
 
 function askWordOf({ type, nth, ask, answer }: Record<string, unknown>): HostWord | null {

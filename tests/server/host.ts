@@ -15,6 +15,7 @@ import { whereIs } from "../../src/main/sessions/repository.js";
 import { workLeftIn } from "../../src/main/sessions/work-left.js";
 import { cloneInto, deleteFrom } from "../../src/server/clones.js";
 import { placedIn, placeFor, placesIn } from "../../src/server/repositories.js";
+import { reviewsIn } from "../../src/server/reviews.js";
 import { wordText } from "../../src/server/words.js";
 
 export const ends: (() => void)[] = [];
@@ -43,6 +44,7 @@ export function server(before?: object) {
   const places = placesIn(folder, folder);
   const runs: Run[] = [];
   const signedOut: Partial<ServerAccounts> = {};
+  const reviews = reviewsIn(folder);
   const end = serveSessions({
     socket: line,
     pageOrigin: "app://kladler",
@@ -76,6 +78,10 @@ export function server(before?: object) {
           clone: (address) => cloneInto(places.folder, address),
           remove: (ask, working) => deleteFrom(places.folder, ask, working),
           titleOf: async () => null,
+          reviews: {
+            heard: (id, its) => void reviews.then((all) => all.heard(id, its)),
+            asks: async (id, call, given) => (await reviews).asks(id, call, given),
+          },
         });
         ends.push(
           serveControl(

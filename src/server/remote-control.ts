@@ -37,6 +37,7 @@ async function serve(): Promise<void> {
   // They are for this process, and its sessions' commands would get them too.
   for (const name of ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"]) delete process.env[name];
   const { serveOnServer } = await import("@moonvane/core/session-host");
+  const { reviewsIn } = await import("./reviews.js");
   const places = placesIn(homedir(), service.folder);
   clearHalves(places.folder);
   serveOnServer({
@@ -51,6 +52,7 @@ async function serve(): Promise<void> {
     clone: (address) => cloneInto(places.folder, address),
     remove: (ask, working) => deleteFrom(places.folder, ask, working),
     placeFor: (repository, task) => placeFor(repository, task, places),
+    reviews: await reviewsIn(service.folder),
   });
 }
 
