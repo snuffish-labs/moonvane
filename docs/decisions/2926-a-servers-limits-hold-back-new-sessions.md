@@ -16,6 +16,7 @@ as you being there.
 
 - **A limit holds back what a session was started for,** its first message. The session is there, with its folder and branch,
   and says what it waits for. What you write to a session goes at once: you are there, and you chose to.
+  One that waited has its task right after that, so the task is never lost.
 - **A session that waits for your answer doesn't count** as working. Else one question at midnight would stop all the others
   until the morning. Once you answer, one more than the limit can work for a while.
 - **You are there** while MoonVane is connected, when you open the page on your phone, and with each word of the command that asks

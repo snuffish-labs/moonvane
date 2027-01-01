@@ -380,7 +380,9 @@ export class ServerControl implements HostControl {
 
   heard(id: string, msg?: HostMsg): void {
     this.tellSoon();
-    if (msg?.type === "rate-limits") this.readings = msg.rateLimits;
+    // The last is the one it heard now. Its others can be older than what another session heard since.
+    const now = msg?.type === "rate-limits" ? msg.rateLimits.at(-1) : undefined;
+    if (now) this.readings = [...this.readings.filter(({ window }) => window !== now.window), now];
     const open = this.open.get(id);
     if (msg?.type === "latest" && open) open.latest = msg.turn;
     // Started again, its new process doesn't know that it is looked at.
@@ -389,8 +391,14 @@ export class ServerControl implements HostControl {
     const folder = session && this.keptAs(id)?.cwd;
     const its = folder === undefined ? null : { folder, msg };
     for (const side of [this.opts.reviews, this.phones]) side.heard(id, its);
-    if (session) this.stands(id, stateOf(session.said), msg);
-    else this.forgets(id);
+    if (!session) {
+      this.forgets(id);
+      return;
+    }
+    this.stands(id, stateOf(session.said), msg);
+    // One that you wrote to before it began has a conversation that doesn't hold its task yet.
+    const talks = session.said.some((one) => one.type === "session" && one.id !== null);
+    if (talks && this.told.has(id)) this.opts.kept.begun(id);
   }
 
   private forgets(id: string): void {
@@ -562,7 +570,8 @@ export class ServerControl implements HostControl {
     const first = this.keptAs(id)?.first;
     if (first === undefined || this.opts.kept.paused || this.told.has(id) || !said.some(({ type }) => type === "ready"))
       return;
-    if (this.holdsNew() !== null) return;
+    // You wrote to it while it waited, so it works already, and a limit holds only what hasn't begun.
+    if (stateOf(said) !== "working" && this.holdsNew() !== null) return;
     this.told.add(id);
     this.begins.add(id);
     this.sessions.tell(id, { type: "write", id: "first", text: first });

@@ -146,6 +146,7 @@ What counts:
 - **A session that waits** has its folder and its branch already, and its row says what it waits for. Those that wait begin in
   the order you started them.
 - **They hold back new sessions only.** What you write to a session goes to Claude at once, also when as many as may work do.
+  A session that waited begins then, and has its task right after what you wrote.
 - **A session that waits for your answer** doesn't count as working.
 - **You look at the server** when MoonVane is connected, when you have its page open on your iPhone, and with any word of the
   command that asks the service. A pause of your own stays until you [resume](#what-each-does).

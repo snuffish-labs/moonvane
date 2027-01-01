@@ -45,6 +45,34 @@ it("has those that wait begin as soon as more may, and when one that works ends"
   await vi.waitFor(() => expect(heard(runs)).toEqual(["A", "B", "C"]));
 });
 
+it("has one that you write to while it waits begin on its task too, and keeps the task until then", async () => {
+  const { runs, kept, says, works } = await serverWith(["A", "B"], { atOnce: 1 });
+  await vi.waitFor(() => expect(heard(runs)).toEqual(["A", ""]));
+  works(0, "turn");
+  // What you wrote has given it a conversation, without the task.
+  runs[1]?.say({ type: "session", id: "its-conversation" });
+  await says("status");
+  expect(kept.all()[1]?.first).toBe("B");
+  works(1, "turn");
+  await vi.waitFor(() => expect(heard(runs)).toEqual(["A", "B"]));
+  expect(kept.all()[1]?.first).toBeUndefined();
+});
+
+it("goes by what a session heard last of each of the plan's limits", async () => {
+  const { runs, says, works } = await serverWith(["A", "B", "C"], { atOnce: 2 });
+  await vi.waitFor(() => expect(heard(runs)).toEqual(["A", "B", ""]));
+  works(0, "turn");
+  works(1, "turn");
+  const resetsAt = Date.now() / 1000 + 3600;
+  const used = (window: string, utilization: number) => ({ window, utilization, resetsAt, status: "allowed" }) as const;
+  runs[0]?.say({ type: "rate-limits", rateLimits: [used("five_hour", 90)] });
+  // The older one of this session's own comes along with what it heard now.
+  runs[1]?.say({ type: "rate-limits", rateLimits: [used("five_hour", 60), used("seven_day", 20)] });
+  works(0, "idle");
+  await vi.waitFor(async () => expect(await says("status")).toMatch(/s3 .*waits for the plan's limit/));
+  expect(heard(runs)[2]).toBe("");
+});
+
 it("starts nothing new once the plan is used up to where you said, until its limit is over", async () => {
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
   onTestFinished(() => void vi.useRealTimers());

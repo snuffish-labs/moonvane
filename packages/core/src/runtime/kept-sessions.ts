@@ -124,9 +124,16 @@ export class KeptSessions {
     if (!spawn) return;
     const args = argsAfter(spawn.args, spawn.cwd, msg);
     if (args.join("\0") === spawn.args.join("\0")) return;
-    const { first, ...rest } = spawn;
-    const held = msg.type === "session" && msg.id !== null;
-    this.sessions.set(id, { ...rest, args, ...(first !== undefined && !held && { first }) });
+    this.sessions.set(id, { ...spawn, args });
+    this.save();
+  }
+
+  /** Claude Code has a conversation that holds what session `id` is to do. */
+  begun(id: string): void {
+    const spawn = this.sessions.get(id);
+    if (spawn?.first === undefined) return;
+    const { first: _, ...rest } = spawn;
+    this.sessions.set(id, rest);
     this.save();
   }
 
