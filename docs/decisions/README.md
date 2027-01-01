@@ -297,6 +297,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2856. The iPhone app shows the phone page in a web view](2856-the-iphone-app-shows-the-phone-page.md) | Accepted | 2026-12-31 |
 | [2905. A server's sessions are a list of their own, beside those here](2905-a-servers-sessions-are-a-list-of-their-own.md) | Accepted | 2026-12-31 |
 | [2907. A pick can be a mix, and then goes round again](2907-a-pick-can-be-a-mix.md) | Accepted | 2026-12-31 |
+| [2910. The tests call git directly, past Claude Code's wrapper](2910-the-tests-call-git-directly.md) | Accepted | 2027-01-01 |
 
 ## Adding a record
 
