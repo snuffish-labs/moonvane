@@ -170,7 +170,7 @@ describe("a worktree for a session you start", () => {
   });
 
   it("says beforehand what git ignores that it won't have, and not what a build leaves", async () => {
-    expect(await worktrees.offer(web)).toEqual({ brings: [], misses: [] });
+    expect(await worktrees.offer(web)).toEqual({ brings: [], misses: [], defaultBranch: "main" });
     writeFileSync(join(web, ".gitignore"), ".env\nnode_modules\ndist\ndata/\n");
     git(web, "add", ".");
     git(web, "commit", "-q", "-m", "Ignore");
@@ -179,7 +179,11 @@ describe("a worktree for a session you start", () => {
       mkdirSync(join(web, dir), { recursive: true });
       writeFileSync(join(web, dir, "a.js"), "");
     }
-    expect(await worktrees.offer(web)).toEqual({ brings: [], misses: [".env", "data", "node_modules"] });
+    expect(await worktrees.offer(web)).toEqual({
+      brings: [],
+      misses: [".env", "data", "node_modules"],
+      defaultBranch: "main",
+    });
     expect(left()).toEqual(NOTHING);
   });
 
@@ -206,17 +210,29 @@ describe("a worktree for a session you start", () => {
     const COPIED = [".env", "api/.env", "data/seed/a.sql"];
 
     it("has the ignored files it names, which New session says before, and no other", async () => {
-      expect(await worktrees.offer(web)).toEqual({ brings: COPIED, misses: [".env.other", "node_modules"] });
+      expect(await worktrees.offer(web)).toEqual({
+        brings: COPIED,
+        misses: [".env.other", "node_modules"],
+        defaultBranch: "main",
+      });
       const tree = await worktrees.makeFor(web, "Date filter", none);
       expect(has(tree, ...COPIED, ".env.other", "node_modules", "notes.md")).toEqual(COPIED);
       expect(readFileSync(join(tree, "api/.env"), "utf8")).toBe("KEY=3\n");
       put("data/big.bin", "big");
-      expect(await worktrees.offer(web)).toEqual({ brings: COPIED, misses: [".env.other", "data", "node_modules"] });
+      expect(await worktrees.offer(web)).toEqual({
+        brings: COPIED,
+        misses: [".env.other", "data", "node_modules"],
+        defaultBranch: "main",
+      });
     });
 
     it("has nothing out of a folder tools make again, unless that is named", async () => {
       put("node_modules/shop/.env", "KEY=theirs\n");
-      expect(await worktrees.offer(web)).toEqual({ brings: COPIED, misses: [".env.other", "node_modules"] });
+      expect(await worktrees.offer(web)).toEqual({
+        brings: COPIED,
+        misses: [".env.other", "node_modules"],
+        defaultBranch: "main",
+      });
       put(".worktreeinclude", "node_modules/\n");
       expect(await worktrees.offer(web)).toMatchObject({ brings: ["node_modules/a.js", "node_modules/shop/.env"] });
     });

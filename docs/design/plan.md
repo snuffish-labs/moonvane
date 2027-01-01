@@ -212,9 +212,9 @@ Follow-ups to [decision 1601](../decisions/1601-a-session-can-start-in-a-worktre
 branch in one press. Promoted from Ideas by Snuffish on 2027-01-01; tracking issue
 [#2996](https://github.com/snuffish-labs/moonvane/issues/2996).
 
-- **WM1.** Draw three directions on New session (`WT-on`) and History (`RN-kept`), pick, and record the boards.
+- ✓ **WM1.** Draw three directions on New session (`WT-on`) and History (`RN-kept`), pick, and record the boards.
 
-- **WM2.** Git and main plumbing for worktrees from the default branch, plan worktrees and safe branch checkout.
+- ✓ **WM2.** Git and main plumbing for worktrees from the default branch, plan worktrees and safe branch checkout.
 
 - **WM3.** UI in New session, New plan sheet and History, with right-click option and shortcut.
 

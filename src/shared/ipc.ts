@@ -103,7 +103,10 @@ import type { AppError } from "../main/app/error-banner.js";
 import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
 import type { CloudRow } from "../main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../main/cloud/cloud-watch.js";
-import type { Apart, WorktreeEnd } from "../main/coordinator/worktrees.js";
+import type { Apart, WorktreeBase, WorktreeEnd } from "../main/coordinator/worktrees.js";
+
+export type { WorktreeBase };
+
 import type { FeedbackReport, FeedbackSent } from "../main/feedback/feedback.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PhaseDone } from "../main/plans/phase-checks.js";
@@ -432,6 +435,8 @@ export type HistoryBridge = {
   continueFrom(sessionId: string): Promise<string>;
   /** Puts back the worktree a past session ran in, if archiving it removed that, for a terminal to go on in. */
   bringBack(sessionId: string): Promise<void>;
+  /** Switches the repository's main checkout folder to the branch a past session worked on. */
+  checkoutBranch(sessionId: string): Promise<{ folder: string; branch: string }>;
   /** Why each worktree that MoonVane made is still there with no session in it, by the last session that worked there. */
   kept(): Promise<Record<string, string>>;
   /** Every plan run as phases, newest first, with each phase's session and tokens (plan HO3b). */
@@ -724,6 +729,7 @@ export type PlanBridge = {
     file?: string | null,
     commitEachPhase?: boolean,
     folders?: string[],
+    worktree?: boolean,
   ): Promise<{ id: string; message: string } | null>;
   /**
    * Run a phase: has open session `session` run the next phase of the plan `file`, or of one the user picks when it is
@@ -1024,6 +1030,7 @@ export type MoonVaneBridge = {
     coordinate?: boolean,
     worktree?: string,
     folders?: string[],
+    worktreeBase?: WorktreeBase,
   ): Promise<string>;
   /** Claude Code started for the session you are about to start, which `start` then takes over (decision 2711). */
   earlyStart: {

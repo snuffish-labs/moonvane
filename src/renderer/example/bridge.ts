@@ -1075,6 +1075,7 @@ export function installBridge(data: BridgeData): void {
       reopen: refused,
       continueFrom: refused,
       bringBack: async () => undefined,
+      checkoutBranch: async () => ({ folder: "/Users/ada/work/moonvane", branch: "main" }),
       kept: async () => data.keptWorktrees ?? {},
       plans: async () => data.pastPlans ?? [],
     },

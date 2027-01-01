@@ -119,6 +119,7 @@ function fakeHistory(
     reopen: vi.fn(async () => "3"),
     continueFrom: vi.fn(async () => "4"),
     bringBack: vi.fn(async () => undefined),
+    checkoutBranch: vi.fn(async () => ({ folder: "/Users/ada/work/moonvane", branch: "main" })),
     kept: vi.fn(async () => ({})),
     archived: vi.fn(async () => archived),
     archive: vi.fn(async (id: string, on: boolean) => {
