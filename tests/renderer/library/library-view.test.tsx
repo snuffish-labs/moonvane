@@ -305,6 +305,15 @@ describe("the Library", () => {
     await waitFor(() => expect(sent).toHaveBeenCalledTimes(2));
   });
 
+  it("cuts a long session's name in the menu, and keeps it whole on the button", async () => {
+    const name = "Refund emails for orders that came late before the holidays";
+    await open(bridgeWith(), true, { name, cwd: FOLDER, open: vi.fn(async () => undefined) });
+    act(() => row("How an order ships").focus());
+    expect(within(panel()).getByRole("button", { name: /^Use in “/ }).textContent).toBe(`Use in “${name}”Ctrl↵`);
+    const menu = await rightClick(row("How an order ships"), /How an order ships/);
+    expect(menu.rows[1]).toBe("Use in “Refund emails for order…”Ctrl↵");
+  });
+
   it("says why a template couldn't be used, and uses none whose file has a mistake", async () => {
     const refused = async () => Promise.reject(new Error("The session ended"));
     const broken = one("returns.kdl", "Returns by reason", {

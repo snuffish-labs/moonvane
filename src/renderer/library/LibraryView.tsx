@@ -300,8 +300,8 @@ interface ViewActs {
   rename: (() => void) | null;
   remove: (() => void) | null;
   /** Use the picked template in a new session, and in the one shown last; null where that can't be. */
-  useInNew: (() => void) | null;
-  useInLast: (() => void) | null;
+  inNew: (() => void) | null;
+  inLast: (() => void) | null;
   /** Empties the search; null while it is empty. */
   clear: (() => void) | null;
   /** Shows the shelf before or after, for ⇥. */
@@ -320,20 +320,30 @@ function crossing(e: globalThis.KeyboardEvent, view: HTMLElement): (() => void) 
   return to && (() => to.focus());
 }
 
-const atPicked = (e: globalThis.KeyboardEvent) =>
-  e.target instanceof Element && e.target.closest(`${TEMPLATES} [data-view-focus]`) !== null;
+/** Where ↵ uses the picked template: on it. Elsewhere ↵ presses what has the focus. */
+function usedIn(e: globalThis.KeyboardEvent): "inNew" | "inLast" | null {
+  if (e.key !== "Enter" || e.altKey || e.shiftKey || e.repeat) return null;
+  if (!(e.target instanceof Element && e.target.closest(`${TEMPLATES} [data-view-focus]`))) return null;
+  return e.metaKey || e.ctrlKey ? "inLast" : "inNew";
+}
 
-/** What a key does in the Library, if anything. */
-function actOn(e: globalThis.KeyboardEvent, view: HTMLElement, acts: ViewActs): (() => void) | null {
+/** What one of the Library's keys that can be changed does; undefined for any other key. */
+function onOwnKey(e: globalThis.KeyboardEvent, acts: ViewActs): (() => void) | null | undefined {
   // Held down, these would go on to the template after, and from list to pictures and back.
   if (e.repeat && (isKey(e, "library.delete") || isKey(e, "library.view"))) return null;
   if (isKey(e, "library.find")) return acts.find;
   if (isKey(e, "library.view")) return acts.view;
   if (isKey(e, "library.rename")) return acts.rename;
   if (isKey(e, "library.delete")) return acts.remove;
-  // ↵ on the picked template uses it; elsewhere it presses what has the focus.
-  if (e.key === "Enter" && !e.altKey && !e.shiftKey && !e.repeat && atPicked(e))
-    return e.metaKey || e.ctrlKey ? acts.useInLast : acts.useInNew;
+  return undefined;
+}
+
+/** What a key does in the Library, if anything. */
+function actOn(e: globalThis.KeyboardEvent, view: HTMLElement, acts: ViewActs): (() => void) | null {
+  const own = onOwnKey(e, acts);
+  if (own !== undefined) return own;
+  const used = usedIn(e);
+  if (used) return acts[used];
   if (e.metaKey || e.ctrlKey || e.altKey) return null;
   if (e.key === "Escape") return acts.clear;
   // In the panel ⇥ goes through its buttons as it does anywhere.
@@ -363,13 +373,26 @@ function useViewKeys(view: RefObject<HTMLElement | null>, acts: ViewActs) {
 const PANEL_MIN = 360;
 const TEMPLATES_MIN = 400;
 
+/** What the keys do to the picked template: nothing while none is picked. */
+const keysOf = (act: TemplateActs | null): Pick<ViewActs, "rename" | "remove" | "inNew" | "inLast"> => ({
+  rename: act?.rename ?? null,
+  remove: act?.remove ?? null,
+  inNew: act?.inNew ?? null,
+  inLast: act?.inLast?.use ?? null,
+});
+
+/** The keys that use the picked template, for what it can be used in. */
+const usesOf = (act: TemplateActs | null, mac: boolean): KeyHint[] => [
+  ...(act?.inNew ? [[["↵"], "use in a new session"] as const] : []),
+  ...(act?.inLast ? [[[modKey(mac, "↵")], "use in the last session"] as const] : []),
+];
+
 /** The keys that act where you are, for the view's foot. */
 function hintsOf(
   row: Row | undefined,
   mode: Mode | null,
   shelves: boolean,
   chips: Chips,
-  /** The keys that use the picked template, for what it can be used in. */
   use: readonly KeyHint[],
 ): KeyHint[] {
   const find: KeyHint = [[chips("library.find")], "find"];
@@ -388,6 +411,9 @@ function hintsOf(
 }
 
 type Asks = { picked?: string; says?: string };
+
+/** A session's name as short as a menu's row takes, which doesn't cut it itself. */
+const cut = (name: string) => (name.length > 24 ? `${name.slice(0, 23).trimEnd()}…` : name);
 
 /** The session the window showed last, while it runs: `open` shows it and sends it a message. */
 type LastSession = { name: string; cwd: string; open: (message: string) => Promise<void> };
@@ -438,7 +464,7 @@ function useTemplateActs(given: {
   };
   const keyIn = (to: ShelfRef, file: string) => templateKey({ ...to, file });
   /** Asks the session shown last for the template's surface, which shows that session. */
-  const useInLast = (template: PickedTemplate, last: LastSession) => {
+  const askLast = (template: PickedTemplate, last: LastSession) => {
     // Its source is read before it is sent: a second press meanwhile would ask the session twice.
     if (busy.current) return;
     busy.current = true;
@@ -460,12 +486,12 @@ function useTemplateActs(given: {
     // A file with a mistake starts no surface.
     const usable = row.template.problem === null;
     return {
-      useInNew: usable ? () => use.inNew(template) : null,
-      useInLast: usable && last ? { name: last.name, use: () => useInLast(template, last) } : null,
+      inNew: usable ? () => use.inNew(template) : null,
+      inLast: usable && last ? { name: last.name, use: () => askLast(template, last) } : null,
       ...changesOf(row),
     };
   };
-  const changesOf = (row: Row): Omit<TemplateActs, "useInNew" | "useInLast"> => ({
+  const changesOf = (row: Row): Omit<TemplateActs, "inNew" | "inLast"> => ({
     rename: () => {
       onPicked(row.key);
       setRenaming(row.key);
@@ -502,11 +528,11 @@ function useTemplateActs(given: {
   };
   const menuOf = (row: Row): RowMenu => {
     const act = actsOf(row);
-    const { useInNew, useInLast: inLast } = act;
+    const { inNew, inLast } = act;
     return [
       [
-        { label: "Use in a new session", keys: "↵", disabled: !useInNew, onSelect: () => useInNew?.() },
-        ...(inLast ? [{ label: `Use in “${inLast.name}”`, keys: modKey(mac, "↵"), onSelect: inLast.use }] : []),
+        { label: "Use in a new session", keys: "↵", disabled: !inNew, onSelect: () => inNew?.() },
+        ...(inLast ? [{ label: `Use in “${cut(inLast.name)}”`, keys: modKey(mac, "↵"), onSelect: inLast.use }] : []),
       ],
       [
         { label: "Rename", keys: chips("library.rename"), onSelect: act.rename },
@@ -700,10 +726,6 @@ export function LibraryView(props: {
   const acts = useTemplateActs({ templates, shelves, read, chips, mac, use, onPicked, onDone: toPicked });
   const { actsOf, menuOf } = acts;
   const act = shown ? actsOf(shown) : null;
-  const useHints: KeyHint[] = [
-    ...(act?.useInNew ? [[["↵"], "use in a new session"] as const] : []),
-    ...(act?.useInLast ? [[[modKey(mac, "↵")], "use in the last session"] as const] : []),
-  ];
 
   useViewKeys(view, {
     find: () => {
@@ -716,10 +738,7 @@ export function LibraryView(props: {
         setMode(showAs === "list" ? "pictures" : "list");
         toPicked();
       }),
-    rename: act?.rename ?? null,
-    remove: act?.remove ?? null,
-    useInNew: act?.useInNew ?? null,
-    useInLast: act?.useInLast?.use ?? null,
+    ...keysOf(act),
     clear: query ? clear : null,
     step: (e) => {
       const all = tabs.map((t) => t.tab);
@@ -778,7 +797,10 @@ export function LibraryView(props: {
           onSettings={onSettings}
         />
       )}
-      <KeysFooter className="kd-library-foot" hints={hintsOf(shown, showAs, tabs.length > 1, chips, useHints)} />
+      <KeysFooter
+        className="kd-library-foot"
+        hints={hintsOf(shown, showAs, tabs.length > 1, chips, usesOf(act, mac))}
+      />
       {renamed && (
         <RenameTemplate
           name={renamed.template.name}
