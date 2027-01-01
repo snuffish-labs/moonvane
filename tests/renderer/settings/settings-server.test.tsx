@@ -15,7 +15,7 @@ const north: ServerState = {
   paused: false,
   lost: null,
   repositories: [],
-  ...{ since: null, limits: null, sessions: [] },
+  ...{ since: null, limits: null, trusted: [], sessions: [] },
 };
 const ABOUT: ServerAbout = {
   accounts: {
@@ -68,7 +68,7 @@ it("says why it can't be reached, tries again, and keeps the address to put it r
   const why = "sam@nort: Could not resolve hostname nort";
   const { onAddress, tryNow, is } = open({
     ...{
-      ...{ since: null, limits: null },
+      ...{ since: null, limits: null, trusted: [] },
       sessions: [],
       address: "sam@nort",
       name: "nort",
@@ -190,6 +190,16 @@ it("says what only the server has of a repository before it deletes that", async
   expect(group("Repositories")[2]).toContain("All its work is pushed.");
   await press("Delete it for good: acme/web");
   expect(ask).toHaveBeenLastCalledWith({ word: "delete", repository: "acme/web", sure: true });
+});
+
+it("takes the trust in a repository back, on the row that says it is trusted", async () => {
+  const { ask, is } = open({ ...running, trusted: ["acme/web"] });
+  await act(async () => undefined);
+  expect(group("Repositories").join()).toContain("No sessions · its settings load without asking");
+  await press("Forget trust: acme/web");
+  expect(ask).toHaveBeenLastCalledWith({ word: "forget", repository: "acme/web" });
+  is(running);
+  expect(group("Repositories").join()).not.toMatch(/without asking|Forget trust/);
 });
 
 it("signs out of an account, and asks first when sessions there would stop", async () => {

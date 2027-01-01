@@ -361,11 +361,20 @@ function keys(model: Model, narrow: boolean): Line {
   const ofSessions = item === "Sessions";
   const answers = ofSessions ? digits(choicesOf(model).length) : [];
   if (!inside) return menuKeys(model, narrow, answers);
-  const { word, first = "do it", turns } = rowsOf(item, model.data, model.now)[row] ?? {};
+  const { word, first = "do it", turns, forget } = rowsOf(item, model.data, model.now)[row] ?? {};
   const does = turns?.less || turns?.more ? key("h l", "change") : word ? key("↵", first) : [];
-  if (narrow) return [...answers, ...does, ...key("esc", "back"), ...key(":", "command")];
+  const forgets = forget ? key("f", "forget trust") : [];
+  if (narrow) return [...answers, ...does, ...forgets, ...key("esc", "back"), ...key(":", "command")];
   const stop = ofSessions ? key("s", "stop") : [];
-  return [...key("j k", "choose"), ...answers, ...stop, ...does, ...key("esc", "back to the menu"), ...LAST];
+  return [
+    ...key("j k", "choose"),
+    ...answers,
+    ...stop,
+    ...does,
+    ...forgets,
+    ...key("esc", "back to the menu"),
+    ...LAST,
+  ];
 }
 
 /** The lines that a command line takes from the bottom of what stands over it. */

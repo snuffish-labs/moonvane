@@ -93,7 +93,7 @@ export type TrustCard = {
   repository?: string;
   /** The repository MoonVane made the folder as a worktree of: a remembered answer holds for it and all its worktrees. */
   worktreeOf?: string;
-  /** An answer holds for this session alone, so there is nothing to ask about remembering it. */
+  /** From a server whose MoonVane is older and keeps no answer: this one is for the session alone. */
   once?: true;
 };
 /** A plan session paused in PreCompact before an automatic compact (PL12): hand off or compact. */

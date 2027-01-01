@@ -1,10 +1,11 @@
 // The sessions a host on a server runs, in a file: with a restart of the server it goes on with them.
 
-import { closeSync, fsyncSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { trustFingerprint, worktreeFingerprint } from "../claude-code/folder-settings.js";
 import { sessionCwd } from "../conversation/cwd.js";
 import { isObject } from "../json-file.js";
-import { type HostMsg, type PoolMainMsg, poolMainMsgOf, trustedMsgOf } from "../protocol.js";
+import { type HostMsg, type PoolMainMsg, poolMainMsgOf, trustedMsgOf, worktreesOf } from "../protocol.js";
 import { limitsIn, type ServerLimits } from "./server-limits.js";
 
 export type Spawn = Extract<PoolMainMsg, { type: "spawn" }>;
@@ -51,6 +52,9 @@ export function argsAfter(args: string[], cwd: string, msg: HostMsg): string[] {
   return trustAfter(args, cwd, msg);
 }
 
+/** The repository that MoonVane made the session's folder a worktree of. */
+const repositoryOf = (args: readonly string[]) => args[args.indexOf("--worktree-of") + 1 || args.length];
+
 /** A copy of a past session runs where that one ran, which isn't always the folder it was started with. */
 function whereItRuns(spawn: Kept, folderOf: (id: string) => string): Kept {
   const at = spawn.args.indexOf("--fork");
@@ -67,25 +71,28 @@ function whereItRuns(spawn: Kept, folderOf: (id: string) => string): Kept {
 }
 
 export class KeptSessions {
-  private readonly sessions: Map<string, Kept>;
+  private sessions: Map<string, Kept>;
   /** While all are paused: those that Claude was stopped in, and that go on after. */
   paused: readonly string[] | null;
   /** They are paused since nobody looked for as long as you said, and go on once you do. */
   away: boolean;
   /** Those of the server's limits that you chose. */
   limits: Partial<ServerLimits>;
+  /** What you asked to remember the trust in, each with the fingerprint of its settings. */
+  trusted: Readonly<Record<string, string>>;
 
   /** Throws on a file that can't be read: to start with none would lose the sessions in it. */
   constructor(
     private readonly file: string,
     private readonly folderOf: (id: string) => string = sessionCwd,
   ) {
-    const { sessions, paused, away, limits } = readKept(file);
+    const { sessions, paused, away, limits, trusted } = readKept(file);
     // The restart ended the turn that these were to stop after.
     this.sessions = new Map(sessions.filter(({ stops }) => !stops).map((spawn) => [spawn.id, spawn]));
     this.paused = paused;
     this.away = away;
     this.limits = limits;
+    this.trusted = trusted;
   }
 
   all(): Kept[] {
@@ -156,44 +163,89 @@ export class KeptSessions {
     this.save();
   }
 
+  /** You asked to remember the trust in `place`'s settings, until they change. */
+  trust(place: string, fingerprint: string): void {
+    const before = this.trusted[place];
+    // One that loads what was trusted until now has no yes of its own, and would ask after a restart with nobody there.
+    if (before !== undefined && before !== fingerprint)
+      for (const [id, spawn] of this.sessions) {
+        const { cwd, args } = spawn;
+        const repository = repositoryOf(args);
+        if (repository === undefined || worktreesOf(repository) !== place) continue;
+        if (!existsSync(cwd) || worktreeFingerprint(cwd, repository) !== before) continue;
+        this.sessions.set(id, { ...spawn, args: replaced(args, "--trusted-before", trustFingerprint(cwd)) });
+      }
+    this.trusted = { ...this.trusted, [place]: fingerprint };
+    this.save();
+  }
+
+  /**
+   * You took the trust in `place` back. So its sessions no longer go by the yes you gave in them either. Throws when that
+   * can't be written, since a restart would then bring the trust back: it still holds then, so you can try again.
+   */
+  forget(place: string): void {
+    const before = { trusted: this.trusted, sessions: new Map(this.sessions) };
+    const { [place]: _, ...trusted } = this.trusted;
+    this.trusted = trusted;
+    for (const [id, spawn] of this.sessions) {
+      const { cwd, args } = spawn;
+      const repository = repositoryOf(args);
+      if (cwd !== place && (repository === undefined || worktreesOf(repository) !== place)) continue;
+      this.sessions.set(id, { ...spawn, args: without(args, ["--trusted-before"]) });
+    }
+    try {
+      this.write();
+    } catch (err) {
+      Object.assign(this, before);
+      throw new Error(`The trust can't be taken back now, as the disk still has it: ${(err as Error).message}`);
+    }
+  }
+
   ended(id: string): void {
     if (this.sessions.delete(id)) this.save();
   }
 
-  /** At once, so that the power can go right after. Its folder names and words are for this user alone. */
   private save(): void {
-    const tmp = `${this.file}.tmp`;
-    const { paused, away, limits } = this;
-    const kept = { sessions: this.all(), paused, ...(away && { away }), limits };
     try {
-      writeFileSync(tmp, `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600, flush: true });
-      renameSync(tmp, this.file);
-      // Else the disk may have the new name later than what it stands for.
-      const folder = openSync(dirname(this.file), "r");
-      fsyncSync(folder);
-      closeSync(folder);
+      this.write();
     } catch (err) {
       // The sessions themselves run on, so this ends none of them.
       const why = err instanceof Error ? err.message : String(err);
       process.stderr.write(`moonvane: a restart won't bring the sessions back as they are now: ${why}\n`);
     }
   }
+
+  /** At once, so that the power can go right after. Its folder names and words are for this user alone. */
+  private write(): void {
+    const tmp = `${this.file}.tmp`;
+    const { paused, away, limits, trusted } = this;
+    const kept = { sessions: this.all(), paused, ...(away && { away }), limits, trusted };
+    writeFileSync(tmp, `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600, flush: true });
+    renameSync(tmp, this.file);
+    // Else the disk may have the new name later than what it stands for.
+    const folder = openSync(dirname(this.file), "r");
+    fsyncSync(folder);
+    closeSync(folder);
+  }
 }
 
-function readKept(file: string): Pick<KeptSessions, "paused" | "away" | "limits"> & { sessions: Kept[] } {
+const isTrusted = (value: unknown): value is Record<string, string> =>
+  isObject(value) && Object.values(value).every((fingerprint) => typeof fingerprint === "string");
+
+function readKept(file: string): Pick<KeptSessions, "paused" | "away" | "limits" | "trusted"> & { sessions: Kept[] } {
   let text: string;
   try {
     text = readFileSync(file, "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT")
-      return { sessions: [], paused: null, away: false, limits: {} };
+      return { sessions: [], paused: null, away: false, limits: {}, trusted: {} };
     throw err;
   }
   const kept: unknown = JSON.parse(text);
-  const { sessions, paused, away, limits = {} } = isObject(kept) ? kept : {};
+  const { sessions, paused, away, limits = {}, trusted = {} } = isObject(kept) ? kept : {};
   const limited = limitsIn(limits);
   const stopped = Array.isArray(paused) && paused.every((id) => typeof id === "string") ? paused : null;
-  if (!Array.isArray(sessions) || (stopped === null && paused !== null) || !limited)
+  if (!Array.isArray(sessions) || (stopped === null && paused !== null) || !limited || !isTrusted(trusted))
     throw new Error(`${file} doesn't have the server's sessions`);
   const spawns = sessions.map((one) => {
     const spawn = poolMainMsgOf(one);
@@ -201,5 +253,5 @@ function readKept(file: string): Pick<KeptSessions, "paused" | "away" | "limits"
     const { first, stops } = one as { first?: unknown; stops?: unknown };
     return { ...spawn, ...(typeof first === "string" && { first }), ...(stops === true && { stops: true as const }) };
   });
-  return { sessions: spawns, paused: stopped, away: away === true, limits: limited };
+  return { sessions: spawns, paused: stopped, away: away === true, limits: limited, trusted };
 }
