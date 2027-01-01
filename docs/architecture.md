@@ -176,7 +176,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`, `src/main/templates/serve-templates.ts` (`serveTemplates`), `src/main/templates/template-uses.ts` (`TemplateUses`), `src/shared/templates.ts`, `src/renderer/library/`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), how many it lists and which first (`templatesTold`, `templatesToldMost`, and when you last used each, in the profile's `template-uses.json`), how Claude gets the source of one of your own, the list of both shelves for the window, and the Library, the view that shows and changes them. [The window](#the-window) Settings › Surfaces (`src/renderer/settings/SurfacesLibrary.tsx`) counts the shelves from `templates:list`, names your own folder from the settings' `libraryFolder`, and shows it in the system's file manager with `settings:open-library` (`MainSettings.openLibraryFolder`), which makes the folder first when there is none.
 
-- **Template drafts.** `src/main/templates/template-drafts.ts`, `src/main/templates/serve-template-drafts.ts` (`serveTemplateDrafts`), `TemplateDraft` in `src/shared/templates.ts`. Templates you are still making, one JSON file each in the profile's `template-drafts`: started from a sentence, written as the surface is drawn, listed for the window, deleted to the trash, and named and saved as a template by the path `surface:save-template` has.
+- **Template drafts.** `src/main/templates/template-drafts.ts`, `src/main/templates/serve-template-drafts.ts` (`serveTemplateDrafts`), `TemplateDraft` in `src/shared/templates.ts`. Templates you are still making, one JSON file each in the profile's `template-drafts`: started from a sentence, written as the surface is drawn, listed for the window, deleted to the trash, and named and saved as a template by the path `surface:save-template` has. A draft's session (`makes` on a session, `--makes-template`, `TEMPLATE_MAKING_PROMPT` and `template_examples` in `packages/core/src/surfaces`) is where you and Claude make it: main keeps what Claude draws there in the draft.
 
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
@@ -1343,6 +1343,27 @@ link. A draft's source is text to main: listing parses it for its title and its 
 with a name and a shelf, and removes the draft's file only after the template is written. Main sends
 `template-drafts:changed` after each of these; it doesn't watch the folder. No view uses these yet: the Library's
 Drafts shelf does (plan LB11).
+
+A draft is made in a session ([decision 2890](decisions/2890-a-session-that-makes-a-template-draws-its-draft.md)).
+`template-drafts:talk` answers with the session that makes a draft: the open one, else one that goes on with the
+draft's talk, else a new one in a folder main handed out, whose first message is what you asked for. Main keeps the
+draft's id with that session (`makes`, in `open-sessions.json` too) and starts its host with `--makes-template` each
+time. The host then adds `TEMPLATE_MAKING_PROMPT` to Claude's prompt and gives it one more tool, `template_examples`.
+The draft is one surface: the first that Claude itself opens without waiting for a reply, or at a later start the
+one main names (`--draft-surface`, `draftArgs`; a session server keeps the flag as the host last said it, `argsAfter`),
+for as long as the conversation has that surface. Each time it opens or is patched, the host sends main its source,
+which holds the data it shows (`template-draft`), and when Claude names the data to try the draft with, its name for
+that data and the other sets (`template-examples`);
+for any other surface the tool's answer tells Claude that it isn't kept. Main checks both messages where they enter,
+and writes them into the draft's file in turn with the window's changes (`heardMaking` in
+`src/main/sessions/main-sessions.ts`), with the folder and the Claude Code session of the talk, so the draft's session
+can be had again after it was archived: by `template-drafts:talk`, and by History's Reopen of that Claude Code session
+(`draftOfTalk`). A host that runs since an earlier MoonVane says its last draft and example data again (`SoFar`), and
+after a rewind the host hands the draft on as its surface is then. What is said again with nothing new leaves the
+draft's file as it is. The first set to try a draft with is the data in its source, so the file keeps only the name
+Claude gave that, beside the other sets. When
+the draft is saved or deleted, main takes it from the session and tells the host (`template-draft-gone`), and the
+tools' answers then tell Claude that nothing more is kept. No view starts such a session yet.
 
 **Context meter.** Claude Code says how full a session's context is, and after its first answer how large the model's
 window is. Before that answer it can name a larger one, so `AgentStatus` keeps to the window from before a rewind, and

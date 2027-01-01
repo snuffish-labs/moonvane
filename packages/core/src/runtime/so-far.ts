@@ -3,7 +3,11 @@
 import type { Card, HostMsg, MainMsg, WaitingSurface } from "../protocol.js";
 
 /** What holds until the session says the same kind of thing again. */
-const LASTS = ["session", "mode", "effort", "background", "doing", "asked", "queued"] as const;
+const LASTS = [
+  ...["session", "mode", "effort", "background", "doing", "asked", "queued"],
+  // What Claude drew of a template while no MoonVane was there to keep it in the draft.
+  ...["template-draft", "template-examples"],
+] as const;
 
 /** What Claude reads when MoonVane left in the middle of a call: the new one knows nothing of it. */
 const LEFT = "MoonVane closed while it did this. Some of it may be done, so look before you try again.";

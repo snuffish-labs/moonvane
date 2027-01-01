@@ -667,6 +667,7 @@ export function installBridge(data: BridgeData): void {
       write: refused,
       remove: refused,
       save: refused,
+      talk: refused,
       onChange: () => () => undefined,
     },
     app: appBridge(data.app),

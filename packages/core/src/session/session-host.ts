@@ -76,7 +76,7 @@ import {
 import { type HostPort, type SessionRunOpts, trackTabPorts } from "../runtime/pool.js";
 import { type ControlOpts, ServerControl, serveControl } from "../runtime/server-control.js";
 import { refusesOwn, refusesPried, runSessionServer } from "../runtime/session-server.js";
-import { createSurfaceFeature } from "../surfaces/feature.js";
+import { createSurfaceFeature, handOnDraft, type TemplateMaking } from "../surfaces/feature.js";
 import {
   appendShownBefore,
   appendStage,
@@ -137,6 +137,10 @@ type ParsedArgs = {
   templatesMost: number;
   /** The prompt says a surface drawn three times can be saved as a template. */
   offerSaveTemplate: boolean;
+  /** The user started it to make a template: main keeps what it draws as the template's draft. */
+  makesTemplate: boolean;
+  /** The id of the surface that draft holds so far; null with nothing drawn in it, and for any other session. */
+  draftSurface: string | null;
 };
 
 function takeFlagValue(
@@ -159,6 +163,7 @@ const TEXT_FLAGS = {
   "--review-skill": "reviewSkill",
   "--title": "title",
   "--own-templates": "ownTemplates",
+  "--draft-surface": "draftSurface",
 } as const;
 const isTextFlag = (flag: string): flag is keyof typeof TEXT_FLAGS => Object.hasOwn(TEXT_FLAGS, flag);
 
@@ -224,6 +229,8 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     // What Settings has at first, for a host main gave no number.
     templatesMost: 20,
     offerSaveTemplate: hasFlag(argv, "--offer-save-template"),
+    makesTemplate: hasFlag(argv, "--makes-template"),
+    draftSurface: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const raw = argv[i] ?? "";
@@ -459,6 +466,31 @@ function buildCombinedFeature(
     },
     hooks,
   };
+}
+
+/**
+ * What a session that makes a template gives the surface feature of all its agents, what main's word that the draft
+ * is gone does, and what hands the draft on `again` as it is. Nothing for any other session, nor for a coordinator or
+ * a read-only one, which show no surfaces.
+ */
+function templateMaking(
+  args: ParsedArgs,
+  readOnly: boolean,
+  broker: SessionHub["surfaces"]["broker"],
+  post: (msg: HostMsg) => void,
+): { options: { making?: TemplateMaking }; gone: () => void; again: () => void } {
+  const nothing = () => undefined;
+  if (!args.makesTemplate || readOnly || args.coordinator) return { options: {}, gone: nothing, again: nothing };
+  const making: TemplateMaking = {
+    surface: args.draftSurface,
+    gone: false,
+    drew: (surface, dsl) => post({ type: "template-draft", surface, dsl }),
+    examples: (shown, others) => post({ type: "template-examples", shown, others }),
+  };
+  const gone = () => {
+    making.gone = true;
+  };
+  return { options: { making }, gone, again: () => void handOnDraft(broker, making) };
 }
 
 /**
@@ -953,6 +985,8 @@ type Launcher = {
   countOn: (sessionId: string) => Promise<void>;
   /** Its Claude Code runs; one that couldn't start never gets here. */
   onStarted: () => void;
+  /** The surfaces are as they were at an earlier point of the conversation, after it was cut there. */
+  onSurfacesBack: () => void;
 };
 
 /** Keeps what the surfaces before a rewind showed in the log of the session it goes on in, for after a restart. */
@@ -1059,6 +1093,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     hub.reset({ cwd: boot.cwd, sessionId, forkOf: null }, history);
     for (const s of subagents) hub.setSubagent(s);
     openSurfaces();
+    l.onSurfacesBack();
     hub.reopenChecklist(checklist);
     if (idOf) {
       keepShown(hub, sessionId);
@@ -1259,6 +1294,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     else told(id);
   };
   hub.surfaces.broker.codeAllowed = args.codeDrawings;
+  const template = templateMaking(args, readOnly, hub.surfaces.broker, (msg) => opts.host.postMessage(msg));
   let autoTrusting = false;
   /** Those beside its own that main last said it works in: it says so first, once this process is ready. */
   let folders: readonly string[] = [];
@@ -1266,6 +1302,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     codeDrawings: (on) => {
       hub.surfaces.broker.codeAllowed = on;
     },
+    templateDraftGone: template.gone,
     always: (msg) => hub.cards.allow(msg),
     folders: (now) => {
       folders = now;
@@ -1322,6 +1359,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const surfaceOptions = {
     ...useKit(hub, trusted ? cwd : null, shows ? args.ownTemplates : null, lists),
     askerFor: (toolUseId: string | undefined) => hub.askerFor(toolUseId),
+    ...template.options,
   };
   // One for each agent: an MCP server serves one connection.
   const featureFor = (): Feature =>
@@ -1361,6 +1399,8 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     host: opts.host,
     stopping: () => stopping,
     countOn: (id) => countOn(hub, id, countFrom),
+    // A rewind takes the draft of a session that makes a template back with the conversation.
+    onSurfacesBack: template.again,
     onCurrent: (running, itsCuts) => {
       agent = running;
       unsure = [];

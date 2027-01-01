@@ -1,5 +1,7 @@
 // The surface templates on your shelves (plan LB3), as main lists them for the window. No Node or Electron import.
 
+import type { TemplateExample } from "@moonvane/core/protocol";
+
 /** A shelf: a project's kit, by a folder main listed or handed out, or your own. */
 export type ShelfRef = { shelf: "project"; folder: string } | { shelf: "own" };
 
@@ -74,3 +76,10 @@ export type TemplateDraft = {
    */
   problem: Template["problem"];
 };
+
+/**
+ * What is drawn in a template draft: the source of the surface so far, empty before the first one, and the data
+ * Claude named to try it with, three sets at most. The first is the data it was drawn with, which its source holds:
+ * `shown` is Claude's name for that, null before it named any. `others` are the sets beside it.
+ */
+export type DraftDrawn = { dsl: string; shown: string | null; others: TemplateExample[] };
