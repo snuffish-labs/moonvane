@@ -578,6 +578,12 @@ export const USES: Record<string, readonly Use[]> = {
   "look-after-your-server": ["Pause", "Go on", "Show it", "Sign out…", "Delete…"].flatMap((name) =>
     click(name, '.kd-settings-page[aria-labelledby="kd-settings-server"]'),
   ),
+  "your-servers-view": [
+    ...press("⇥", { in: ".kd-server-halves" }),
+    ...["Its view", "Sign in…", "Clone", "Read them", "Update", "Open its view"].flatMap((name) =>
+      click(name, '.kd-settings-page[aria-labelledby="kd-settings-server"]'),
+    ),
+  ],
   "pair-a-phone": [...click("Pair a phone")],
   "remove-a-phone": [...click("Remove…", '.kd-settings-page[aria-labelledby="kd-settings-phone"]')],
   settings: [

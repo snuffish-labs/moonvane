@@ -10,7 +10,7 @@ import { SERVICE_HOME } from "../install.js";
 import { partsOf } from "../look-after.js";
 import { askServer, wordText } from "../words.js";
 import { questionNow } from "./choices.js";
-import { type Act, press } from "./keys.js";
+import { type Act, commanding, press } from "./keys.js";
 import { type Data, openedOf, openSession, START, type State, settled } from "./model.js";
 import { screen } from "./screen.js";
 import { fullScreen, type InTerminal, type Key, READS_MS, type Terminal } from "./terminal.js";
@@ -32,13 +32,24 @@ function computer(): Pick<Data, "memory" | "disk"> {
   return { memory: { used: totalmem() - freemem(), total: totalmem() }, disk: bavail * bsize };
 }
 
+/** How the view starts on `words`: where they are read or go on being written, or with them done. */
+function opensOn(words: readonly string[]): { state: State; act?: Act } {
+  const [word] = words;
+  if (word === undefined) return { state: START };
+  if (word === "logs") return { state: { ...START, item: "Logs", inside: true } };
+  if (word === "clone") return { state: commanding(START, "clone ") };
+  return { state: START, act: { does: "run", words: [...words] } };
+}
+
 /** Shows the view until you leave it. `inTerminal` does a word that needs the terminal for itself. */
 export async function view(
   socket: string,
   inTerminal: InTerminal,
   terminal: Terminal = { input: process.stdin, output: process.stdout },
+  on: readonly string[] = [],
 ): Promise<void> {
-  let state: State = START;
+  const first = opensOn(on);
+  let { state } = first;
   let data: Data = {
     ...{ server: hostname(), status: null, look: null, open: null, down: null, parts: null, versions: null },
     ...{ logs: [], restarts: 0, ...computer() },
@@ -117,9 +128,11 @@ export async function view(
 
   /** Gives the terminal to `words`, and takes it back when they are done. */
   async function hands(words: string[]): Promise<void> {
-    await at.lends(inTerminal, words);
-    if (ENDS.includes(words.join(" "))) return over.abort();
+    const isDone = await at.lends(inTerminal, words);
+    if (isDone && ENDS.includes(words.join(" "))) return over.abort();
     await at.returns();
+    // Settings keeps a view that it opened for an update until that is over, whatever came of it.
+    if (on[0] === "update") return over.abort();
     looksNow();
     await parts();
   }
@@ -178,6 +191,7 @@ export async function view(
   };
 
   at.opens();
+  if (first.act) acts(first.act).catch(fails);
   const loops = Promise.all([
     every(LOOKS_MS, look, () => nextLook.signal),
     every(PARTS_MS, parts),

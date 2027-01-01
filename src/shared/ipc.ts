@@ -147,7 +147,7 @@ import type { SentComment } from "./sent-comments.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
 import type { DraftDrawn, SaveAs, ShelfRef, Shelves, TemplateDraft, TemplateRef } from "./templates.js";
-import type { Terminal, TerminalSize } from "./terminal.js";
+import type { Terminal, TerminalSize, ViewWord } from "./terminal.js";
 import type { TourMarks } from "./tour-marks.js";
 import type { Group, Target, Workspace } from "./workspaces.js";
 
@@ -614,6 +614,11 @@ export type OwnServerBridge = {
   tryNow(): Promise<void>;
   /** Has it do something, or say how it is. Rejects with why it doesn't. */
   ask(ask: PageAsk): Promise<Asked>;
+  /**
+   * Opens the server's own view in a terminal of `SERVER_VIEW`, on `word` when given one, and resolves with its id. With
+   * one open that stays: without a word, and while it gets a newer MoonVane.
+   */
+  view(size: TerminalSize, word: ViewWord | null): Promise<string>;
   /**
    * Starts a session on `task` there, in the server's own clone of the repository `cwd` is in. Resolves with its id, or
    * rejects with why there is none.

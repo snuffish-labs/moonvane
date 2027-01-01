@@ -403,7 +403,7 @@ export class ServerControl implements HostControl {
     // Paused while git made the folder.
     refuses();
     // In one word: it may look like a flag.
-    const args = [`--title=${task.trim().split("\n")[0]}`, "--worktree-of", place.repository];
+    const args = [`--title=${task.trim().split("\n")[0]}`, "--worktree-of", place.repository, "--trust-once"];
     if (mode) args.push("--permission-mode", mode);
     if (model) args.push(`--model=${model}`);
     return this.sessions.start({ cwd: place.cwd, args, trusted: "{}", first: task });

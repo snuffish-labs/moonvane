@@ -2,14 +2,25 @@
 // what its heading has in `data-says`.
 
 import type { ServerAbout, SignIn } from "@moonvane/core/server-control";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { ServerState } from "../../main/server/server-sessions.js";
 import type { OwnServerBridge } from "../../shared/ipc.js";
+import type { ViewWord } from "../../shared/terminal.js";
 import { Button } from "../../ui/components/Button.js";
+import { Kbd } from "../../ui/components/Kbd.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
+import { layerOpen } from "../../ui/sheet-open.js";
 import { clockTime } from "../clock.js";
 import { errorText } from "../error-text.js";
+import { TERMINAL } from "../keys.js";
+import { lazyView } from "../lazy-view.js";
+import { stepTabs } from "../tabs.js";
 import { counted } from "../window/sessions.js";
+import { COMES_BACK } from "./SectionGroups.js";
+
+const ServerView = lazyView(async () => (await import("./ServerView.js")).ServerView);
 
 type Says = { says?: string | undefined; tone?: "waiting" | "error" | undefined };
 
@@ -73,15 +84,126 @@ function lasted(ms: number): string {
     : counted(Math.floor(minutes / (60 * 24)), "day");
 }
 
+const HALVES = ["Settings", "Its view"] as const;
+type Half = (typeof HALVES)[number];
+
+/** The section's button in Settings' list, from where ⇥ steps through the halves and not through the list. */
+const LISTED = '.kd-settings-section[aria-current="page"]';
+
+/** Whether ⇥ there is for the halves. In the page it goes from button to button, and in the view to the program. */
+function isForHalves(e: KeyboardEvent): boolean {
+  if (e.defaultPrevented || layerOpen() || !(e.target instanceof Element)) return false;
+  if (e.target.closest(TERMINAL)) return e.shiftKey;
+  return (
+    e.target.closest(`${LISTED}, .kd-settings-in`) !== null || e.target.querySelector(".kd-settings-rest") !== null
+  );
+}
+
+/** Which half of the page shows, and what the server's view opens on. */
+function useHalves({ isAt, onTop }: { isAt: boolean; onTop: () => void }) {
+  const [half, setHalf] = useState<Half>("Settings");
+  const [word, setWord] = useState<ViewWord | null>(null);
+  /** The times the settings came back: what they say may have changed meanwhile. */
+  const [backs, setBacks] = useState(0);
+  const shows = useCallback((to: Half, on: ViewWord | null = null) => {
+    setHalf(to);
+    setWord(on);
+    if (to === "Settings") setBacks((n) => n + 1);
+  }, []);
+  const turn = useCallback(
+    (to: Half, on?: ViewWord | null) => {
+      shows(to, on);
+      onTop();
+    },
+    [shows, onTop],
+  );
+  /** To the settings, with the keyboard where ⇥ goes to the view again. The view can end while you are elsewhere. */
+  const back = useCallback(() => {
+    if (!isAt) return shows("Settings");
+    turn("Settings");
+    document.querySelector<HTMLElement>(LISTED)?.focus();
+  }, [isAt, shows, turn]);
+  useEffect(() => {
+    if (!isAt) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isForHalves(e)) stepTabs(e, HALVES, half, (to) => (to === "Settings" ? back() : turn(to)));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isAt, half, turn, back]);
+  return { half, word, backs, shows, turn, back };
+}
+
 /** `children`: what you can do about the connection itself. */
 export function ServerPage(props: {
   state: ServerState;
-  bridge: Pick<OwnServerBridge, "ask">;
+  bridge: Pick<OwnServerBridge, "ask" | "view">;
   onShow: (id: string) => void;
+  isAt: boolean;
+  isSearched: boolean;
+  onTop: () => void;
   failed: ReactNode;
   children: ReactNode;
 }) {
-  const { state, bridge, onShow, failed, children } = props;
+  const { state, bridge, isSearched } = props;
+  const { half, word, backs, shows, turn, back } = useHalves(props);
+  // A search finds the settings.
+  const isBehind = half === "Its view" && !isSearched;
+  const settings = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = settings.current;
+    // At once, as whoever asked goes to one of them next.
+    const comes = () => flushSync(() => shows("Settings"));
+    el?.addEventListener(COMES_BACK, comes);
+    return () => el?.removeEventListener(COMES_BACK, comes);
+  }, [shows]);
+  return (
+    <>
+      <div className="kd-server-halves">
+        <RadioGroup
+          className="kd-segmented"
+          aria-label="Your server"
+          value={half}
+          onValueChange={(v) => turn(HALVES.find((one) => one === v) ?? half)}
+        >
+          {HALVES.map((one) => (
+            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+            <label key={one} className="kd-segment">
+              <Radio value={one} className="kd-sr-only" />
+              {one}
+            </label>
+          ))}
+        </RadioGroup>
+        <Kbd keys={isBehind ? "⇧⇥" : "⇥"} />
+      </div>
+      {half === "Its view" && (
+        // Kept during a search: opened again, it would take the keyboard, and begin once more with what you asked for.
+        <div className="kd-server-its" hidden={isSearched}>
+          <Suspense>
+            <ServerView name={state.name} open={bridge.view} word={word} onBack={back} />
+          </Suspense>
+        </div>
+      )}
+      <div ref={settings} className="kd-server-settings" data-behind={isBehind || undefined}>
+        <ServerSettings {...props} backs={backs} onView={(on) => turn("Its view", on)} />
+      </div>
+    </>
+  );
+}
+
+/** Opens the server's view, on a word when there is a button for it here. */
+type OnView = (word: ViewWord | null) => void;
+
+function ServerSettings(props: {
+  state: ServerState;
+  bridge: Pick<OwnServerBridge, "ask">;
+  onShow: (id: string) => void;
+  backs: number;
+  onView: OnView;
+  failed: ReactNode;
+  children: ReactNode;
+}) {
+  const { state, bridge, onShow, backs, onView, failed, children } = props;
   const { name, lost, since } = state;
   return (
     <>
@@ -89,14 +211,18 @@ export function ServerPage(props: {
         {children}
       </Connection>
       {!lost && <Sessions state={state} onShow={onShow} />}
-      {!lost && since !== null && <About key={since} state={state} ask={bridge.ask} />}
+      {!lost && since !== null && <About key={since} state={state} ask={bridge.ask} backs={backs} onView={onView} />}
       {!lost && since === null && (
         <Group title="Version" says="too old" tone="waiting">
           <Row
             ring="waiting"
             label={`The MoonVane on ${name} is older than this one`}
-            note="On the server, in a terminal: moonvane --remote-control update. This page then shows its accounts and repositories."
-          />
+            note="Update it in its view. This page then shows its accounts and repositories."
+          >
+            <Button variant="secondary" onClick={() => onView(null)}>
+              Open its view
+            </Button>
+          </Row>
         </Group>
       )}
     </>
@@ -164,7 +290,8 @@ function Sessions({ state, onShow }: { state: ServerState; onShow: (id: string) 
 }
 
 /** What the server has to be asked for. Its accounts take it some seconds. By `since`, as it may have another version then. */
-function About({ state, ask }: { state: ServerState; ask: Ask }) {
+function About(props: { state: ServerState; ask: Ask; backs: number; onView: OnView }) {
+  const { state, ask, backs, onView } = props;
   const [about, setAbout] = useState<ServerAbout | { error: string } | null>(null);
   const look = useCallback(
     () =>
@@ -174,8 +301,9 @@ function About({ state, ask }: { state: ServerState; ask: Ask }) {
       ),
     [ask],
   );
-  useEffect(() => void look(), [look]);
-  const repositories = <Repositories state={state} ask={ask} />;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `backs` is a trigger: you may have signed in meanwhile.
+  useEffect(() => void look(), [look, backs]);
+  const repositories = <Repositories state={state} ask={ask} onClone={() => onView("clone")} />;
   if (about === null || "error" in about) {
     const row = about ? (
       <Row ring="error" label={`${state.name} can't say who it is signed in as`} note={about.error}>
@@ -202,22 +330,31 @@ function About({ state, ask }: { state: ServerState; ask: Ask }) {
     );
   }
   const { restarts } = about;
+  const reads = (
+    <Button variant="secondary" onClick={() => onView("logs")}>
+      Read them
+    </Button>
+  );
   return (
     <>
-      <Accounts state={state} about={about} ask={ask} onChanged={look} />
+      <Accounts state={state} about={about} ask={ask} onChanged={look} onView={onView} />
       {repositories}
       <Group title="Logs" says={restarts > 0 ? `restarted ${restarts}×` : "nothing wrong"}>
         {restarts > 0 ? (
           <Row
             ring="waiting"
             label={`The service started again ${counted(restarts, "time")}`}
-            note="On the server, moonvane --remote-control logs says why."
-          />
+            note="What it logged says why."
+          >
+            {reads}
+          </Row>
         ) : (
-          <Row ring="done" label="Nothing wrong" note="The service hasn't started again by itself." />
+          <Row ring="done" label="Nothing wrong" note="The service hasn't started again by itself.">
+            {reads}
+          </Row>
         )}
       </Group>
-      <Version {...about} />
+      <Version {...about} onUpdate={() => onView("update")} />
     </>
   );
 }
@@ -228,8 +365,14 @@ const ACCOUNTS: readonly [SignIn, string][] = [
   ["azure", "Azure DevOps"],
 ];
 
-function Accounts(props: { state: ServerState; about: ServerAbout; ask: Ask; onChanged: () => Promise<void> }) {
-  const { state, about, ask, onChanged } = props;
+function Accounts(props: {
+  state: ServerState;
+  about: ServerAbout;
+  ask: Ask;
+  onChanged: () => Promise<void>;
+  onView: OnView;
+}) {
+  const { state, about, ask, onChanged, onView } = props;
   const signedIn = ACCOUNTS.filter(([which]) => about.accounts[which].state === "in").length;
   // Without Claude no session there can work, and without the others some can.
   const tone = about.accounts.claude.state === "in" ? undefined : "waiting";
@@ -242,6 +385,7 @@ function Accounts(props: { state: ServerState; about: ServerAbout; ask: Ask; onC
           account={about.accounts[which]}
           // They would all stop, so that is asked first.
           stops={which === "claude" ? state.sessions.length : 0}
+          onSignIn={() => onView(`sign-in ${which}`)}
           onSignOut={async () => {
             await ask({ word: "sign-out", account: which });
             await onChanged();
@@ -264,9 +408,10 @@ function AccountRow(props: {
   name: string;
   account: ServerAbout["accounts"][SignIn];
   stops: number;
+  onSignIn: () => void;
   onSignOut: () => Promise<void>;
 }) {
-  const { name, account, stops, onSignOut } = props;
+  const { name, account, stops, onSignIn, onSignOut } = props;
   const [sure, setSure] = useState(false);
   const { asking, error, does } = useAsking();
   const isIn = account.state === "in";
@@ -292,21 +437,20 @@ function AccountRow(props: {
           Sign out{label}
         </Button>
       )}
+      {account.state === "out" && (
+        <Button variant="secondary" onClick={onSignIn}>
+          Sign in{label}
+        </Button>
+      )}
     </Row>
   );
 }
 
-function Repositories({ state, ask }: { state: ServerState; ask: Ask }) {
+function Repositories({ state, ask, onClone }: { state: ServerState; ask: Ask; onClone: () => void }) {
   const { repositories, sessions, name } = state;
   const all = repositories ?? [];
   return (
     <Group title="Repositories" says={`${all.length}`}>
-      {all.length === 0 && (
-        <Row
-          label="No repositories there yet"
-          note={`On ${name}, in a terminal: moonvane --remote-control clone <address>.`}
-        />
-      )}
       {all.map((one) => (
         <RepositoryRow
           key={one.name}
@@ -316,6 +460,14 @@ function Repositories({ state, ask }: { state: ServerState; ask: Ask }) {
           ask={ask}
         />
       ))}
+      <Row
+        label={all.length === 0 ? "No repositories there yet" : "Another repository"}
+        note="From GitHub, Azure DevOps or elsewhere, with the server's own sign-in."
+      >
+        <Button variant="secondary" onClick={onClone}>
+          Clone
+        </Button>
+      </Row>
     </Group>
   );
 }
@@ -364,18 +516,24 @@ function Loses({ lines, server }: { lines: readonly string[]; server: string }) 
   );
 }
 
-function Version({ version }: Pick<ServerAbout, "version">) {
+function Version({ version, onUpdate }: Pick<ServerAbout, "version"> & { onUpdate: () => void }) {
   const isNewest = "newest" in version && version.newest === version.mine;
   const note =
     "why" in version
       ? `Can't tell whether there is a newer one. ${version.why}`
       : isNewest
         ? "The newest there is."
-        : `${version.newest} is ready. On the server, in a terminal: moonvane --remote-control update.`;
+        : `${version.newest} is ready. Sessions that work stop for it, and go on after.`;
   const says = "why" in version ? "can't tell" : isNewest ? "the newest" : `${version.newest} ready`;
   return (
     <Group title="Version" says={says}>
-      <Row ring={isNewest ? "done" : "idle"} label={`MoonVane ${version.mine}`} note={note} />
+      <Row ring={isNewest ? "done" : "idle"} label={`MoonVane ${version.mine}`} note={note}>
+        {!("why" in version) && !isNewest && (
+          <Button variant="secondary" onClick={onUpdate}>
+            Update
+          </Button>
+        )}
+      </Row>
     </Group>
   );
 }

@@ -3,7 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { Terminal, TerminalSize } from "../../shared/terminal.js";
-import type { ShellMsg } from "./shells.js";
+import type { ShellMsg, ShellStart } from "./shells.js";
 import type { TerminalAsk } from "./terminal-host.js";
 
 /** How much of what a terminal wrote is kept, to draw it again: the newest. */
@@ -64,8 +64,13 @@ export class Terminals {
     );
   }
 
-  /** Opens a terminal with the user's shell in `cwd`, and gives its id. */
-  start(session: string, cwd: string, size: TerminalSize): string {
+  /** Opens a terminal in `cwd` with the user's shell, or with `program`, and gives its id. */
+  start(
+    session: string,
+    cwd: string,
+    size: TerminalSize,
+    program: Pick<ShellStart, "shell" | "args"> = { shell: this.deps.shell },
+  ): string {
     const id = randomUUID();
     this.host ??= this.fork();
     this.open.set(id, {
@@ -75,7 +80,7 @@ export class Terminals {
       modes: new Map(),
       owed: null,
     });
-    this.host.postMessage({ type: "start", id, shell: this.deps.shell, cwd, size });
+    this.host.postMessage({ type: "start", id, ...program, cwd, size });
     this.deps.onChange(session);
     return id;
   }

@@ -9,13 +9,21 @@ import { type ShellMsg, Shells } from "../../../src/main/terminal/shells.js";
 const cwd = mkdtempSync(join(tmpdir(), "shells-"));
 
 /** A real shell in a real terminal, and what it says. `reads`: the window draws what comes at once. */
-function opened({ shell = "/bin/bash", reads = true } = {}) {
+function opened({
+  shell = "/bin/bash",
+  reads = true,
+  args,
+}: {
+  shell?: string;
+  reads?: boolean;
+  args?: string[];
+} = {}) {
   const said: ShellMsg[] = [];
   const shells: Shells = new Shells((msg) => {
     said.push(msg);
     if (reads && msg.type === "wrote") shells.read(msg.id, msg.text.length);
   });
-  shells.start({ id: "a", shell, cwd, size: { cols: 80, rows: 24 } });
+  shells.start({ id: "a", shell, ...(args && { args }), cwd, size: { cols: 80, rows: 24 } });
   onTestFinished(() => shells.endAll());
   const text = () => said.flatMap((msg) => (msg.type === "wrote" ? [msg.text] : [])).join("");
   const doing = () => said.findLast((msg) => msg.type === "doing")?.command;
@@ -100,6 +108,16 @@ it("says why a shell never worked", async () => {
   const { ended } = opened({ shell: "/bin/false" });
   await expect.poll(ended).toEqual({ type: "ended", id: "a", why: "/bin/false ended with exit code 1." });
 });
+
+it("runs another program than your shell, and says how that ended also once you typed in it", async () => {
+  const { shells, text, ended } = opened({
+    args: ["-c", `read -p "Host key? " n; echo "$n, $TERM, <$COLORTERM>"; exit 255`],
+  });
+  await expect.poll(text, { timeout: 10_000 }).toBe("Host key? ");
+  shells.write("a", "yes\r");
+  await expect.poll(ended).toEqual({ type: "ended", id: "a", why: "/bin/bash ended with exit code 255." });
+  expect(text()).toContain("yes, xterm-256color, <>");
+}, 15_000);
 
 it("keeps MoonVane's own settings from the shell, and gives it a language on a Mac", () => {
   const env = { PATH: "/bin", ELECTRON_RUN_AS_NODE: "1", MOONVANE_PAGE_ORIGIN: "x" };

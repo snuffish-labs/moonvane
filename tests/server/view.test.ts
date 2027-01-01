@@ -11,9 +11,9 @@ vi.mock("../../src/server/update.js", async (real) => ({
   newestPackage: async () => ({ version: "1.0.0" }),
 }));
 
-function opened(command: string, inTerminal = async (_: string[]) => {}) {
+function opened(command: string, inTerminal = async (_: string[]) => {}, on: string[] = []) {
   const at = terminal();
-  const left = view(command, inTerminal, at.terminal);
+  const left = view(command, inTerminal, at.terminal, on);
   ends.push(() => at.input.write("\x03"));
   return { ...at, left };
 }
@@ -106,6 +106,40 @@ it("gives the terminal to a word that needs it, and takes it back", async () => 
   await left;
   expect(input.raw).toBe(false);
   expect(all().endsWith("\x1b[?1049l")).toBe(true);
+});
+
+it("opens on a word: where it is written, or with it done", async () => {
+  const { command } = server();
+  await opened(command, undefined, ["clone"]).shows(":clone ");
+  await opened(command, undefined, ["logs"]).shows("› Logs");
+  const given: string[][] = [];
+  const does = async (words: string[]) => void given.push(words);
+  const signsIn = opened(command, does, ["sign-in", "github"]);
+  await vi.waitFor(() => expect(signsIn.all()).toContain("Press any key"));
+  expect(given[0]).toEqual(["sign-in", "github"]);
+});
+
+it("stays after an update that failed, so that you can read why", async () => {
+  const { command } = server();
+  const fails = async () => {
+    throw new Error("GitHub can't be reached.");
+  };
+  const why = "GitHub can't be reached.\n\nPress any key to go back.";
+  const view = opened(command, fails);
+  await view.shows("No sessions.");
+  view.input.write(":update\r");
+  await vi.waitFor(() => expect(view.all()).toContain(why));
+  view.input.write("x");
+  await vi.waitFor(() => expect(view.all().split("\x1b[?1049h")).toHaveLength(3));
+  view.input.write("q");
+  await view.left;
+
+  // One that was opened for the update is over once you have read it.
+  const updates = opened(command, fails, ["update"]);
+  await vi.waitFor(() => expect(updates.all()).toContain(why));
+  updates.input.write("x");
+  await updates.left;
+  await opened(command, undefined, ["update"]).left;
 });
 
 it("takes a paste as text, and only where text goes", async () => {

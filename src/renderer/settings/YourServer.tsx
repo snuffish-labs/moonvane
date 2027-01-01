@@ -17,8 +17,13 @@ export function YourServer(props: {
   onAddress: (address: string | null) => Promise<void>;
   /** Opens a session of its. */
   onShow: (id: string) => void;
+  /** Settings is at this page, or shows what a search found. */
+  isAt: boolean;
+  isSearched: boolean;
+  /** Goes to the top of this page. */
+  onTop: () => void;
 }) {
-  const { bridge, onAddress, onShow } = props;
+  const { bridge, onAddress, ...page } = props;
   // Undefined until main has said.
   const [state, setState] = useState<ServerState | null | undefined>();
   useEffect(() => bridge.onChange(setState), [bridge]);
@@ -49,7 +54,7 @@ export function YourServer(props: {
   );
   if (state?.reached) {
     return (
-      <ServerPage state={state} bridge={bridge} onShow={onShow} failed={failed}>
+      <ServerPage {...page} state={state} bridge={bridge} failed={failed}>
         {state.lost && tryNow}
         <Button variant="secondary" onClick={leave}>
           Disconnect

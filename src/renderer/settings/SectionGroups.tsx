@@ -8,6 +8,10 @@ import { useLayoutEffect, useState } from "react";
 const pageOf = () => document.querySelector<HTMLElement>(".kd-settings-main");
 const sectionOf = (section: string) => pageOf()?.querySelector(`[data-section="${section}"]`) ?? null;
 
+/** Groups that something else on the page stands in place of, such as your server's view: they come back when asked to. */
+const BEHIND = "[data-behind]";
+export const COMES_BACK = "comes-back";
+
 const groupsIn = (section: Element) =>
   [...section.querySelectorAll<HTMLElement>(".kd-settings-caps")].filter((caps) => !caps.closest("[hidden]"));
 
@@ -70,11 +74,13 @@ export function SectionGroups({ section, title, q }: { section: string; title: s
     if (!el || !shown) return;
     const read = () => {
       const groups = groupsIn(shown);
-      // A pixel to spare for a zoom that rounds.
-      const at = Math.max(
-        0,
-        groups.findLastIndex((g) => under(shown, g) <= 1),
-      );
+      // A pixel to spare for a zoom that rounds. While something stands in their place you are in none of them.
+      const at = groups[0]?.closest(BEHIND)
+        ? -1
+        : Math.max(
+            0,
+            groups.findLastIndex((g) => under(shown, g) <= 1),
+          );
       const of = groups.map((g) => ({
         ...{ name: g.textContent ?? "", rows: rowsIn(g.parentElement) },
         ...{ says: g.dataset.says, tone: g.dataset.tone },
@@ -86,7 +92,7 @@ export function SectionGroups({ section, title, q }: { section: string; title: s
     filled.observe(shown);
     // It changes without changing the page's size.
     const said = new MutationObserver(read);
-    said.observe(shown, { subtree: true, attributeFilter: ["data-says", "data-tone"] });
+    said.observe(shown, { subtree: true, attributeFilter: ["data-says", "data-tone", "data-behind"] });
     el.addEventListener("scroll", read, { passive: true });
     return () => {
       filled.disconnect();
@@ -98,6 +104,7 @@ export function SectionGroups({ section, title, q }: { section: string; title: s
   const go = (index: number) => {
     const [el, shown] = [pageOf(), sectionOf(section)];
     const group = shown && groupsIn(shown)[index];
+    group?.closest(BEHIND)?.dispatchEvent(new Event(COMES_BACK));
     if (el && group) el.scrollTop += under(shown, group);
   };
   return (
