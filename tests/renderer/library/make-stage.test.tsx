@@ -109,10 +109,13 @@ async function open(given: { makes?: string; drafts?: Drafts; draws?: string; ti
       }
     />
   );
-  const view = renderInApp(ui(makes), { settings: withCodeDrawings(true), templates });
-  if (draws) act(() => shows(draws));
+  // Keep initial mount and draft reads inside act so passive effects (such as useSaveKey) flush before open() returns.
+  const view = await act(async () => {
+    const rendered = renderInApp(ui(makes), { settings: withCodeDrawings(true), templates });
+    if (draws) shows(draws);
+    return rendered;
+  });
   await screen.findByRole("tab", { name: tab });
-  await act(async () => undefined);
   return { drafts: templateDrafts, session, shows, closes, send, goesOn: () => view.rerender(ui(undefined)) };
 }
 

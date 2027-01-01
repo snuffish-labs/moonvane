@@ -93,7 +93,7 @@ describe("changing a template", () => {
     key("e");
     const field = await source();
     await waitFor(() => expect(field.textContent).toContain("# template: Late orders by week"));
-    expect(document.activeElement).toBe(field);
+    await waitFor(() => expect(document.activeElement).toBe(field));
     expect(head()).toBe("Edit template · nothing changed yet");
     expect(picture().textContent).toContain(
       ".moonvane/surfaces/late-orders-by-week.kdl · follows the source as you type",
@@ -141,7 +141,7 @@ describe("changing a template", () => {
     });
     const field = await source();
     expect(field.textContent).toContain("# template: Late orders by week");
-    expect(document.activeElement).toBe(field);
+    await waitFor(() => expect(document.activeElement).toBe(field));
   });
 
   it("draws with the kit's macros as they are now, when those change", async () => {
@@ -200,7 +200,10 @@ describe("changing a template", () => {
     expect(await templates.read(LATE)).toBe(was);
     // Edit goes on with it.
     key("e");
-    await waitFor(async () => expect((await source()).textContent).toContain("28 orders were late in all."));
+    const field = await source();
+    await waitFor(() => expect(field.textContent).toContain("28 orders were late in all."));
+    // Waiting for focus also ensures MakeTemplate's mount effects (including useMakeKeys) have flushed before Escape.
+    await waitFor(() => expect(document.activeElement).toBe(field));
     key("Escape");
     await waitFor(() => expect(document.activeElement).toBe(row("Late orders by week")));
     key("Mod+S");
@@ -338,7 +341,8 @@ describe("changing a template", () => {
     const id = await drafts.edit({ shelf: "own", file: "open-questions.kdl" });
     const { view: _, ...from } = editIn(id, { shelf: "own", file: "open-questions.kdl" });
     renderInApp(<Library from={from} />, { settings: withCodeDrawings(true), templates });
-    await source();
+    const field = await source();
+    await waitFor(() => expect(document.activeElement).toBe(field));
     key("Escape");
     await waitFor(() => expect(row("Open questions").getAttribute("aria-current")).toBe("true"));
     expect(screen.getByRole("radio", { name: "All · 5" })).toMatchObject({ ariaChecked: "true" });
