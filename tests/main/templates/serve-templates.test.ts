@@ -56,6 +56,7 @@ function served() {
     handle: (channel, answer) => void handlers.set(channel, answer),
     library,
     projects: async () => [shop, blog, plain],
+    worktrees: join(root, "worktrees"),
     trusted: () => settings.trusted,
     keepTrust: async (held) => {
       for (const { key, now } of held) settings.trusted[key] = now;
