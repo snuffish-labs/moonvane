@@ -140,17 +140,6 @@ describe("the key map", () => {
     );
   });
 
-  it("keeps a key the file gave away before the Library's editor had it, and saves from inside the source", () => {
-    const older = { "library.find": "Mod+S", "library.view": "E" };
-    expect(keysIn(older, true)).toEqual({
-      keys: { ...DEFAULT_KEYS, ...older, "library.save": "Mod+Alt+S", "library.edit": "Mod+Alt+E" },
-      wrong: new Map(),
-    });
-    // Save acts while you write, so it can't have a key that writes a letter.
-    expect(() => withKey({}, "library.save", "S", true)).toThrow();
-    expect(withKey({}, "library.edit", "T", true)["library.edit"]).toBe("T");
-  });
-
   it("has History on ⌘H, and Ctrl+H elsewhere, which the Mac's menu no longer keeps for Hide", () => {
     expect(DEFAULT_KEYS["window.history"]).toBe("Mod+H");
     for (const mac of [true, false]) expect(keysIn({}, mac)).toEqual({ keys: DEFAULT_KEYS, wrong: new Map() });

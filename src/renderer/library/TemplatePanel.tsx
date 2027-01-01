@@ -23,8 +23,6 @@ export type TemplateActs = {
   /** Asks for its surface in the session the window showed last; null while none runs, or for a file with a mistake. */
   inLast: { name: string; use: () => void } | null;
   rename: () => void;
-  /** Opens its source in the editor. */
-  edit: () => void;
   duplicate: () => void;
   move: (to: ShelfRef) => void;
   remove: () => void;
@@ -92,9 +90,6 @@ export function TemplatePanel(props: {
               <span className="kd-library-use-in">Use in “{act.inLast.name}”</span>
             </Button>
           )}
-          <Button variant="quiet" kbd={chips("library.edit")} onClick={act.edit}>
-            Edit
-          </Button>
         </div>
         <div className="kd-library-actions">
           <Button variant="quiet" onClick={act.duplicate}>

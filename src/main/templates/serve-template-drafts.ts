@@ -1,9 +1,25 @@
-// The template drafts' IPC (plan LB11): the window lists your drafts, starts one, reads and writes what is drawn in
-// one, deletes one, names and saves one as a template, and asks for the session that makes one. main-sessions.ts gives
-// it the way a surface is saved and a session started, and hands it what such a session says of its draft.
+// The template drafts' IPC (plan LB11): the window lists your drafts, starts one, also to change a template (plan LB7),
+// reads and writes what is drawn in one, deletes one, saves one, as a new template or in place of the one it changes,
+// and asks for the session that makes one. main-sessions.ts gives it the way a surface is saved and a session started,
+// and hands it what such a session says of its draft.
 
-import type { DraftDrawn } from "../../shared/templates.js";
-import { draftPath, dropDraft, listDrafts, readDraft, startDraft, type Talk, writeDraft } from "./template-drafts.js";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
+import { KIT_DIR, readTemplate, templateProblem, writeTemplate } from "@moonvane/core/surface-kit";
+import type { DraftDrawn, Template, TemplateRef } from "../../shared/templates.js";
+import { refOf } from "./serve-templates.js";
+import {
+  beginTalk,
+  draftOfTemplate,
+  draftPath,
+  dropDraft,
+  keepDrawn,
+  listDrafts,
+  readDraft,
+  startDraft,
+  type Talk,
+  writeDraft,
+} from "./template-drafts.js";
 
 function textOf(value: unknown, what: string): string {
   if (typeof value !== "string") throw new Error(`${what} must be text`);
@@ -11,6 +27,12 @@ function textOf(value: unknown, what: string): string {
 }
 
 const idOf = (value: unknown) => textOf(value, "A draft's id");
+
+const said = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** A mistake in a template's source, with its line where the DSL says. */
+const mistakeText = ({ message, line, col }: NonNullable<Template["problem"]>) =>
+  line === null ? message : `Line ${line}, column ${col}: ${message}`;
 
 export function serveTemplateDrafts(deps: {
   handle: (channel: string, answer: (...args: unknown[]) => unknown) => void;
@@ -24,9 +46,20 @@ export function serveTemplateDrafts(deps: {
   changed: () => void;
   /**
    * The session that makes the draft `id`, by its id: the open one, else one that goes on with `talk`, else a new one
-   * in `cwd`, which is the window's word for a folder, that begins with `asked`.
+   * in `cwd`, which is the window's word for a folder, that begins with the message `begin` gives.
    */
-  talk: (id: string, asked: string, talk: Talk | null, cwd: unknown) => Promise<string>;
+  talk: (id: string, begin: () => string, talk: Talk | null, cwd: unknown) => Promise<string>;
+  /** The shelves, for a draft that changes a template. */
+  shelves: {
+    /** The folder of your own templates, in the profile. */
+    library: string;
+    /** The folder a template is in. Throws for a project's that isn't read, as for any other use of it. */
+    dirOf: (at: TemplateRef) => string;
+    /** Main knows the folder of a draft's template: the window named it, checked, when the draft was made. */
+    hand: (folders: readonly string[]) => void;
+    /** Tells the window that a shelf's files changed. */
+    changed: () => void;
+  };
   /** The draft `id` was saved or deleted: its session makes none any more. */
   gone: (id: string) => void;
 }): {
@@ -34,9 +67,12 @@ export function serveTemplateDrafts(deps: {
    * Keeps what a session says of the draft it makes, in turn with the window's changes: what it drew, or the data to
    * try it with, or where its talk is.
    */
-  keep: (id: string, said: Partial<DraftDrawn> | { talk: Talk }) => Promise<void>;
+  keep: (
+    id: string,
+    part: Pick<DraftDrawn, "dsl"> | Pick<DraftDrawn, "shown" | "others"> | { talk: Talk },
+  ) => Promise<void>;
 } {
-  const { handle, dir, save, trash, changed, talk, gone } = deps;
+  const { handle, dir, save, trash, changed, talk, gone, shelves } = deps;
   let turn: Promise<unknown> = Promise.resolve();
   /**
    * Changes the drafts, and has the window list again: also after a change that failed halfway. One at a time, in the
@@ -52,19 +88,71 @@ export function serveTemplateDrafts(deps: {
     (...args: unknown[]): Promise<T> =>
       inTurn(() => make(...args));
 
-  handle("template-drafts:list", () => listDrafts(dir));
+  /** Where the template at `path` is, in the window's words. */
+  const refAt = (path: string): TemplateRef => {
+    const [shelf, file] = [dirname(path), basename(path)];
+    return shelf === shelves.library
+      ? { shelf: "own", file }
+      : { shelf: "project", folder: resolve(shelf, relative(KIT_DIR, "")), file };
+  };
+  /** The project whose macros the template `at` may use; null for one of your own. Throws for a shelf that isn't read. */
+  const kitFor = (at: TemplateRef): string | null => {
+    if (at.shelf === "project") shelves.hand([at.folder]);
+    shelves.dirOf(at);
+    return at.shelf === "project" ? at.folder : null;
+  };
+  /** A draft is checked as what it is saved as: a change to a project's template with the macros of its kit. */
+  const look = (path: string | null, dsl: string) => {
+    const of = path === null ? null : refAt(path);
+    if (dsl.trim() === "") return { of, problem: null };
+    try {
+      return { of, problem: templateProblem(of && kitFor(of), dsl) };
+    } catch (err) {
+      return { of, problem: { message: said(err), line: null, col: null } };
+    }
+  };
+  /** Removes a draft that was saved, `as` the error says when that fails: saving again would do it all twice. */
+  const saved = (draft: string, as: string) => {
+    try {
+      dropDraft(dir, draft);
+    } catch (err) {
+      throw new Error(`The template is saved${as}, but its draft couldn't be removed: ${said(err)}`);
+    }
+    gone(draft);
+  };
+  /** Puts what a template held in the system's trash, as a file of its name: the way back from a save over it. */
+  const keepHeld = (file: string) => async (held: string) => {
+    // In the profile, not the system's temp folder, which can be a disk of its own: Linux's trash takes nothing from one.
+    const aside = mkdtempSync(join(dirname(shelves.library), "template-"));
+    try {
+      writeFileSync(join(aside, file), held);
+      await trash(join(aside, file));
+    } finally {
+      rmSync(aside, { recursive: true, force: true });
+    }
+  };
+
+  handle("template-drafts:list", () => listDrafts(dir, look));
   handle("template-drafts:read", (id) => {
     const { dsl, shown, others } = readDraft(dir, idOf(id));
     return { dsl, shown, others };
   });
-  handle("template-drafts:talk", (id, cwd) => {
+  handle("template-drafts:talk", (id, cwd, asks) => {
     const draft = idOf(id);
-    const kept = readDraft(dir, draft);
-    return talk(draft, kept.asked, kept.talk, cwd);
+    const words = asks === undefined ? null : textOf(asks, "What Claude should change");
+    return talk(draft, () => beginTalk(dir, draft, words), readDraft(dir, draft).talk, cwd);
   });
   handle(
     "template-drafts:start",
     change((asked) => startDraft(dir, textOf(asked, "What a draft is for"))),
+  );
+  handle(
+    "template-drafts:edit",
+    change((ref) => {
+      const at = refOf(ref);
+      const shelf = shelves.dirOf(at);
+      return draftOfTemplate(dir, join(shelf, at.file), readTemplate(shelf, at.file));
+    }),
   );
   handle(
     "template-drafts:write",
@@ -86,18 +174,27 @@ export function serveTemplateDrafts(deps: {
       if (dsl.trim() === "") throw new Error("Nothing is drawn in this draft yet, so there is no template to save");
       const path = await save(cwd, dsl, as);
       // Only now, with the template written: a save that failed leaves the draft.
-      try {
-        dropDraft(dir, draft);
-      } catch (err) {
-        // Said as it is: saving it again would make a second template.
-        const why = err instanceof Error ? err.message : String(err);
-        throw new Error(`The template is saved, as ${path}, but its draft couldn't be removed: ${why}`);
-      }
-      gone(draft);
+      saved(draft, `, as ${path}`);
       return path;
     }),
   );
+  handle(
+    "template-drafts:save-over",
+    change(async (id) => {
+      const draft = idOf(id);
+      const { dsl, of } = readDraft(dir, draft);
+      if (of === null) throw new Error("This draft changes no template, so it is saved with a name and a shelf");
+      const at = refAt(of.path);
+      const problem = templateProblem(kitFor(at), dsl);
+      if (problem) throw new Error(`The template stays as it is until this is right. ${mistakeText(problem)}`);
+      const now = await writeTemplate(dirname(of.path), at.file, { was: of.was, text: dsl }, keepHeld(at.file));
+      if (now !== null) return now;
+      shelves.changed();
+      saved(draft, "");
+      return null;
+    }),
+  );
   return {
-    keep: (id, said) => inTurn(() => writeDraft(dir, id, said)),
+    keep: (id, part) => inTurn(() => ("dsl" in part ? keepDrawn(dir, id, part.dsl) : writeDraft(dir, id, part))),
   };
 }

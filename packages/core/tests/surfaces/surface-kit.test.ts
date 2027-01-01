@@ -13,6 +13,7 @@ import {
   readTemplate,
   renameTemplate,
   saveTemplate,
+  templateProblem,
   writeTemplate,
 } from "../../src/surfaces/kit.js";
 
@@ -494,27 +495,23 @@ describe("changing a template", () => {
       kept.push(held);
     };
     const next = late.replace('text "Hi"', 'text "Late on Wednesday"');
-    await writeTemplate(own, "late-orders.kdl", { was: late, text: next }, keep);
+    expect(await writeTemplate(own, "late-orders.kdl", { was: late, text: next }, keep)).toBeNull();
     expect(text(own, "late-orders.kdl")).toBe(next);
     expect(kept).toEqual([late]);
     // Source with a mistake is written too: the file is the user's text.
     await writeTemplate(own, "late-orders.kdl", { was: next, text: 'surface "late" {' }, keep);
     expect(listOwn(own).templates[0]?.problem).not.toBeNull();
-    // Someone changed the file since it was read.
+    // Someone changed the file since it was read: it is left, and what it holds now comes back.
     writeFileSync(join(own, "late-orders.kdl"), "theirs");
-    await expect(writeTemplate(own, "late-orders.kdl", { was: next, text: "mine" }, keep)).rejects.toThrow(
-      "`late-orders.kdl` changed since it was opened, so it is left as it is now",
-    );
+    expect(await writeTemplate(own, "late-orders.kdl", { was: next, text: "mine" }, keep)).toBe("theirs");
     expect(text(own, "late-orders.kdl")).toBe("theirs");
     // Someone changes it while what it held is being kept.
     const changing = async () => writeFileSync(join(own, "late-orders.kdl"), "theirs again");
-    await expect(writeTemplate(own, "late-orders.kdl", { was: "theirs", text: "mine" }, changing)).rejects.toThrow(
-      "`late-orders.kdl` changed since it was opened, so it is left as it is now",
-    );
+    expect(await writeTemplate(own, "late-orders.kdl", { was: "theirs", text: "mine" }, changing)).toBe("theirs again");
     expect(text(own, "late-orders.kdl")).toBe("theirs again");
     writeFileSync(join(own, "late-orders.kdl"), "theirs");
     // The same text again writes nothing and keeps nothing.
-    await writeTemplate(own, "late-orders.kdl", { was: "theirs", text: "theirs" }, keep);
+    expect(await writeTemplate(own, "late-orders.kdl", { was: "theirs", text: "theirs" }, keep)).toBeNull();
     expect(kept).toHaveLength(2);
     // A copy that can't be kept leaves the file as it is.
     const refuse = async () => Promise.reject(new Error("The trash is full"));
@@ -536,6 +533,18 @@ describe("changing a template", () => {
     expect(keep).not.toHaveBeenCalled();
     await writeTemplate(own, "late-orders.kdl", { was, text: late.replace('"Hi"', '"Late"') }, keep);
     expect(text(own, "late-orders.kdl")).toBe(was.replace('"Hi"', '"Late"'));
+  });
+
+  it("says what is wrong with source before it is a template, with the macros of the kit it goes to", () => {
+    const row = 'surface "s" title="Orders" { order-row no="1042" }';
+    const cwd = project({ "macros.kdl": 'define "order-row" params=["no"] { text $param.no }' });
+    expect(templateProblem(cwd, row)).toBeNull();
+    // One of the user's own has no kit, so no macros.
+    expect(templateProblem(null, row)).toMatchObject({ message: expect.stringContaining("order-row"), line: 1 });
+    expect(templateProblem(cwd, 'surface "s" title="Orders" {\n  nonsense "y"\n}')).toMatchObject({ line: 2, col: 3 });
+    expect(templateProblem(cwd, "# template: Orders")).toMatchObject({ message: expect.any(String) });
+    // A project without a kit has none either.
+    expect(templateProblem(library({}), late)).toBeNull();
   });
 
   it("copies it under another name, and leaves the first as it was", () => {

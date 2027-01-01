@@ -25,13 +25,7 @@ const ALWAYS_REFUSED = "?/[]123456789GHIJKLORSUVZ";
 const VIM: readonly string[] = ["leader", "hints", "command"] satisfies ShortcutId[];
 
 /** What these act on is a text field you write in, so their keys come from inside one. */
-const WHILE_TYPING: readonly ShortcutId[] = [
-  "handoff.save",
-  "plan.save",
-  "review.suggest",
-  "write.markdown",
-  "library.save",
-];
+const WHILE_TYPING: readonly ShortcutId[] = ["handoff.save", "plan.save", "review.suggest", "write.markdown"];
 
 /**
  * Shortcuts that came, or whose own key changed, after a file could have their key, and the key each has instead while
@@ -48,8 +42,6 @@ const CAME_LATER = {
   "library.find": "Mod+Alt+F",
   "library.rename": "Mod+Alt+R",
   "library.delete": "Mod+Shift+Backspace",
-  "library.edit": "Mod+Alt+E",
-  "library.save": "Mod+Alt+S",
 } as const satisfies Partial<KeyMap>;
 const F_KEYS = [2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `F${n}`);
 

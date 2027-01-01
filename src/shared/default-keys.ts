@@ -38,8 +38,6 @@ export const DEFAULT_KEYS = {
   "library.find": "/",
   "library.rename": "F2",
   "library.delete": "Mod+Backspace",
-  "library.edit": "E",
-  "library.save": "Mod+S",
   "tour.open": "G",
   "performance.memory": "M",
   "performance.now": "N",

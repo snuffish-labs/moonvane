@@ -3961,21 +3961,6 @@ it("shows the Library from the stage's Templates tab, from Settings › Surfaces
   expect(screen.getByRole<HTMLInputElement>("searchbox", { name: /^Search names/ }).value).toBe("");
 });
 
-it("keeps what is written in the Library's editor while you are elsewhere", async () => {
-  await open({ sessions: two, templates: libraryShelves(Date.now()) });
-  await press("y", { ctrlKey: true, shiftKey: true });
-  await waitFor(() => expect(document.activeElement?.textContent).toContain("Late orders by week"));
-  await press("e");
-  const source = () => screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Source of Late orders by week" });
-  await waitFor(async () => expect((await source()).value).toContain("surface"));
-  const wrote = 'surface "late" title="Late orders" { text "Three were late on Wednesday" }';
-  fireEvent.change(await source(), { target: { value: wrote } });
-  await click(/^Session b/, sidebar());
-  await waitFor(() => expect(screen.queryByRole("region", { name: "Library" })).toBeNull());
-  await press("y", { ctrlKey: true, shiftKey: true });
-  expect((await source()).value).toBe(wrote);
-});
-
 it("restores focus inside Work when ⇧⌘D or the sidebar opens it with a page already open", async () => {
   await open({ sessions: two, work: withTask }, { items: { read: vi.fn(async () => TASK) } });
   // Go to Work and open the work item's page.

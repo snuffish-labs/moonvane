@@ -400,38 +400,6 @@ export const ON_THE_STAGE: FeatureGroup = {
       },
     },
     {
-      id: "change-a-template",
-      name: "Change a template",
-      does: "Edit a template's source beside its picture, which follows what you write. A mistake is named with its line. Save puts what the file held in the trash first.",
-      wayIn: "Edit in the Library's panel, or in a template's right-click menu.",
-      keys: "{library.edit} · {library.save} save",
-      shortcuts: [
-        "Everywhere: Edit the picked template's source, in the Library",
-        "Everywhere: Save the template you are editing, in the Library",
-      ],
-      place: "library",
-      demonstration: {
-        from: "templates you kept",
-        steps: [
-          {
-            says: "{window.library} opens the Library, with a template picked.",
-            does: [{ press: "{window.library}" }],
-            shows: "How it looks, with example numbers",
-          },
-          {
-            says: "{library.edit} opens its source, with its picture beside it.",
-            does: [{ press: "{library.edit}" }],
-            shows: "follows the source as you type",
-          },
-          {
-            says: "The picture follows what you write. Nothing is in the file until you save with {library.save}.",
-            does: [{ write: 'surface "late" title="Late orders" { text "Three orders were late on Wednesday" }' }],
-            shows: "Three orders were late on Wednesday",
-          },
-        ],
-      },
-    },
-    {
       id: "use-a-template",
       name: "Use a template here",
       does: "Asks Claude for a surface that starts from a template, the project's or your own, with what this session is about.",

@@ -516,7 +516,6 @@ const bridge: MoonVaneBridge = {
     read: (at) => ipcRenderer.invoke("templates:read", at),
     rename: (at, name) => ipcRenderer.invoke("templates:rename", at, name),
     describe: (at, when) => ipcRenderer.invoke("templates:describe", at, when),
-    write: (at, was, text) => ipcRenderer.invoke("templates:write", at, was, text),
     duplicate: (at, name) => ipcRenderer.invoke("templates:duplicate", at, name),
     move: (at, to) => ipcRenderer.invoke("templates:move", at, to),
     remove: (at) => ipcRenderer.invoke("templates:delete", at),
@@ -531,11 +530,13 @@ const bridge: MoonVaneBridge = {
   templateDrafts: {
     list: () => ipcRenderer.invoke("template-drafts:list"),
     start: (asked) => ipcRenderer.invoke("template-drafts:start", asked),
+    edit: (at) => ipcRenderer.invoke("template-drafts:edit", at),
     read: (id) => ipcRenderer.invoke("template-drafts:read", id),
     write: (id, dsl) => ipcRenderer.invoke("template-drafts:write", id, dsl),
     remove: (id) => ipcRenderer.invoke("template-drafts:delete", id),
     save: (id, cwd, as) => ipcRenderer.invoke("template-drafts:save", id, cwd, as),
-    talk: (id, cwd) => ipcRenderer.invoke("template-drafts:talk", id, cwd),
+    saveOver: (id) => ipcRenderer.invoke("template-drafts:save-over", id),
+    talk: (id, cwd, asks) => ipcRenderer.invoke("template-drafts:talk", id, cwd, asks),
     onChange(fn) {
       const listener = () => fn();
       ipcRenderer.on("template-drafts:changed", listener);

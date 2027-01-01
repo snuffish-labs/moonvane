@@ -272,6 +272,7 @@ function createHarness(
       trash: vi.fn(async (path: string) => renameSync(path, join(root, `trashed-${basename(path)}`))),
       changed: vi.fn(),
     },
+    dirOf: () => join(root, "library"),
   };
   const reviews = {
     trees: vi.fn(async () => ({ from: "tree1", to: "tree2", at: 1_000 })),
@@ -2041,7 +2042,7 @@ describe("serveSessions History channels", () => {
     const id = String(await h.invoke("template-drafts:start", asked));
     await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow(/isn't a folder you picked/);
     expect(await h.invoke("template-drafts:talk", id, h.repoA)).toBe("5");
-    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, { asked });
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, "New template", { asked });
 
     const dsl = 'surface "late" title="Late orders by week" { text $data.note }';
     const sets = { shown: "Last week", others: [{ name: "A week with no orders", data: { note: "" } }] };
@@ -2068,7 +2069,7 @@ describe("serveSessions History channels", () => {
     expect(h.sessions.startMaking).toHaveBeenCalledOnce();
     kept.push({ sessionId: claude, cwd: h.repoA, title: "New template", lastModified: 1, gitBranch: null });
     expect(await h.invoke("template-drafts:talk", id, h.repoB)).toBe("5");
-    expect(h.sessions.startMaking).toHaveBeenLastCalledWith(h.repoA, id, { resume: claude });
+    expect(h.sessions.startMaking).toHaveBeenLastCalledWith(h.repoA, id, "New template", { resume: claude });
     expect(h.worktrees.bringBack).toHaveBeenCalledWith(h.repoA);
 
     // Deleted while its folder was brought back, the draft gets no session.
@@ -2090,7 +2091,7 @@ describe("serveSessions History channels", () => {
     await vi.waitFor(() => expect(h.templates.drafts.changed).toHaveBeenCalledTimes(2));
 
     expect(await h.invoke("history:reopen", OLD)).toBe("5");
-    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, { resume: OLD });
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, "New template", { resume: OLD });
     expect(h.sessions.reopen).not.toHaveBeenCalled();
 
     // Deleted, its session is told that it makes none, and its talk is a past session like any other.
@@ -2099,6 +2100,27 @@ describe("serveSessions History channels", () => {
     expect(h.sessions.draftGone).toHaveBeenCalledExactlyOnceWith(id);
     expect(await h.invoke("history:reopen", OLD)).toBe("3");
     expect(h.sessions.reopen).toHaveBeenCalledExactlyOnceWith(h.repoA, OLD);
+  });
+
+  it("starts the session that changes a template with the template, and calls it that, also from History", async () => {
+    const kept: StoredSession[] = [];
+    const h = createHarness({ kept });
+    const source = '# template: Late orders by week\nsurface "late" title="Late" { text "Hi" }';
+    mkdirSync(h.templates.library, { recursive: true });
+    writeFileSync(join(h.templates.library, "late.kdl"), source);
+    const id = String(await h.invoke("template-drafts:edit", { shelf: "own", file: "late.kdl" }));
+    expect(await h.invoke("template-drafts:talk", id, h.repoA, "Show why they ran late")).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, "Edit template", {
+      asked: expect.stringMatching(/“Late orders by week”[^]*surface "late"[^]*Show why they ran late$/),
+    });
+
+    kept.push({ sessionId: OLD, cwd: h.repoA, title: "Edit template", lastModified: 1, gitBranch: null });
+    h.sessions.list.mockReturnValue([{ id: "5", cwd: h.repoA, makes: id }]);
+    h.api.heardMaking("5", { type: "session", id: OLD });
+    await vi.waitFor(async () => {
+      await h.invoke("history:reopen", OLD);
+      expect(h.sessions.startMaking).toHaveBeenLastCalledWith(h.repoA, id, "Edit template", { resume: OLD });
+    });
   });
 
   it("hands the page the past decisions and screens", async () => {

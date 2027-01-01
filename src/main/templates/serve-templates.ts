@@ -1,21 +1,19 @@
 // The templates' IPC (plan LB3): the window lists the shelves, reads one template and changes one. main.ts gives it
 // Electron's side.
 
-import { existsSync, type FSWatcher, mkdtempSync, rmSync, watch, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, type FSWatcher, watch } from "node:fs";
+import { join } from "node:path";
 import {
   describeTemplate,
   duplicateTemplate,
   KIT_FILES,
-  listKit,
-  listOwn,
   moveTemplate,
   readTemplate,
   renameTemplate,
   templatePath,
-  writeTemplate,
 } from "@moonvane/core/surface-kit";
 import type { ShelfRef, TemplateRef } from "../../shared/templates.js";
+import { followTemplate } from "./template-drafts.js";
 import type { TemplateUses } from "./template-uses.js";
 import { type HeldTrust, keepingTrust, kitOf, listShelves, remembersTrust } from "./templates.js";
 
@@ -34,7 +32,8 @@ function shelfOf(value: unknown): ShelfRef {
   return { shelf, folder };
 }
 
-function refOf(value: unknown): TemplateRef {
+/** A template the window names, checked as a shelf is. */
+export function refOf(value: unknown): TemplateRef {
   const { file } = fieldsOf(value);
   if (typeof file !== "string") throw new Error("A template is named by its shelf and its file");
   return { ...shelfOf(value), file };
@@ -65,12 +64,19 @@ export function serveTemplates(deps: {
   uses: Pick<TemplateUses, "now" | "used" | "moved">;
   /** Moves a file to the system's trash, where the user can get it back. */
   trash: (path: string) => Promise<void>;
+  /** Your template drafts' folder, and what tells the window that they changed: one may change a template. */
+  drafts: { dir: string; changed: () => void };
   /** Tells the window that a shelf's files changed. */
   changed: () => void;
   /** A shelf can't be followed any more. */
   failed: (err: unknown) => void;
-}): { close: () => void } {
+}): {
+  close: () => void;
+  /** The folder a template is in, for a draft that changes it: refused as `templates:read` refuses it. */
+  dirOf: (at: TemplateRef) => string;
+} {
   const { handle, library, projects, trusted, untold, changeUntold, uses, trash, folder, hand, changed, failed } = deps;
+  const { drafts } = deps;
   const watchers = new Map<string, FSWatcher>();
   /** The folders that couldn't be followed when last tried. */
   const unfollowed = new Set<string>();
@@ -142,54 +148,53 @@ export function serveTemplates(deps: {
     uses.moved(was, now);
     await changeUntold((untold) => untold.flatMap((path) => (path === was ? (now ?? []) : path)));
   };
+  /**
+   * Makes a change of MoonVane's own to the template `file` in `dir`, which gives its file's name in `there` after it, or
+   * null for one that is gone, and has the draft that changes that template go on with it as it is then.
+   */
+  const followed = async <T extends string | null>(
+    dir: string,
+    file: string,
+    make: () => T | Promise<T>,
+    there = dir,
+  ): Promise<T> => {
+    const held = (folderOf: string, name: string) => ({
+      path: join(folderOf, name),
+      text: readTemplate(folderOf, name),
+    });
+    const was = held(dir, file);
+    const now = await make();
+    if (followTemplate(drafts.dir, was, now === null ? null : held(there, now))) drafts.changed();
+    return now;
+  };
   /** An answer that changes the template the window names, and has the window list again. */
-  const change =
-    (make: (dir: string, file: string, ...args: unknown[]) => unknown) =>
-    async (ref: unknown, ...args: unknown[]) => {
-      const at = refOf(ref);
-      try {
-        return await make(shelfDir(at), at.file, ...args);
-      } finally {
-        // Also after one that failed halfway: the window then shows what is there.
-        tell();
-      }
-    };
+  const change = (make: (dir: string, file: string, arg: unknown) => unknown) => async (ref: unknown, arg: unknown) => {
+    const at = refOf(ref);
+    try {
+      return await make(shelfDir(at), at.file, arg);
+    } finally {
+      // Also after one that failed halfway: the window then shows what is there.
+      tell();
+    }
+  };
 
   handle(
     "templates:rename",
     change(async (dir, file, name) => {
-      const now = renameTemplate(dir, file, textOf(name, "A template's name"));
+      const now = await followed(dir, file, () => renameTemplate(dir, file, textOf(name, "A template's name")));
       await carry(join(dir, file), join(dir, now));
       return now;
     }),
   );
   handle(
     "templates:describe",
-    change((dir, file, when) =>
-      describeTemplate(dir, file, when === null ? null : textOf(when, "What a template is for")),
-    ),
+    change(async (dir, file, when) => {
+      await followed(dir, file, () => {
+        describeTemplate(dir, file, when === null ? null : textOf(when, "What a template is for"));
+        return file;
+      });
+    }),
   );
-  /** Puts what a template held in the system's trash, as a file of its name: the way back from a save over it. */
-  const keep = (file: string) => async (held: string) => {
-    // In the profile, not the system's temp folder, which can be a disk of its own: Linux's trash takes nothing from one.
-    const dir = mkdtempSync(join(dirname(library), "template-"));
-    try {
-      writeFileSync(join(dir, file), held);
-      await trash(join(dir, file));
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  };
-  const write = change((dir, file, was, text) => {
-    const to = { was: textOf(was, "What the template held"), text: textOf(text, "A template's source") };
-    return writeTemplate(dir, file, to, keep(file));
-  });
-  handle("templates:write", async (ref, was, text) => {
-    await write(ref, was, text);
-    const at = refOf(ref);
-    const { templates } = at.shelf === "own" ? listOwn(library) : listKit(folder(at.folder));
-    return templates.find((t) => t.file === at.file)?.problem ?? null;
-  });
   handle(
     "templates:duplicate",
     change((dir, file, name) => duplicateTemplate(dir, file, textOf(name, "A template's name"))),
@@ -201,7 +206,8 @@ export function serveTemplates(deps: {
       const there = shelfFor(shelf);
       if (there === dir) throw new Error("It is on that shelf already");
       const move = () => moveTemplate(dir, file, there);
-      const now = shelf.shelf === "own" ? move() : await keepingTrust(folder(shelf.folder), deps, move);
+      const moved = () => (shelf.shelf === "own" ? move() : keepingTrust(folder(shelf.folder), deps, move));
+      const now = await followed(dir, file, moved, there);
       await carry(join(dir, file), join(there, now));
       return now;
     }),
@@ -209,7 +215,10 @@ export function serveTemplates(deps: {
   handle(
     "templates:delete",
     change(async (dir, file) => {
-      await trash(templatePath(dir, file));
+      await followed(dir, file, async () => {
+        await trash(templatePath(dir, file));
+        return null;
+      });
       await carry(join(dir, file), null);
     }),
   );
@@ -227,6 +236,7 @@ export function serveTemplates(deps: {
   );
 
   return {
+    dirOf: shelfDir,
     close: () => {
       if (gathering) clearTimeout(gathering);
       for (const dir of [...watchers.keys()]) unfollow(dir);

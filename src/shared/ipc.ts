@@ -146,7 +146,7 @@ import type { ScheduleAsk, Schedules, TrustAsk } from "./schedule.js";
 import type { SentComment } from "./sent-comments.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
-import type { DraftDrawn, SaveAs, ShelfRef, Shelves, Template, TemplateDraft, TemplateRef } from "./templates.js";
+import type { DraftDrawn, SaveAs, ShelfRef, Shelves, TemplateDraft, TemplateRef } from "./templates.js";
 import type { Terminal, TerminalSize, ViewWord } from "./terminal.js";
 import type { TourMarks } from "./tour-marks.js";
 import type { Group, Target, Workspace } from "./workspaces.js";
@@ -317,6 +317,12 @@ export type TemplateDraftsBridge = {
   list(): Promise<TemplateDraft[]>;
   /** Starts a draft from what you want the template to show, and resolves with its id. Rejects for no words. */
   start(asked: string): Promise<string>;
+  /**
+   * The draft that changes the template `at`, by its id: the one there is, else a new one with the template's source,
+   * the example data in it included. It follows the template when MoonVane renames or moves that. Rejects as
+   * `templates.read` does.
+   */
+  edit(at: TemplateRef): Promise<string>;
   /** What is drawn so far, and the data to try it with. */
   read(id: string): Promise<DraftDrawn>;
   /**
@@ -333,11 +339,19 @@ export type TemplateDraftsBridge = {
    */
   save(id: string, cwd: string | null, as: SaveAs): Promise<string>;
   /**
+   * Saves a draft in place of the template it changes: what that held goes to the system's trash, and the draft is
+   * removed. Resolves with null then. When someone changed the template's file since the draft was made, nothing is
+   * saved, and it resolves with what the file holds now. Rejects, and leaves both as they are, for source with a
+   * mistake, with its line, and for a template that is gone or whose shelf isn't read.
+   */
+  saveOver(id: string): Promise<string | null>;
+  /**
    * The session in which you and Claude make the draft, by its id: the open one, started again if it stopped, else one
    * that goes on with the draft's talk in the folder it had. A draft without a talk gets one in `cwd`, a folder main
-   * handed out, which begins with what you asked for. Main keeps what Claude draws there in the draft.
+   * handed out, which begins with `asks`, or without it with what you asked for: a change to a template needs it. What
+   * is drawn already goes along in that message. Main keeps what Claude draws there in the draft.
    */
-  talk(id: string, cwd: string): Promise<string>;
+  talk(id: string, cwd: string, asks?: string): Promise<string>;
   /** Calls `fn` when a draft was started, written, saved or deleted. Returns an unsubscribe. */
   onChange(fn: () => void): () => void;
 };
@@ -363,12 +377,6 @@ export type TemplatesBridge = {
   rename(at: TemplateRef, name: string): Promise<string>;
   /** Says what a template is for, in the lines its file begins with, or with null no longer. */
   describe(at: TemplateRef, when: string | null): Promise<void>;
-  /**
-   * Puts `text` in place of a template's source, which held `was` when the window read it. What it held goes to the
-   * system's trash first, under the file's name. Rejects, and leaves the file, when it holds something else by now.
-   * Source with a mistake is written too, and resolves with the mistake, which the window must show.
-   */
-  write(at: TemplateRef, was: string, text: string): Promise<Template["problem"]>;
   /** Copies a template to a new one on the same shelf, called `name`. Resolves with the new one's file name. */
   duplicate(at: TemplateRef, name: string): Promise<string>;
   /**

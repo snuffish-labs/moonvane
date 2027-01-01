@@ -72,6 +72,7 @@ function served() {
     trash: async (path) => renameSync(path, join(trash, basename(path))),
     folder: (cwd) => known.check(cwd, root),
     hand: (folders) => known.hand(folders),
+    drafts: { dir: join(root, "template-drafts"), changed: () => undefined },
     changed,
     failed: (err) => {
       throw err;

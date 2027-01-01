@@ -15,9 +15,3 @@ export const shelfTab = (at: ShelfRef): ShelfTab => (at.shelf === "own" ? "own" 
 
 /** A template's key: go to `{ view: "library", shelf: "all", query: "", picked: templateKey(at) }` to show it. */
 export const templateKey = (at: TemplateRef) => `${shelfTab(at)}/${at.file}`;
-
-/**
- * A template whose source is being edited. `source` is null until its file is read: then what the file held, and the
- * text as it is written now. The window keeps it while you are elsewhere, so going away loses nothing.
- */
-export type TemplateEdit = { at: TemplateRef; name: string; source: { was: string; text: string } | null };

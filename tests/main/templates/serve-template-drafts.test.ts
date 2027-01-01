@@ -42,7 +42,8 @@ function served(
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   const changed = vi.fn();
   // Which session it is, and in which folder, is main-sessions' own too: here it answers with what it was asked for.
-  const talk = vi.fn(async (...asked: unknown[]) => JSON.stringify(asked));
+  const talk = async (id: string, begin: () => string, past: unknown, cwd: unknown) =>
+    JSON.stringify([id, past ?? begin(), cwd]);
   const { keep } = serveTemplateDrafts({
     handle: (channel, answer) => void handlers.set(channel, answer),
     dir,
@@ -51,6 +52,8 @@ function served(
     trash: async (path) => renameSync(path, join(trash, basename(path))),
     changed,
     talk,
+    // None of these drafts changes a template: change-a-template.test.ts has those, with the real shelves.
+    shelves: { library, dirOf: () => library, hand: () => undefined, changed: () => undefined },
     gone: () => undefined,
   });
   const ask = async (channel: string, ...args: unknown[]) => handlers.get(channel)?.(...args);
@@ -70,6 +73,7 @@ it("keeps a draft from the first sentence, with no name and no shelf, and has it
       title: null,
       drawn: false,
       changed: expect.any(Number),
+      of: null,
       problem: null,
     },
   ]);
@@ -191,7 +195,7 @@ it("keeps what its session says of a draft, in place of what it had of that, and
   const sets = { shown: "Last week", others: [{ name: "A week with no orders", data: { late: 0 } }] };
   const talk = { cwd: "/work/shop-web", session: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" };
   expect(await s.ask("template-drafts:talk", id, "/work/shop-api")).toBe(
-    JSON.stringify([id, "Which weeks did orders run late?", null, "/work/shop-api"]),
+    JSON.stringify([id, "Which weeks did orders run late?", "/work/shop-api"]),
   );
   // The data the draft shows is in its source, before and after Claude names it.
   await s.keep(id, { dsl: LATE });
@@ -204,7 +208,7 @@ it("keeps what its session says of a draft, in place of what it had of that, and
   expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, ...sets });
   // It goes on where its talk is, whichever folder the window is in by then.
   expect(await after.ask("template-drafts:talk", id, "/work/shop-api")).toBe(
-    JSON.stringify([id, "Which weeks did orders run late?", talk, "/work/shop-api"]),
+    JSON.stringify([id, talk, "/work/shop-api"]),
   );
   // Drawn again with other data, that is what its first set is, under the same name.
   const next = LATE.replace("Week 12", "Week 13");
