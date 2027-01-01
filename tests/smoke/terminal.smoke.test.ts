@@ -34,6 +34,8 @@ beforeAll(async () => {
     env: { ...env, SHELL: "/bin/bash", MOONVANE_CLAUDE: claude },
   });
   page = await app.firstWindow();
+  // Less than a test has, so the step that waits is the one that fails.
+  page.setDefaultTimeout(10_000);
   session = await page.evaluate("new Promise((done) => moonvane.sessions(([first]) => first && done(first.id)))");
   await page.evaluate(`moonvane.terminal.list("${session}", (list) => { window.terminals = list; })`);
 }, 90_000);
@@ -64,7 +66,7 @@ it("runs a program that asks for input in the session's folder, and shows it aga
 
 it("opens under the conversation with one key, keeps the program's keys, and gives Claude what it shows", async () => {
   const box = page.locator("textarea.kd-composer-box");
-  await box.click({ timeout: 40_000 });
+  await box.click();
   const terminal = page.getByRole("region", { name: "Terminal", exact: true });
   const rows = terminal.locator(".xterm-rows");
   const hasFocus = (selector: string) => page.evaluate(`document.activeElement.closest("${selector}") !== null`);

@@ -178,6 +178,10 @@ needs no line in `ci.yml` unless it measures too. What the first file measures:
   share them ([decision 2794](decisions/2794-memory-counts-what-a-process-holds-alone.md)). On a Mac it is all resident
   memory, so compare its numbers only with a Mac's.
 
+A smoke test that fails prints the last lines of MoonVane's log, the processes it kept track of and those that run, with
+their state. Look there first when one fails only in CI: a process that hangs, or one that has ended and only stays in the
+list (`Z`), shows there.
+
 `tests/smoke/git-reads.smoke.test.ts` counts the `git` processes the main process starts when a session starts and when
 a turn ends, with real git and the stand-in of `npm run tasks`. Starting a process blocks the main process for a few
 ms, so a count that grows is a wait that grows, and a count hardly depends on the computer. The test fails over the
