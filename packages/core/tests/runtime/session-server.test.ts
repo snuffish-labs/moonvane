@@ -58,10 +58,44 @@ async function come(socket: string, hearsAtOnce = true) {
   const line = connect(socket);
   lines.push(line);
   const heard: HostLine[] = [];
-  const say = hostLines(line, (said) => heard.push(said));
+  const waiters = new Set<() => void>();
+  const say = hostLines(line, (said) => {
+    heard.push(said);
+    for (const wake of waiters) wake();
+  });
   await once(line, "connect");
   if (hearsAtOnce) say({ to: "host", word: { type: "here" } });
-  const hears = (said: HostLine) => vi.waitFor(() => expect(heard).toContainEqual(said));
+  const hears = (said: HostLine) =>
+    new Promise<void>((resolve, reject) => {
+      let last: unknown;
+      const check = () => {
+        try {
+          expect(heard).toContainEqual(said);
+          done();
+          resolve();
+          return true;
+        } catch (err) {
+          last = err;
+          return false;
+        }
+      };
+      // Yield a poll tick after timeout so a synchronous fsync stall in KeptSessions cannot beat an already-sent line.
+      let settle: ReturnType<typeof setImmediate> | undefined;
+      const timer = setTimeout(() => {
+        settle = setImmediate(() => {
+          if (!check()) {
+            done();
+            reject(last);
+          }
+        });
+      }, 4_000).unref();
+      const done = () => {
+        waiters.delete(check);
+        clearTimeout(timer);
+        if (settle) clearImmediate(settle);
+      };
+      if (!check()) waiters.add(check);
+    });
   const starts = async (id: string) => {
     say({ to: "pool", msg: { type: "spawn", id, cwd: "/repo", args: [], trusted: "{}" } });
     await hears({ to: "session", id, msg: { type: "ready" } });
