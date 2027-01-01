@@ -24,12 +24,13 @@ When the shelf has a template of that name, the sheet says so:
 - **Update it** puts the new one in its place. The one before goes to the system's trash, where you can get it back.
 - **Keep both** saves a second one, and its file gets a number. Nothing is written over.
 
-In a worktree, the project's shelf is the worktree's own. The template reaches the repository's folder once you commit
-and merge it.
+From a session in a worktree MoonVane made, the template is saved in the worktree. The window lists it once you commit
+it and merge it into the repository's folder. Pick **Yours, in every project** to have it at hand right away.
 
 ## Use a template in a session
 
-1. Open the **Templates** tab on the stage. It shows the project's templates and your own, each as it looks.
+1. Open the **Templates** tab on the stage. It shows the project's templates and your own, each as it looks. In a
+   worktree MoonVane made, it shows only your own.
 2. Go to a card with the arrows or a click. **Filter** narrows them by name and by when to use them.
 3. Press **Use here** (↵). Claude gets asked for that surface, with what this session is about in place of the
    example's content.
@@ -83,7 +84,9 @@ Pick it in the Library, then use the panel's buttons or right-click it:
 - **Move to** puts it on another shelf: from a project to yours, or from yours to a project that
   MoonVane reads the templates of.
 - **Delete** (⌘⌫) moves its file to the system's trash. To have it again, put the file back from there.
-- **Claude is told of it in new sessions** is a switch. Turned off, the template is there for you alone.
+- **Claude is told of it in new sessions** is a switch. It counts while
+  [Settings](change-settings.md#choose-what-claude-knows-of-your-templates) has **Those switched on**, as it does from
+  the start. Turned off, the template is there for you alone.
 
 ## Look up a project's macros and tokens
 
@@ -109,17 +112,18 @@ no trust: they are your files.
 
 To have a project's read:
 
-1. Start a session in the project's folder. It asks whether to load the folder's settings, and `.moonvane/surfaces` is
-   among the files it names.
+1. Start a session in the project's own folder, not in a worktree. It asks whether to load the folder's settings, and
+   `.moonvane/surfaces` is among the files it names.
 2. Tick **Remember for this folder**, and press **Trust and load** (⌘↵).
 
 What to expect of that trust:
 
-- **The first template you save keeps it.** In a folder you had MoonVane remember, the template shows at once
-  ([decision 2933](../decisions/2933-trust-holds-over-the-first-template-moonvane-saves.md)).
+- **The first template you save keeps it.** In a project's own folder that you had MoonVane remember, the template shows
+  at once ([decision 2933](../decisions/2933-trust-holds-over-the-first-template-moonvane-saves.md)).
 - **A folder that never asked has no trust to keep.** With no `CLAUDE.md`, hooks or other settings of its own, its
   first template is what makes the next session ask.
-- **A kit that someone else adds asks.** When a pull brings the folder's first template, or changes a hook or an MCP
-  server, the next session asks again. One more template in a kit you trusted doesn't.
+- **A first template that git brings asks.** When a pull or a merge brings it, your own from a worktree too, the next
+  session asks again, and the template shows once you had MoonVane remember that. One more template beside those you
+  trusted asks nothing.
 
 [Trusting a folder](start-a-session.md#trusting-a-folder) says what else the card covers.
