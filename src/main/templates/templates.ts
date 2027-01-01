@@ -23,12 +23,12 @@ export function templateArgs(
   repository: string | null,
 ): string[] {
   const [own, kit] = [realFolder(library), realFolder(kitOf(repository ?? cwd))];
-  // The session knows each by the paths it is started with, which can go through a link.
+  // The session knows each by the paths it is started with, which can go through a link: both shelves' to one folder.
   const here = (paths: readonly string[]) =>
-    paths.flatMap((path) => {
-      if (dirname(path) === own) return [join(library, basename(path))];
-      return dirname(path) === kit ? [join(kitOf(cwd), basename(path))] : [];
-    });
+    paths.flatMap((path) => [
+      ...(dirname(path) === own ? [join(library, basename(path))] : []),
+      ...(dirname(path) === kit ? [join(kitOf(cwd), basename(path))] : []),
+    ]);
   const lastFirst = Object.entries(usesKeptBy(uses))
     .sort(([, a], [, b]) => b - a)
     .map(([path]) => path);

@@ -463,6 +463,17 @@ describe("what is kept of a template in a repository opened through a link", () 
     expect(again.now()).toMatchObject({ [real()]: 300, [gone]: 100 });
   });
 
+  it("is the same on both of a session's shelves when a project's is a link to your own", async () => {
+    const api = join(root, "code", "shop-api");
+    mkdirSync(join(api, ".moonvane"), { recursive: true });
+    symlinkSync(join(root, "library"), kitOf(api));
+    untold = [join(kitOf(api), "questions.kdl")];
+    expect(flags(api, null)).toEqual([
+      ...["--untold-template", join(root, "library", "questions.kdl")],
+      ...["--untold-template", join(kitOf(api), "questions.kdl")],
+    ]);
+  });
+
   it("goes along with a rename through the link", async () => {
     untold = [join(kitOf(link), "ships.kdl")];
     await ask("templates:used", at(tree));
