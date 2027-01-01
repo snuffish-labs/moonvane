@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import type { PhoneAnswer, PhoneCard, PhoneShown } from "../../shared/phone.js";
 import { Button } from "../../ui/components/Button.js";
 import { Change } from "../../ui/components/Change.js";
+import { clockTime } from "../clock.js";
 import { type Heard, Lost, Problem, Said, Top, useNow } from "./Parts.js";
 import { send } from "./send.js";
 import { lasted } from "./times.js";
@@ -14,34 +15,56 @@ type Props = {
   onSaid: (text: string) => void;
 } & Heard;
 
-/** One card (boards PH-card and PH-question): what it asks, what Claude just said, and its answers at the bottom. */
+function cardNote(card: PhoneCard | null, now: number): string | null {
+  if (!card) return null;
+  if (card.ask.kind === "notice") {
+    return [
+      card.name,
+      ...(card.ask.meta ? [card.ask.meta] : []),
+      ...(card.at === null ? [] : [`since ${clockTime(card.at, now)}`]),
+    ].join(" · ");
+  }
+  return [
+    ...(card.folder ? [card.folder] : []),
+    ...(card.at === null ? [] : [`waiting ${lasted(now - card.at)}`]),
+  ].join(" · ");
+}
+
+/** One card (boards PH-card, PH-question and SV-phone-card): what it asks, what Claude just said, and its answers at the bottom. */
 export function CardPage({ shown, onBack, onSession, onSaid, ...heard }: Props) {
   const { card, session } = shown;
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const now = useNow(heard, 30_000);
-  const answer = async (given: PhoneAnswer) => {
-    if (!card || !session) return;
-    setBusy(true);
-    const why = await send("/api/answer", { session: session.id, card: card.id, answer: given });
+  const finish = (why: string | null, said: string) => {
     setBusy(false);
     if (why === null) {
-      onSaid(`Answered ${card.name}.`);
+      onSaid(said);
       onBack();
     } else setProblem(why);
   };
-  const waits = card?.at == null ? [] : [`waiting ${lasted(now - card.at)}`];
+  const answer = async (given: PhoneAnswer) => {
+    if (!card || !session) return;
+    setBusy(true);
+    finish(await send("/api/answer", { session: session.id, card: card.id, answer: given }), `Answered ${card.name}.`);
+  };
+  const dismiss = async () => {
+    if (!card) return;
+    setBusy(true);
+    finish(await send("/api/dismiss", { card: card.id }), `Put ${card.title} away.`);
+  };
+  const note = cardNote(card, now);
   const frame = (title: string, body: ReactNode, foot?: ReactNode) => (
     <>
       <div className="kp-body">
         <Top
           ring={card ? "waiting" : "idle"}
-          name={<span className="kp-cut">{card?.name ?? session?.name}</span>}
+          name={<span className="kp-cut">{card?.name ?? session?.name ?? heard.computer}</span>}
           onBack={onBack}
         />
         {heard.lost && <Lost {...heard} />}
         <h1>{title}</h1>
-        {card && <p className="kp-note">{[...(card.folder ? [card.folder] : []), ...waits].join(" · ")}</p>}
+        {note !== null && <p className="kp-note">{note}</p>}
         {body}
         {problem && <Problem>{problem}</Problem>}
         {session && (
@@ -56,6 +79,14 @@ export function CardPage({ shown, onBack, onSession, onSaid, ...heard }: Props) 
   if (!card)
     return frame("No longer waiting", <p>It was answered on your computer, or its session went on without it.</p>);
   const parts = { card, busy, answer, frame };
+  if (card.ask.kind === "notice")
+    return frame(
+      card.title,
+      card.ask.lines.map((line) => <p key={line}>{line}</p>),
+      <Button variant="secondary" disabled={busy} onClick={() => void dismiss()}>
+        Put it away
+      </Button>,
+    );
   if (card.ask.kind === "approval") {
     const said = session?.latest?.words.findLast((w) => w.from === "claude")?.text;
     return <Approval {...parts} detail={card.ask.detail} change={card.ask.change} said={said} />;

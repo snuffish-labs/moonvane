@@ -172,6 +172,19 @@ it("gives a limit less or more with h and l, as far as there is", () => {
   expect(at(["esc"], 3).state.inside).toBe(false);
 });
 
+it("turns phone alerts on and off with h and l", () => {
+  const withAlerts = (sessions: boolean, server: boolean) => ({
+    status: statusOf({ alerts: { sessions, server } }),
+  });
+  const at = (keys: string[], sessions: boolean, server: boolean) =>
+    pressed(["↵", "j", "j", "j", ...keys], { item: "Settings" }, withAlerts(sessions, server));
+  expect(at(["h"], true, true).act).toEqual(run("alerts", "sessions", "off"));
+  expect(at(["l"], true, true)).toMatchObject({ act: undefined, state: { inside: true } });
+  expect(at(["l"], false, true).act).toEqual(run("alerts", "sessions", "on"));
+  expect(at(["j", "h"], true, true).act).toEqual(run("alerts", "server", "off"));
+  expect(at(["j", "l"], true, false).act).toEqual(run("alerts", "server", "on"));
+});
+
 it("writes a forget for a repository that is trusted, and for no other", () => {
   const data = { status: statusOf({ trusted: ["acme/shop-web"] }) };
   const at = (keys: string[]) => pressed(["↵", ...keys], { item: "Repositories" }, data).state.command;

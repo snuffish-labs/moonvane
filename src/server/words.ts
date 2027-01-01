@@ -6,6 +6,7 @@ import { hostname } from "node:os";
 import { text } from "node:stream/consumers";
 import {
   type PhonesAsk,
+  type ServerAlerts,
   type ServerAnswer,
   type ServerAsk,
   type ServerLimits,
@@ -271,6 +272,32 @@ async function limit(words: readonly string[], socket: string): Promise<string> 
   return limitsText(words.length > 0 ? limits : status.limits);
 }
 
+const ALERT_NAMES: readonly (keyof ServerAlerts)[] = ["sessions", "server"];
+
+function alertsOf(words: readonly string[]): Partial<ServerAlerts> {
+  const alerts: Partial<ServerAlerts> = {};
+  for (let i = 0; i < words.length; i += 2) {
+    const [name = "", to = ""] = words.slice(i);
+    const kind = ALERT_NAMES.find((one) => one === name);
+    if (!kind) throw new Error(`It alerts on ${ALERT_NAMES.join(", ")}, not ${name}.`);
+    if (to !== "on" && to !== "off") throw new Error(`${name} takes on or off, not "${to}".`);
+    alerts[kind] = to === "on";
+  }
+  return alerts;
+}
+
+const alertsText = ({ sessions, server }: Partial<ServerAlerts>): string =>
+  [
+    ...(sessions === undefined ? [] : [`Your phone ${sessions ? "hears" : "doesn't hear"} when a session needs you.`]),
+    ...(server === undefined ? [] : [`Your phone ${server ? "hears" : "doesn't hear"} when the server needs you.`]),
+  ].join("\n");
+
+async function alert(words: readonly string[], socket: string): Promise<string> {
+  const alerts = alertsOf(words);
+  const { status } = await askServer({ word: "alerts", alerts }, socket);
+  return alertsText(words.length > 0 ? alerts : status.alerts);
+}
+
 const trustedText = ({ trusted }: ServerStatus): string =>
   trusted.length === 0
     ? "No repository is trusted. Remember on the card that asks about its settings does that."
@@ -301,6 +328,7 @@ export async function wordText(words: readonly string[], socket: string): Promis
   const ofOne = Object.hasOwn(OF_ONE, word) && OF_ONE[word];
   if (ofOne && named !== undefined && more.length === 0) return ofOne(named, socket);
   if (word === "limits") return limit(words.slice(1), socket);
+  if (word === "alerts") return alert(words.slice(1), socket);
   // Its words may come in one or in several, as you would type them.
   if (word === "start" && named !== undefined && more.length > 0) return start(named, more.join(" "), socket);
   if (word === "delete" && named !== undefined && more.join(" ") === "--yes") return remove(named, true, socket);

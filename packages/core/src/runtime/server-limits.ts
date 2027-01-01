@@ -48,3 +48,26 @@ export function planFullUntil(readings: readonly RateLimit[], plan: number, now:
   const until = reading.resetsAt * 1000;
   return used >= plan && until > now ? until : null;
 }
+
+/** Which alerts a server sends to paired phones. */
+export type ServerAlerts = {
+  /** A session waits for your answer. */
+  sessions: boolean;
+  /** The server itself needs you (disk, sign-in, restart). */
+  server: boolean;
+};
+
+/** Both on until you choose. */
+export const ALERTS: ServerAlerts = { sessions: true, server: true };
+
+/** The alert choices in `value`, which may be some of them; null when one of them isn't a boolean. */
+export function alertsIn(value: unknown): Partial<ServerAlerts> | null {
+  if (!isObject(value)) return null;
+  const { sessions, server } = value;
+  if (sessions !== undefined && typeof sessions !== "boolean") return null;
+  if (server !== undefined && typeof server !== "boolean") return null;
+  return {
+    ...(sessions !== undefined && { sessions }),
+    ...(server !== undefined && { server }),
+  };
+}

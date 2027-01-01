@@ -1,7 +1,9 @@
 // The page of a server's sessions for your phones, from the server itself (decision 1651): what a phone sees and does is
 // what MoonVane gives one on your own computer, made here from what the host's sessions say.
 
+import { hostname } from "node:os";
 import { basename, join } from "node:path";
+import { claudePath } from "@moonvane/core/env";
 import type { Doing, FollowMsg, HostMsg, RunningTask, WriteMsg } from "@moonvane/core/protocol";
 import type {
   ControlOpts,
@@ -22,8 +24,11 @@ import { Phones } from "../main/phone/phones.js";
 import type { Tailscale } from "../main/phone/tailscale.js";
 import type { SessionInfo } from "../main/sessions/sessions.js";
 import type { Waiting } from "../shared/cards.js";
-import type { PhoneState } from "../shared/phone.js";
+import { computerOf, type PhoneState } from "../shared/phone.js";
 import { DEFAULT_SETTINGS } from "../shared/settings.js";
+import { restarts } from "./about.js";
+import { claudeAccount } from "./accounts.js";
+import { ALERT_CHECK_MS, type AlertSources, diskAt, endedWorktreesIn, ServerAlertWatcher } from "./server-alerts.js";
 
 const PAUSED = "The server is paused, so Claude can't take a message until you resume it there.";
 const NO_ADDRESS = "Tailscale doesn't bring your phone to MoonVane yet. `moonvane --remote-control pair` asks it to.";
@@ -62,11 +67,13 @@ export async function phonesHere({
   webDist,
   listens,
   tailscale,
+  alerts: alertOpts,
 }: {
   state: string;
   webDist: string;
   listens: number | { fd: number };
   tailscale: Pick<Tailscale, "state" | "looks">;
+  alerts?: Partial<AlertSources>;
 }): Promise<ControlOpts["phones"]> {
   const failed = (what: string) => (err: unknown) => {
     process.stderr.write(`moonvane: ${what}: ${err instanceof Error ? err.message : String(err)}\n`);
@@ -79,6 +86,17 @@ export async function phonesHere({
     phones,
     failed("can't send your phone a notification"),
   );
+  const watcher = new ServerAlertWatcher(
+    join(state, "phone-alerts.json"),
+    {
+      disk: alertOpts?.disk ?? (() => diskAt(state)),
+      endedWorktrees: alertOpts?.endedWorktrees ?? ((active) => endedWorktreesIn(state, active)),
+      claude: alertOpts?.claude ?? (() => claudeAccount(claudePath())),
+      restarts: alertOpts?.restarts ?? restarts,
+    },
+    (what, err) => failed(what)(err),
+  );
+  await watcher.load().catch(failed("can't read which server alerts were put away"));
   let tellBy = (_link: string, _msg: FollowMsg | WriteMsg): void => undefined;
   let changed = (): void => undefined;
   const messages = new PhoneMessages(join(state, "phone-messages.json"), {
@@ -88,8 +106,7 @@ export async function phonesHere({
   });
   await messages.load().catch(failed("can't read what you wrote on your phone"));
 
-  return ({ tell, isShown, seen: isSeen }: ForPhones): PhoneSide => {
-    seen = isSeen;
+  return ({ tell, isShown, seen: isSeen, alerts: phoneAlerts }: ForPhones): PhoneSide => {
     const says = new Map<string, Says>();
     let paused = false;
     let rows: ServerStatus["sessions"] = [];
@@ -104,7 +121,10 @@ export async function phonesHere({
     };
 
     const pushSoon = ({ sessionId, card, since }: Waiting) => {
-      const still = () => needsYou.waiting.some((one) => one.sessionId === sessionId && one.card.id === card.id);
+      if (!phoneAlerts().sessions) return;
+      const still = () =>
+        phoneAlerts().sessions &&
+        needsYou.waiting.some((one) => one.sessionId === sessionId && one.card.id === card.id);
       const push = () => {
         if (still()) void pushes.tell(nameOf(sessionId), { session: linkOf(sessionId), card: card.id, entry: card.id });
       };
@@ -139,13 +159,14 @@ export async function phonesHere({
         },
         stop: async () => undefined,
       },
-      ...{ webDist, listens, port: PHONE_PORT },
+      ...{ webDist, listens, port: PHONE_PORT, from: "server" },
       page: {
         shown: (at) =>
           phoneShownOf(at, {
             cards: needsYou.listed,
             answered: needsYou.answered,
             entries: [],
+            notices: watcher.notices(serverName()),
             sessions: sessions(),
             nameOf,
             working: (id) => says.get(id)?.works === true,
@@ -163,6 +184,11 @@ export async function phonesHere({
             messages.write(link, text, new Set(sessions().flatMap((one) => one.link ?? [])));
             return null;
           },
+          dismiss: (card) => {
+            const why = watcher.dismiss(card);
+            if (why === null) changed();
+            return why;
+          },
         }),
         pushKey: () => pushes.key(),
         onOpen: (links) => follows.want(links),
@@ -170,9 +196,34 @@ export async function phonesHere({
       onChange: () => undefined,
       onError: (what, err) => failed(what)(err),
     });
+    const serverName = () => {
+      const { address } = link.state();
+      return address.state === "works" ? computerOf(address.host) : hostname();
+    };
+    let lastCheckedAt = 0;
+    const checkAlerts = async (force = false) => {
+      const now = Date.now();
+      if (!force && lastCheckedAt > 0 && now - lastCheckedAt < ALERT_CHECK_MS) return;
+      lastCheckedAt = now;
+      const name = serverName();
+      const { changed: listChanged, opened: newly } = await watcher.check(
+        name,
+        sessions().map(({ cwd }) => cwd),
+      );
+      if (phoneAlerts().server) {
+        for (const notice of newly) {
+          void pushes.tell(name, { session: null, card: notice.id, entry: `${notice.id}-${notice.at}` });
+        }
+      }
+      if (listChanged) changed();
+    };
+    seen = () => {
+      isSeen();
+      if (lastCheckedAt === 0) void checkAlerts(true);
+    };
     changed = () => link.listChanged();
     // With no phone there is nothing to look for. Once one is asked for, it stays open until the host starts again.
-    const opened = phones.list().length > 0 ? link.turn(true) : Promise.resolve();
+    const opened = phones.list().length > 0 ? link.turn(true).then(() => checkAlerts(true)) : Promise.resolve();
 
     return {
       heard(id, its) {
@@ -193,6 +244,9 @@ export async function phonesHere({
       are(now) {
         ({ paused, sessions: rows } = now);
         changed();
+      },
+      tick() {
+        if (phones.list().length > 0) void checkAlerts();
       },
       async asks(ask) {
         await opened;

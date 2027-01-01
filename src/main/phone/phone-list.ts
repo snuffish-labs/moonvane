@@ -17,12 +17,24 @@ import { awaited, commandsIn, startedFirst, subagentWords, tasksWords } from "..
 import type { Answered } from "../needs-you/needs-you.js";
 import type { SessionInfo } from "../sessions/sessions.js";
 
+/** Something the server itself asks you to put right, shown on top of Needs you on its phone page. */
+export type PhoneNotice = {
+  id: string;
+  name: string;
+  title: string;
+  meta?: string;
+  lines: string[];
+  at: number;
+};
+
 type Sources = {
   /** The sessions' cards in Needs you's order, also those just answered. */
   cards: readonly Waiting[];
   answered: readonly Answered[];
   /** What Needs you lists, in its order: the phone has what isn't a card from here. */
   entries: readonly Entry[];
+  /** What the server itself needs you for; shown above the sessions' rows. */
+  notices?: readonly PhoneNotice[];
   sessions: readonly SessionInfo[];
   nameOf: (id: string) => string;
   working: (id: string) => boolean;
@@ -118,11 +130,20 @@ const sessionRow = (s: SessionInfo, from: Sources): PhoneRow => ({
   ...stateOf(s, from),
 });
 
+const noticeRow = ({ id, name, title, at }: PhoneNotice): PhoneRow => ({
+  id,
+  session: null,
+  name,
+  line: title,
+  ring: "waiting",
+  at,
+});
+
 export function phoneListOf(from: Sources): Omit<PhoneList, "computer"> {
   const waiting = waitingOf(from);
   const above = new Set(waiting.map(sessionOf));
   return {
-    waiting: waiting.map((e) => waitingRow(e, from)),
+    waiting: [...(from.notices ?? []).map(noticeRow), ...waiting.map((e) => waitingRow(e, from))],
     sessions: from.sessions
       .filter((s) => !above.has(s.id))
       .map((s) => sessionRow(s, from))
@@ -143,6 +164,18 @@ function askOf(card: Ask | Counted["card"]): PhoneCard["ask"] {
 }
 
 function cardOf({ session, card }: PhoneAt, from: Sources): PhoneCard | null {
+  if (session === null) {
+    const notice = from.notices?.find((one) => one.id === card);
+    if (notice)
+      return {
+        id: notice.id,
+        name: notice.name,
+        folder: null,
+        title: notice.title,
+        at: notice.at,
+        ask: { kind: "notice", ...(notice.meta ? { meta: notice.meta } : {}), lines: notice.lines },
+      };
+  }
   const entry = waitingOf(from).find((e) => e.card.id === card && linkOf(sessionOf(e), from) === session);
   if (!entry || answerOf(entry, from)) return null;
   const { cwd } = from.sessions.find((s) => s.link === session) ?? {};

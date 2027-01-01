@@ -10,7 +10,7 @@ import { useNotify } from "./notify.js";
 import { ClosedSession, SessionPage } from "./SessionPage.js";
 
 type Shown =
-  | { view: "pair" }
+  | { view: "pair"; onServer: boolean }
   /** `of` is what was open when it came. */
   | { view: "page"; of: PhoneAt; shown: PhoneShown; heardAt: number; lost: boolean }
   /** Never heard from since the page opened, so there is no list to show. */
@@ -40,9 +40,9 @@ export function PhonePage() {
       follow(at, {
         onShown: (now) => setShown({ view: "page", of: at, shown: now, heardAt: Date.now(), lost: false }),
         onLost: (why) => setShown((was) => (was?.view === "page" ? { ...was, lost: true } : { view: "lost", why })),
-        onUnpaired: () => {
+        onUnpaired: (onServer) => {
           setAt(LIST);
-          setShown({ view: "pair" });
+          setShown({ view: "pair", onServer });
         },
       }),
     [round, at],
@@ -61,7 +61,7 @@ export function PhonePage() {
     return () => navigator.serviceWorker?.removeEventListener("message", onTapped);
   }, []);
   if (!shown) return null;
-  if (shown.view === "pair") return <Pair onPaired={again} />;
+  if (shown.view === "pair") return <Pair onServer={shown.onServer} onPaired={again} />;
   if (shown.view === "page") {
     const { heardAt, lost, of, shown: now } = shown;
     const heard = { computer: now.computer, heardAt, lost };
@@ -128,7 +128,7 @@ const deviceName = () => {
 };
 
 /** Board PH-code. The scanned address has the code after its #, which the browser never sends. */
-function Pair({ onPaired }: { onPaired: () => void }) {
+function Pair({ onServer, onPaired }: { onServer: boolean; onPaired: () => void }) {
   const [code, setCode] = useState(() => /^#([\w-]+)$/.exec(location.hash)?.[1] ?? "");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -169,7 +169,11 @@ function Pair({ onPaired }: { onPaired: () => void }) {
           {inBrowser && (
             <p>First add this page to your Home Screen, with Share and then Add to Home Screen, and open it there.</p>
           )}
-          <p>In MoonVane on your computer, open Settings › Phone and press Pair a phone. Type the code it shows.</p>
+          <p>
+            {onServer
+              ? "On the server, run moonvane --remote-control pair, or choose Devices › Pair an iPhone in its menu. Type the code it shows."
+              : "In MoonVane on your computer, open Settings › Phone and press Pair a phone. Type the code it shows."}
+          </p>
           <input
             className="kp-field kp-code"
             aria-label="Code"

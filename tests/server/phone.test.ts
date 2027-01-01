@@ -35,13 +35,24 @@ const freePort = () =>
 type Goes = { state: "works" | "free" } | { state: "failed"; why: string };
 
 /** A server that phones can come to. `goes`: where Tailscale brings them. */
-async function forPhones({ folder = stateFolder(), before, goes = { state: "works" } }: Partial<Setup> = {}) {
+async function forPhones({ folder = stateFolder(), before, goes = { state: "works" }, alerts }: Partial<Setup> = {}) {
   const port = await freePort();
   const web = join(folder, "web");
   mkdirSync(web, { recursive: true });
   writeFileSync(join(web, "phone.html"), "the page");
   const tailscale = { state: async () => ({ state: "running" as const, host: HOST }), looks: async () => goes };
-  const at = server(before, folder, await phonesHere({ state: folder, webDist: web, listens: port, tailscale }));
+  const sources = {
+    disk: () => ({ free: 50e9, total: 80e9 }),
+    endedWorktrees: async () => 0,
+    claude: async () => ({ state: "in" as const, as: "the max plan" }),
+    restarts: async () => 0,
+    ...alerts,
+  };
+  const at = server(
+    before,
+    folder,
+    await phonesHere({ state: folder, webDist: web, listens: port, tailscale, alerts: sources }),
+  );
   let cookie = "";
   const asks = (path: string, sent?: object) => {
     const headers = { Host: HOST, ...(sent && { Origin: `https://${HOST}` }), ...(cookie && { Cookie: cookie }) };
@@ -51,18 +62,20 @@ async function forPhones({ folder = stateFolder(), before, goes = { state: "work
     return asked;
   };
   const ask = (path: string, sent?: object) =>
-    new Promise<{ status: number | undefined; body: string }>((resolve, reject) => {
-      asks(path, sent)
-        .on("error", reject)
-        .on("response", (res) => {
-          cookie = res.headers["set-cookie"]?.[0]?.split(";")[0] ?? cookie;
-          let body = "";
-          res.on("data", (chunk) => {
-            body += chunk;
+    new Promise<{ status: number | undefined; body: string; headers: Record<string, string | string[] | undefined> }>(
+      (resolve, reject) => {
+        asks(path, sent)
+          .on("error", reject)
+          .on("response", (res) => {
+            cookie = res.headers["set-cookie"]?.[0]?.split(";")[0] ?? cookie;
+            let body = "";
+            res.on("data", (chunk) => {
+              body += chunk;
+            });
+            res.on("end", () => resolve({ status: res.statusCode, body, headers: res.headers }));
           });
-          res.on("end", () => resolve({ status: res.statusCode, body }));
-        });
-    });
+      },
+    );
   const pairs = async () => {
     const code = (await pairText(at.command, false)).match(/code: (\S{9})\./)?.[1];
     return ask("/pair", { code, name: "Sam's iPhone" });
@@ -71,8 +84,16 @@ async function forPhones({ folder = stateFolder(), before, goes = { state: "work
   const page = (path = "/api/list") => {
     const shown: PhoneShown[] = [];
     let isOver = false;
+    let buf = "";
     const asked = asks(path).on("response", (res) => {
-      res.on("data", (chunk) => shown.push(JSON.parse(String(chunk).replace(/^data: /, ""))));
+      res.on("data", (chunk) => {
+        buf += String(chunk);
+        const parts = buf.split("\n\n");
+        buf = parts.pop() ?? "";
+        for (const part of parts) {
+          if (part.startsWith("data: ")) shown.push(JSON.parse(part.slice(6)));
+        }
+      });
       res.on("close", () => {
         isOver = true;
       });
@@ -83,7 +104,12 @@ async function forPhones({ folder = stateFolder(), before, goes = { state: "work
   };
   return { ...at, ask, pairs, page, linkOf: (id: string) => `${id} ${at.repo}` };
 }
-type Setup = { folder: string; before: object; goes: Goes };
+type Setup = {
+  folder: string;
+  before: object;
+  goes: Goes;
+  alerts: Parameters<typeof phonesHere>[0]["alerts"];
+};
 
 it("shows a paired phone the sessions as they are, and gives its answer to the one that asked", async () => {
   const at = await forPhones();
@@ -253,4 +279,178 @@ it("tells your phones at once what needs you, or after a minute where a MoonVane
   expect(pushed).toHaveBeenCalledTimes(1);
   vi.advanceTimersByTime(1_000);
   await vi.waitFor(() => expect(pushed).toHaveBeenCalledTimes(2));
+});
+
+it("marks unpaired 401 responses as coming from a server", async () => {
+  const at = await forPhones();
+  await pairText(at.command, false);
+  const res = await at.ask("/api/computer");
+  expect(res.status).toBe(401);
+  expect(res.headers["x-moonvane-server"]).toBe("1");
+});
+
+/** Polls with real setTimeout, for tests that fake setInterval (which vi.waitFor uses). */
+async function until(check: () => void): Promise<void> {
+  for (let i = 0; i < 60; i += 1) {
+    try {
+      check();
+      return;
+    } catch (err) {
+      if (i === 59) throw err;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+}
+
+it("shows disk, sign-in and restart alerts on top of Needs you, notifies north needs you, puts them away and clears them when put right", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  ends.push(() => vi.useRealTimers());
+  const folder = stateFolder();
+  let disk = { free: 50e9, total: 80e9 };
+  let endedBytes = 41e9;
+  let claudeState: "in" | "out" = "in";
+  let restartCount = 0;
+  const at = await forPhones({
+    folder,
+    before: {
+      sessions: [{ type: "spawn", id: "1", cwd: join(folder, "repo"), args: ["--title=Fix the cart"], trusted: "{}" }],
+      paused: null,
+    },
+    alerts: {
+      disk: () => disk,
+      endedWorktrees: async () => endedBytes,
+      claude: async () => (claudeState === "in" ? { state: "in", as: "the max plan" } : { state: "out" }),
+      restarts: async () => restartCount,
+    },
+  });
+  await until(() => expect(at.runs.length).toBe(1));
+  at.runs[0]?.say(card);
+  await at.pairs();
+  const pushed = vi.fn(async () => new Response(null, { status: 201 }));
+  vi.stubGlobal("fetch", pushed);
+  ends.push(() => vi.unstubAllGlobals());
+  const keys = { p256dh: createECDH("prime256v1").generateKeys("base64url"), auth: "BwcHBwcHBwcHBwcHBwcHBw" };
+  expect((await at.ask("/api/push", { push: { endpoint: "https://web.push.apple.com/sam", keys } })).status).toBe(204);
+
+  const list = at.page();
+  await until(() => expect(list.now()?.waiting.map((r) => r.id)).toEqual(["c"]));
+  disk = { free: 2e9, total: 80e9 };
+  claudeState = "out";
+  restartCount = 2;
+  vi.advanceTimersByTime(5 * 60_000);
+  await until(() =>
+    expect(list.now()?.waiting.map((r) => [r.name, r.line, r.session])).toEqual([
+      ["north", "The disk is nearly full", null],
+      ["north", "Claude is signed out", null],
+      ["north", "Started again by itself", null],
+      ["Fix the cart", "Approve Bash: git push", at.linkOf("1")],
+    ]),
+  );
+  // One notification per server alert ("north needs you").
+  await until(() => expect(pushed).toHaveBeenCalledTimes(3));
+
+  const diskPage = at.page("/api/list?card=server-disk");
+  await until(() =>
+    expect(diskPage.now()?.card).toMatchObject({
+      id: "server-disk",
+      name: "north",
+      title: "The disk is nearly full",
+      ask: {
+        kind: "notice",
+        meta: "2 GB free of 80",
+        lines: [
+          "Sessions stop when there is no room left to write. 41 GB is in the worktrees of sessions that have ended.",
+          "Delete what you don't need in MoonVane, under Settings › Your server. This goes away by itself once there is room.",
+        ],
+      },
+    }),
+  );
+  const restartPage = at.page("/api/list?card=server-restart");
+  await until(() =>
+    expect(restartPage.now()?.card).toMatchObject({
+      id: "server-restart",
+      ask: { kind: "notice", meta: "restarted 2×" },
+    }),
+  );
+
+  // Put disk and restart away: they leave the list right away.
+  expect((await at.ask("/api/dismiss", { card: "server-disk" })).status).toBe(204);
+  expect((await at.ask("/api/dismiss", { card: "server-restart" })).status).toBe(204);
+  await until(() => expect(list.now()?.waiting.map((r) => r.id)).toEqual(["server-claude", "c"]));
+
+  // Disk gets worse (drops to half or less of 2 GB -> 1 GB) and restarts increment to 3: both come back and notify again.
+  disk = { free: 1e9, total: 80e9 };
+  endedBytes = 0;
+  restartCount = 3;
+  vi.advanceTimersByTime(5 * 60_000);
+  await until(() =>
+    expect(list.now()?.waiting.map((r) => r.id)).toEqual(["server-disk", "server-claude", "server-restart", "c"]),
+  );
+  await until(() => expect(pushed).toHaveBeenCalledTimes(5));
+  await until(() =>
+    expect(diskPage.now()?.card).toMatchObject({
+      ask: {
+        kind: "notice",
+        meta: "1 GB free of 80",
+        lines: [
+          "Sessions stop when there is no room left to write.",
+          "Delete what you don't need in MoonVane, under Settings › Your server. This goes away by itself once there is room.",
+        ],
+      },
+    }),
+  );
+
+  // Put right: all three go away by themselves.
+  disk = { free: 20e9, total: 80e9 };
+  claudeState = "in";
+  restartCount = 0;
+  vi.advanceTimersByTime(5 * 60_000);
+  await until(() => expect(list.now()?.waiting.map((r) => r.id)).toEqual(["c"]));
+});
+
+it("respects the alerts command word for session and server phone notifications", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  ends.push(() => vi.useRealTimers());
+  const folder = stateFolder();
+  let claudeState: "in" | "out" = "in";
+  const at = await forPhones({
+    folder,
+    before: {
+      sessions: [{ type: "spawn", id: "1", cwd: join(folder, "repo"), args: ["--title=Fix the cart"], trusted: "{}" }],
+      paused: null,
+    },
+    alerts: { claude: async () => (claudeState === "in" ? { state: "in", as: "the max plan" } : { state: "out" }) },
+  });
+  await until(() => expect(at.runs.length).toBe(1));
+  expect(await at.says("alerts")).toBe(
+    "Your phone hears when a session needs you.\nYour phone hears when the server needs you.",
+  );
+  expect(await at.says("alerts", "sessions", "off", "server", "off")).toBe(
+    "Your phone doesn't hear when a session needs you.\nYour phone doesn't hear when the server needs you.",
+  );
+  expect(at.kept.alerts).toEqual({ sessions: false, server: false });
+  await expect(at.says("alerts", "disk", "off")).rejects.toThrow("It alerts on sessions, server, not disk.");
+  await expect(at.says("alerts", "server", "maybe")).rejects.toThrow('server takes on or off, not "maybe".');
+
+  await at.pairs();
+  const pushed = vi.fn(async () => new Response(null, { status: 201 }));
+  vi.stubGlobal("fetch", pushed);
+  ends.push(() => vi.unstubAllGlobals());
+  const keys = { p256dh: createECDH("prime256v1").generateKeys("base64url"), auth: "BwcHBwcHBwcHBwcHBwcHBw" };
+  expect((await at.ask("/api/push", { push: { endpoint: "https://web.push.apple.com/sam", keys } })).status).toBe(204);
+
+  const list = at.page();
+  await until(() => expect(list.now()).toBeDefined());
+  at.runs[0]?.say(card);
+  claudeState = "out";
+  vi.advanceTimersByTime(5 * 60_000);
+  await until(() => expect(list.now()?.waiting.map((r) => r.id)).toEqual(["server-claude", "c"]));
+  // Both alerts are off, so neither sends a push notification even though both appear on the page.
+  await new Promise((r) => setTimeout(r, 80));
+  expect(pushed).not.toHaveBeenCalled();
+
+  // Turning alerts back on notifies new events.
+  await at.says("alerts", "sessions", "on", "server", "on");
+  at.runs[0]?.say({ type: "card", card: { ...APPROVAL, id: "d" } } as unknown as HostMsg);
+  await until(() => expect(pushed).toHaveBeenCalledTimes(1));
 });

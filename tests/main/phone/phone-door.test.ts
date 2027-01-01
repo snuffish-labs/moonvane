@@ -21,7 +21,12 @@ let refusal: Refusal | null;
 let open: string[];
 const errors: unknown[] = [];
 
-type Reply = { status: number; body: string; cookie: string | undefined };
+type Reply = {
+  status: number;
+  body: string;
+  cookie: string | undefined;
+  headers: Record<string, string | string[] | undefined>;
+};
 /** What Tailscale Serve sends on, or, with other headers, what anything on this computer can. */
 function ask(path: string, headers: Record<string, string> = {}, body?: string, host = "127.0.0.1"): Promise<Reply> {
   return new Promise((resolve, reject) => {
@@ -33,7 +38,12 @@ function ask(path: string, headers: Record<string, string> = {}, body?: string, 
         text += String(chunk);
       });
       res.on("end", () =>
-        resolve({ status: res.statusCode ?? 0, body: text, cookie: res.headers["set-cookie"]?.[0]?.split(";")[0] }),
+        resolve({
+          status: res.statusCode ?? 0,
+          body: text,
+          cookie: res.headers["set-cookie"]?.[0]?.split(";")[0],
+          headers: res.headers,
+        }),
       );
       res.on("error", reject);
     });
@@ -99,9 +109,41 @@ it("lets a paired phone in, also after a restart, and keeps no secret it could b
 it("refuses anyone without a paired phone's secret, whatever Tailscale's headers say", async () => {
   await paired();
   const faked = { "Tailscale-User-Login": "me@example.com", "Tailscale-User-Name": "Me" };
-  expect((await ask(ME, faked)).status).toBe(401);
+  const reply = await ask(ME, faked);
+  expect(reply.status).toBe(401);
+  expect(reply.headers["x-moonvane-server"]).toBeUndefined();
   expect((await ask(ME, { Cookie: "__Host-moonvane-phone=guess" })).status).toBe(401);
   expect((await ask(ME, faked, "{}")).status).toBe(401);
+});
+
+it("marks 401 responses as from a server when configured for one", async () => {
+  const fromServer = new PhoneDoor(phones, {
+    host: () => "north.example.ts.net",
+    from: "server",
+    webDist: join(dir, "web"),
+    shown: () => list,
+    sends: {},
+    pushKey: async () => "the key",
+    onOpen: () => undefined,
+    onError: () => undefined,
+  });
+  const serverPort = await fromServer.open(0);
+  try {
+    const reply = await new Promise<{ status: number; header: string | string[] | undefined }>((resolve, reject) => {
+      request(
+        { host: "127.0.0.1", port: serverPort, path: ME, headers: { Host: "north.example.ts.net" }, agent: false },
+        (res) => {
+          res.resume();
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, header: res.headers["x-moonvane-server"] }));
+        },
+      )
+        .on("error", reject)
+        .end();
+    });
+    expect(reply).toEqual({ status: 401, header: "1" });
+  } finally {
+    await fromServer.close();
+  }
 });
 
 it("takes a code once, as people type it, and none that MoonVane didn't offer", async () => {

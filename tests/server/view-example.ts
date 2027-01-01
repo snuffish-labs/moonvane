@@ -1,6 +1,6 @@
 // A server as the boards SV-* have it, for the tests of its full-screen view.
 
-import { LIMITS, type ServerSession, type ServerStatus } from "@moonvane/core/server-control";
+import { ALERTS, LIMITS, type ServerSession, type ServerStatus } from "@moonvane/core/server-control";
 import { type Data, type Model, START, type State } from "../../src/server/view/model.js";
 
 const MINUTE = 60_000;
@@ -16,7 +16,7 @@ export const sessionOf = (one: Partial<ServerSession>): ServerSession => ({
 
 /** With no session, as it is right after the setup. */
 export const statusOf = (one: Partial<ServerStatus>): ServerStatus => ({
-  ...{ since: 0, paused: false, limits: LIMITS, limitsChosen: true, trusted: [], sessions: [] },
+  ...{ since: 0, paused: false, limits: LIMITS, limitsChosen: true, alerts: ALERTS, trusted: [], sessions: [] },
   ...one,
 });
 

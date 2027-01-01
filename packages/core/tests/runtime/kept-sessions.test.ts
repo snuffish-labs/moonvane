@@ -64,10 +64,24 @@ it("writes no sign-in, for this user alone, and reads what it wrote", () => {
 
 it("doesn't start with none when the file can't be read", () => {
   const file = fileOf();
-  for (const text of ["{", "[]", '{"sessions":[]}', '{"sessions":[{"type":"spawn"}],"paused":null}']) {
+  for (const text of [
+    "{",
+    "[]",
+    '{"sessions":[]}',
+    '{"sessions":[{"type":"spawn"}],"paused":null}',
+    '{"sessions":[],"paused":null,"alerts":{"server":"no"}}',
+  ]) {
     writeFileSync(file, text);
     expect(() => new KeptSessions(file)).toThrow();
   }
+});
+
+it("keeps phone alert choices across restarts", () => {
+  const file = fileOf();
+  const kept = new KeptSessions(file);
+  kept.alert({ sessions: false });
+  kept.alert({ server: true });
+  expect(new KeptSessions(file).alerts).toEqual({ sessions: false, server: true });
 });
 
 it("starts a copy of a past session again where that one ran", () => {

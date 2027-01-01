@@ -1,6 +1,7 @@
 // What the full-screen view of `moonvane --remote-control` shows, and what a person has chosen and typed in it.
 
 import type {
+  ServerAlerts,
   ServerLimits,
   ServerLook,
   ServerPhones,
@@ -178,8 +179,22 @@ const limitRows = ({ atOnce, hours, plan }: ServerLimits): Row[] => [
   },
 ];
 
-const settingRows = ({ limits }: ServerStatus): Row[] => [
+const onOff = (on: boolean, name: string): Turns =>
+  on ? { less: `alerts ${name} off`, more: null } : { less: null, more: `alerts ${name} on` };
+
+const alertRows = ({ sessions, server }: ServerAlerts): Row[] => [
+  {
+    under: "Alerts on your phone",
+    name: "A session needs you",
+    says: sessions ? "on" : "off",
+    turns: onOff(sessions, "sessions"),
+  },
+  { name: "The server needs you", says: server ? "on" : "off", turns: onOff(server, "server") },
+];
+
+const settingRows = ({ limits, alerts }: ServerStatus): Row[] => [
   ...limitRows(limits),
+  ...alertRows(alerts),
   // Claude Code comes with MoonVane, and root alone can put another in place, so neither updates by itself.
   { under: "Updates", name: "MoonVane and Claude Code", says: "ask me", turns: { less: null, more: null } },
   { under: "Folders", name: "Repositories", says: placesIn(SERVICE_HOME, SERVICE_HOME).folder, turns: null },

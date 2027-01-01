@@ -1,6 +1,6 @@
 // What a server takes as its limits, and when the plan counts as used up.
 import { expect, it } from "vitest";
-import { limitsIn, planFullUntil } from "../../src/runtime/server-limits.js";
+import { alertsIn, limitsIn, planFullUntil } from "../../src/runtime/server-limits.js";
 
 it("takes some of the limits, and none at all when one of them can't be one", () => {
   expect(limitsIn({ atOnce: 2 })).toEqual({ atOnce: 2 });
@@ -20,4 +20,12 @@ it("counts the plan as used up from its share on, until its 5 hours are over", (
   // Nothing would say when it is over.
   expect(planFullUntil([{ ...reading, resetsAt: null }], 80, 1000)).toBeNull();
   expect(planFullUntil([{ ...reading, window: "seven_day" }], 80, 1000)).toBeNull();
+});
+
+it("takes phone alert switches, and none at all when one isn't a boolean", () => {
+  expect(alertsIn({})).toEqual({});
+  expect(alertsIn({ sessions: false })).toEqual({ sessions: false });
+  expect(alertsIn({ sessions: true, server: false })).toEqual({ sessions: true, server: false });
+  for (const bad of ["on", null, { sessions: "off" }, { server: 1 }, { sessions: true, server: null }])
+    expect(alertsIn(bad)).toBeNull();
 });

@@ -57,8 +57,10 @@ const secretOf = (req: IncomingMessage): string | null => {
   return null;
 };
 
-function refuse(res: ServerResponse, status: number, why: string): void {
-  res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }).end(why);
+function refuse(res: ServerResponse, status: number, why: string, extra?: Record<string, string>): void {
+  res
+    .writeHead(status, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...extra })
+    .end(why);
 }
 
 /** The JSON a request sent, or null when it is none or over `max` characters. */
@@ -96,6 +98,8 @@ export class PhoneDoor {
       host: () => string | null;
       /** The folder of the built pages. */
       webDist: string;
+      /** Whether a server serves this page, so the pairing screen names its command instead of Settings › Phone. */
+      from?: "computer" | "server";
       /** What a page shows now that has `at` open. */
       shown: (at: PhoneAt) => Omit<PhoneShown, "computer">;
       /** What a phone may send, by its path: each does it, or says why not. */
@@ -187,7 +191,13 @@ export class PhoneDoor {
     // Never by Tailscale's headers: anything on this computer can ask the port directly and send them.
     const secret = secretOf(req);
     const phone = secret ? this.phones.holding(secret) : null;
-    if (!phone) return refuse(res, 401, "This phone isn't paired.");
+    if (!phone)
+      return refuse(
+        res,
+        401,
+        "This phone isn't paired.",
+        this.deps.from === "server" ? { "X-MoonVane-Server": "1" } : undefined,
+      );
     this.phones.seen(phone.id).catch(this.deps.onError);
     if (path === PHONE_LIST && secret)
       return this.follow(res, secret, { session: params.get("session"), card: params.get("card") });

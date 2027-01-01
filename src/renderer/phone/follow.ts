@@ -12,19 +12,20 @@ export type Heard = {
   onShown: (shown: PhoneShown) => void;
   /** Nothing comes any more; it goes on trying. */
   onLost: (why: string) => void;
-  /** This phone isn't paired, or was removed: it stops. */
-  onUnpaired: () => void;
+  /** This phone isn't paired, or was removed: it stops. `onServer`: a server serves this page, not a desktop app. */
+  onUnpaired: (onServer: boolean) => void;
 };
 
-/** Why the list can't be followed, or null when this phone isn't paired; an event stream doesn't say. */
-async function trouble(): Promise<string | null> {
+/** Why the list can't be followed, or that this phone isn't paired; an event stream doesn't say. */
+async function trouble(): Promise<{ why: string } | { onServer: boolean }> {
   try {
     const reply = await fetch("/api/computer", { signal: AbortSignal.timeout(WHY_MS) });
-    if (reply.ok) return "MoonVane stopped answering.";
-    return reply.status === 401 ? null : await reply.text();
+    if (reply.ok) return { why: "MoonVane stopped answering." };
+    if (reply.status === 401) return { onServer: reply.headers.get("X-MoonVane-Server") === "1" };
+    return { why: await reply.text() };
   } catch (err) {
-    if (err instanceof DOMException && err.name === "TimeoutError") return "Your computer doesn't answer.";
-    return errorText(err);
+    if (err instanceof DOMException && err.name === "TimeoutError") return { why: "Your computer doesn't answer." };
+    return { why: errorText(err) };
   }
 }
 
@@ -45,15 +46,15 @@ export function follow(at: PhoneAt, { onShown, onLost, onUnpaired }: Heard): () 
     const lost = source;
     source?.close();
     clearTimeout(timer);
-    const why = await trouble();
+    const found = await trouble();
     // Shown again meanwhile, it follows another one.
     if (stopped || source !== lost) return;
-    if (why === null) {
+    if ("onServer" in found) {
       stop();
-      onUnpaired();
+      onUnpaired(found.onServer);
       return;
     }
-    onLost(why);
+    onLost(found.why);
     timer = setTimeout(start, AGAIN_MS);
   };
   const start = () => {

@@ -587,3 +587,64 @@ it("opens what a tapped notification is about, whether the page was open or not"
   expect(screen.getByLabelText<HTMLTextAreaElement>("Message Claude").value).toBe("Then this");
   expect(streams.filter((s) => s.path === "/api/list?session=link-2")).toHaveLength(1);
 });
+
+it("shows the server's pairing command when served by a server, and Settings › Phone on a computer", async () => {
+  render(<PhonePage />);
+  await screen.findByText(/open Settings › Phone and press Pair a phone/);
+  cleanup();
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === "/api/computer")
+      return new Response("Not paired.", { status: 401, headers: { "X-MoonVane-Server": "1" } });
+    return new Response(null, { status: 204 });
+  });
+  render(<PhonePage />);
+  await screen.findByText(/moonvane --remote-control pair/);
+  expect(screen.queryByText(/Settings › Phone/)).toBeNull();
+});
+
+it("shows a server notice card with Put it away, and sends /api/dismiss", async () => {
+  const at = new Date().setHours(8, 52, 0, 0);
+  const noticeRow = {
+    id: "server-disk",
+    session: null,
+    name: "north",
+    line: "The disk is nearly full",
+    ring: "waiting" as const,
+    at,
+  };
+  const noticeCard: NonNullable<PhoneShown["card"]> = {
+    id: "server-disk",
+    name: "north",
+    folder: null,
+    title: "The disk is nearly full",
+    at,
+    ask: {
+      kind: "notice",
+      meta: "2 GB free of 80",
+      lines: [
+        "Sessions stop when there is no room left to write.",
+        "Delete what you don't need in MoonVane, under Settings › Your server. This goes away by itself once there is room.",
+      ],
+    },
+  };
+  paired = true;
+  render(<PhonePage />);
+  await screen.findByText("Refund table");
+  act(() => streams.at(-1)?.say({ ...LIST, computer: "north", waiting: [noticeRow, ...LIST.waiting] }));
+  fireEvent.click(await screen.findByRole("button", { name: /The disk is nearly full/ }));
+  await act(async () => undefined);
+  expect(streams.at(-1)?.path).toBe("/api/list?card=server-disk");
+  act(() =>
+    streams
+      .at(-1)
+      ?.say({ ...LIST, computer: "north", waiting: [noticeRow, ...LIST.waiting], card: noticeCard, session: null }),
+  );
+  expect(screen.getByRole("heading", { name: "The disk is nearly full" })).toBeDefined();
+  expect(screen.getByText("north · 2 GB free of 80 · since 08:52")).toBeDefined();
+  expect(screen.getByText(/Sessions stop when there is no room left to write/)).toBeDefined();
+  expect(screen.queryByText(/Open the session/)).toBeNull();
+  await press("Put it away");
+  expect(posted).toEqual([["/api/dismiss", { card: "server-disk" }]]);
+  expect(screen.getByRole("heading", { name: "Needs you" })).toBeDefined();
+  expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe("Put The disk is nearly full away.");
+});

@@ -226,3 +226,42 @@ it("says of an open session whether it can take a message", () => {
   ]);
   expect(phoneShownOf({ session: "gone", card: null }, all).session).toBeNull();
 });
+
+it("puts server notices on top of Needs you and opens each as a notice card", () => {
+  const notice = {
+    id: "server-disk",
+    name: "north",
+    title: "The disk is nearly full",
+    meta: "2 GB free of 80",
+    lines: ["Sessions stop when there is no room left to write."],
+    at: 100,
+  };
+  const waiting = {
+    sessionId: "1",
+    card: { id: "c1", kind: "approval", tool: "Bash", detail: "git push" },
+    since: 50,
+  } as unknown as Entry;
+  const all = { ...sources([session("1")], [waiting]), notices: [notice] };
+  const list = phoneListOf(all);
+  expect(list.waiting[0]).toEqual({
+    id: "server-disk",
+    session: null,
+    name: "north",
+    line: "The disk is nearly full",
+    ring: "waiting",
+    at: 100,
+  });
+  expect(list.waiting).toHaveLength(2);
+  expect(phoneShownOf({ session: null, card: "server-disk" }, all).card).toEqual({
+    id: "server-disk",
+    name: "north",
+    folder: null,
+    title: "The disk is nearly full",
+    at: 100,
+    ask: {
+      kind: "notice",
+      meta: "2 GB free of 80",
+      lines: ["Sessions stop when there is no room left to write."],
+    },
+  });
+});
