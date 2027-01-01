@@ -14,6 +14,7 @@ import {
 } from "@moonvane/core/surface-kit";
 import type { ShelfRef, TemplateRef } from "../../shared/templates.js";
 import { worktreeRepository } from "../coordinator/worktrees.js";
+import { onDisk } from "../sessions/repository.js";
 import { followTemplate } from "./template-drafts.js";
 import type { TemplateUses } from "./template-uses.js";
 import { type HeldTrust, keepingTrust, kitOf, listShelves, projectShelf, remembersTrust } from "./templates.js";
@@ -154,10 +155,12 @@ export function serveTemplates(deps: {
     const worked = await projects();
     const tree = treeOf(cwd);
     // A session's first template can come before Claude Code has kept the session, which makes its folder a project.
-    const folders = tree && !worked.includes(tree.repository) ? [...worked, tree.repository] : worked;
+    // A worktree knows its repository by its real path, and you may have opened and trusted it by a link's.
+    const repository = tree && (worked.find((at) => onDisk(at) === tree.repository) ?? tree.repository);
+    const folders = repository && !worked.includes(repository) ? [...worked, repository] : worked;
     hand(folders);
     const shelves = listShelves(library, folders, trusted(), untold(), uses.now());
-    const theirs = tree && shelves.projects.find((p) => p.folder === tree.repository);
+    const theirs = shelves.projects.find((p) => p.folder === repository);
     if (tree && theirs) {
       const its = projectShelf(tree.cwd, trusted(), untold(), uses.now(), tree.trustedAs);
       shelves.worktree = await besideRepository(its, theirs, tree);

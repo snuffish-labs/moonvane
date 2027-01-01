@@ -8,6 +8,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -239,6 +240,16 @@ describe("the shelf of a worktree MoonVane made", () => {
     commit(shop);
     expect(() => git(tree, "rebase", "main")).toThrow();
     expect((await its(tree)).branch).toBe("late-orders");
+  });
+
+  it("finds the repository's shelf by the path you opened it with, a link too, and lists it once", async () => {
+    const link = join(root, "shop-web");
+    symlinkSync(shop, link);
+    projects = [link];
+    trusted = { [link]: trustFingerprint(link) };
+    const listed = await list(await worktree());
+    expect(listed.projects).toMatchObject([{ folder: link, trusted: true }]);
+    expect(listed.worktree).toMatchObject({ trusted: true, repository: link, shared: ["ships.kdl", "slowest.kdl"] });
   });
 
   it("lists the repository's shelf too when no session there made it a project yet", async () => {
