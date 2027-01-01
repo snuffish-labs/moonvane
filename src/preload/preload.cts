@@ -472,6 +472,7 @@ const bridge: MoonVaneBridge = {
     target: (pull) => ipcRenderer.invoke("pulls:target", pullKey(pull)),
     bringIn: (pull) => ipcRenderer.invoke("pulls:bring-in", pullKey(pull)),
     setWaiting: (pull, on) => ipcRenderer.invoke("pulls:waiting", { ...pullKey(pull), on }),
+    markReady: (pull) => ipcRenderer.invoke("pulls:ready", pullKey(pull)),
     merge: (pull, ask) => ipcRenderer.invoke("pulls:merge", { ...pullKey(pull), ...ask }),
     suggest: (pull) => ipcRenderer.invoke("pulls:suggest", pullKey(pull)),
     onComments: (fn, onError) => subscribe("pulls:comments-changed", "pulls:comments", fn, onError),

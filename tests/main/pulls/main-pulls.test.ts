@@ -154,6 +154,7 @@ describe("servePulls IPC handlers", () => {
       fixState: vi.fn(async () => ({ branch: "feat/x", ahead: 0, behind: 0, dirty: false })),
       push: vi.fn(async () => ({ pushed: true })),
       setWaiting: vi.fn(async () => {}),
+      markReady: vi.fn(async () => {}),
       merge: vi.fn(async () => "merged"),
       comments: vi.fn(() => []),
       seen: vi.fn(async () => {}),
@@ -211,6 +212,7 @@ describe("servePulls IPC handlers", () => {
       ...{ fixState: vi.fn(async () => null), push: vi.fn(async () => {}), bringIn: vi.fn(async () => {}) },
       ...{
         setWaiting: vi.fn(async () => {}),
+        markReady: vi.fn(async () => {}),
         reply: vi.fn(async () => {}),
         merge: vi.fn(async () => "queued" as const),
       },
@@ -375,11 +377,12 @@ describe("servePulls IPC handlers", () => {
     await h.invoke("pulls:push", { ...key, head });
     await h.invoke("pulls:waiting", { ...key, on: true });
     await h.invoke("pulls:reply", { ...key, ...reply });
-    for (const what of ["target", "fix-state", "bring-in", "suggest", "seen"]) await h.invoke(`pulls:${what}`, key);
+    for (const what of ["ready", "target", "fix-state", "bring-in", "suggest", "seen"])
+      await h.invoke(`pulls:${what}`, key);
     expect(h.gitHub.push).toHaveBeenCalledWith(key, head);
     expect(h.gitHub.setWaiting).toHaveBeenCalledExactlyOnceWith(key, true);
     expect(h.gitHub.reply).toHaveBeenCalledWith(key, reply);
-    for (const what of ["own", "target", "fixState", "bringIn", "suggest", "seen"] as const) {
+    for (const what of ["own", "markReady", "target", "fixState", "bringIn", "suggest", "seen"] as const) {
       expect(h.gitHub[what]).toHaveBeenCalledExactlyOnceWith(key);
       expect(h.devOps[what]).not.toHaveBeenCalled();
     }

@@ -191,6 +191,7 @@ async function syncedWith(pulls: Pull[], fetcher?: typeof fetch, reading?: Readi
 const yoursOnly = (d: AzureDevOps, key: PullKey) => ({
   reply: () => d.reply(key, { thread: 1, text: "Done", resolve: false }),
   setWaiting: () => d.setWaiting(key, true),
+  markReady: () => d.markReady(key),
   fixState: () => d.fixState(key),
   push: () => d.push(key, "a".repeat(40)),
   target: () => d.target(key),
@@ -1376,6 +1377,20 @@ describe("operations on one pull request", () => {
     await vi.waitFor(() => expect(child.sent.length).toBeGreaterThan(syncs));
   });
 
+  it("marks your own draft ready and syncs after it", async () => {
+    const sent: unknown[] = [];
+    const publishes = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method !== "PATCH") return devOpsFetch(url, init);
+      sent.push([new URL(String(url)).pathname, JSON.parse(String(init.body))]);
+      return Response.json({ isDraft: false });
+    }) as typeof fetch;
+    const { d, child } = await syncedWith([{ ...yourPull(1), draft: true }], publishes);
+    const syncs = child.sent.length;
+    await d.markReady(keyOf(1));
+    expect(sent).toEqual([["/shop/p1/_apis/git/repositories/r1/pullRequests/1", { isDraft: false }]]);
+    await vi.waitFor(() => expect(child.sent.length).toBeGreaterThan(syncs));
+  });
+
   it("merges your own pull request and syncs after it, and a refused merge has its error id", async () => {
     const head = "a".repeat(40);
     const open = { mergeStatus: "succeeded", lastMergeSourceCommit: { commitId: head } };
@@ -1432,11 +1447,11 @@ describe("operations on one pull request", () => {
     const tree = (await d.own(keyOf(1))?.checkout()) ?? "";
     writeFileSync(join(tree, "a.txt"), "two\n");
     git(tree, "commit", "--quiet", "-am", "fix");
-    const { post, reply, setWaiting, merge, push } = operations(d, keyOf(1));
+    const { post, reply, setWaiting, markReady, merge, push } = operations(d, keyOf(1));
     // The Azure CLI was signed in as someone else in a terminal.
     who = "kim";
     let syncs = child.sent.length;
-    for (const [name, send] of Object.entries({ post, reply, setWaiting, merge, push })) {
+    for (const [name, send] of Object.entries({ post, reply, setWaiting, markReady, merge, push })) {
       await expect(send(), name).rejects.toThrow("signed in as someone else since your pull requests were read");
       await vi.waitFor(() => expect(child.sent.length, name).toBeGreaterThan(syncs));
       syncs = child.sent.length;

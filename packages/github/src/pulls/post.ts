@@ -1,6 +1,6 @@
 // Posting to GitHub (plan GH5): your comments and verdict as one review, then your replies, then the threads you resolved.
-// On your own pull request (GH6): a reply, and the label Waiting for Reviewer. Beside merge.ts,
-// issue-write.ts, open-pull.ts and the push of a fix the only module that writes to GitHub; nothing calls it but the user's Post, Reply and Waiting for Reviewer. No Electron import: callers pass `fetch` in.
+// On your own pull request (GH6): a reply, the label Waiting for Reviewer, and marking a draft ready. Beside merge.ts,
+// issue-write.ts, open-pull.ts and the push of a fix the only module that writes to GitHub; nothing calls it but the user's Post, Reply, Waiting for Reviewer and Mark ready. No Electron import: callers pass `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
 import {
@@ -13,9 +13,9 @@ import {
 } from "@moonvane/pulls";
 import { WAITING_FOR_REVIEWER } from "@moonvane/pulls/protocol";
 import { ask, type Json, RateLimited, refuse } from "../api/ask.js";
-import { inside, loginOf } from "../api/parts.js";
+import { inside, loginOf, text } from "../api/parts.js";
 import type { Placement } from "./place.js";
-import type { ReadPull } from "./pushes.js";
+import { askOfPull, type ReadPull } from "./pushes.js";
 import { threadIds } from "./threads.js";
 
 /** The verdicts, as GitHub names them. None is picked for the user. */
@@ -304,4 +304,36 @@ export async function postWaiting(pull: ReadPull, on: boolean, token: string, ge
       { cause: err },
     );
   });
+}
+
+const DRAFT = `query ($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { id isDraft } }
+}`;
+const READY = `mutation ($pull: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $pull }) { pullRequest { isDraft } } }`;
+
+/**
+ * Marks your own draft ready for review, which asks its reviewers; one that is ready already is left as it is. Throws
+ * with whether it went out when it fails.
+ */
+export async function postReady(pull: ReadPull, token: string, get: typeof fetch): Promise<void> {
+  const read = () => askOfPull(DRAFT, pull, null, token, get);
+  const { id, isDraft } = await read().catch((err: unknown) => {
+    throw new Error(`${said(err)}: the draft wasn't marked ready.`, { cause: err });
+  });
+  if (isDraft === false) return;
+  try {
+    const { data, missing } = await ask(READY, { pull: text(id, "its id") }, token, get);
+    if (inside(inside(data.markPullRequestReadyForReview).pullRequest).isDraft !== false)
+      throw new Error(missing.join(" ") || "GitHub didn't mark it ready");
+  } catch (err) {
+    // GitHub's own trouble can come after it was done, so the pull request says whether it was.
+    const now = await read().catch(() => null);
+    if (now?.isDraft === false) return;
+    throw new Error(
+      now
+        ? `${said(err)}: the draft wasn't marked ready.`
+        : `${said(err)}: GitHub didn't answer, so the draft may have been marked ready.`,
+      { cause: err },
+    );
+  }
 }
