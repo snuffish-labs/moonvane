@@ -69,6 +69,7 @@ type WebViewProps = {
   onLoad: (event: { nativeEvent: { title: string } }) => void;
   onMessage: (event: { nativeEvent: { data: string } }) => void;
   onError: () => void;
+  onHttpError: () => void;
 };
 /** Each computer's web view, by its address without a code; the test sends its events itself. */
 export const web = new Map<string, WebViewProps>();
