@@ -97,8 +97,8 @@ const TEMPLATE_CODE_OFF =
 /** The draft of a session that makes a template, as the session host knows it. */
 export type TemplateMaking = {
   /**
-   * The id of the draft's surface: the one main named at the start, else the first that Claude itself shows without
-   * waiting for a reply, set here then. Null before any.
+   * The id of the draft's surface: the one main named at the start, else the first that Claude itself opens without
+   * waiting for a reply, set here then. Null before any, and again once the conversation is cut to before it.
    */
   surface: string | null;
   /** The draft was saved or deleted, so nothing more is kept in it. */
@@ -147,13 +147,15 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
   /**
    * Hands on the draft of a session that makes a template when surface `id` is it, and answers with what Claude is to
    * know beside the tool's own words. A surface a subagent opened, and one that waits for a reply, is a part of the
-   * talk and never the draft.
+   * talk and never the draft. Only one Claude `opened` begins the draft: a patch may be of a question's surface, which
+   * stays open once it is answered.
    */
-  const drew = (id: string): string => {
+  const drew = (id: string, opened: boolean): string => {
     const shown = broker.snapshot().find((s) => s.id === id);
     if (!making || !shown || shown.asker.kind === "subagent") return "";
     if (broker.waitingSurfaces().some((s) => s.id === id)) return "";
-    making.surface ??= id;
+    if (opened) making.surface ??= id;
+    if (making.surface === null) return "";
     if (id !== making.surface)
       return ` This is not the template's draft: MoonVane keeps "${making.surface}" as that, and no other surface.`;
     if (making.gone) return ` ${DRAFT_GONE}, and this is not kept in it.`;
@@ -182,7 +184,7 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
         ...(args.replaces ? { replaces: args.replaces } : {}),
         ...(asker ? { asker } : {}),
       });
-      return noted(formatOpenResult(res), res.ok && res.status === "shown" ? drew(res.id) : "");
+      return noted(formatOpenResult(res), res.ok && res.status === "shown" ? drew(res.id, true) : "");
     },
   );
 
@@ -194,7 +196,7 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
     },
     async (args, extra) => {
       const res = broker.patch(args.dsl, opts.askerFor?.(extractToolUseId(extra)));
-      return noted(formatPatchResult(res), res.ok ? drew(res.id) : "");
+      return noted(formatPatchResult(res), res.ok ? drew(res.id, false) : "");
     },
   );
 

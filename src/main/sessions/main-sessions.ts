@@ -78,7 +78,7 @@ import type { SavedPlans } from "../plans/saved-plans.js";
 import type { SkillReviews } from "../pulls/review-skills.js";
 import { readProjectModelSettings } from "../settings/claude-settings.js";
 import { serveTemplateDrafts } from "../templates/serve-template-drafts.js";
-import { draftOfTalk } from "../templates/template-drafts.js";
+import { draftOfTalk, draftPath } from "../templates/template-drafts.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers, disallowAdoTools } from "./ado-tools.js";
 import type { EarlyStarts } from "./early-start.js";
@@ -1450,7 +1450,11 @@ export function serveSessions<
       if (open !== null) return open;
       // Its own folder again, as History reopens a session in its: only a talk that begins needs one handed out.
       const folder = talk ? await folderAgain(talk.cwd) : knownFolders.check(cwd, home);
-      return sessions.startMaking(folder, id, talk?.session ? { resume: talk.session } : { asked });
+      // Said here when Claude Code no longer has the talk, not by a session that can't start.
+      const from = talk?.session ? { resume: (await pastSession(talk.session)).sessionId } : { asked };
+      // Saved or deleted meanwhile, it gets no session. Looked at and started in one go, so its end finds the session.
+      draftPath(templates.drafts.dir, id);
+      return sessions.startMaking(folder, id, from);
     },
     gone: (id) => sessions.draftGone(id),
   });

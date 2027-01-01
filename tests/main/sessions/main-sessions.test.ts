@@ -1945,7 +1945,8 @@ describe("serveSessions History channels", () => {
   });
 
   it("starts the session that makes a draft where you picked, keeps what it draws, and goes on with its talk", async () => {
-    const h = createHarness();
+    const kept: StoredSession[] = [];
+    const h = createHarness({ kept });
     const asked = "Which weeks did orders run late?";
     const id = String(await h.invoke("template-drafts:start", asked));
     await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow(/isn't a folder you picked/);
@@ -1972,9 +1973,21 @@ describe("serveSessions History channels", () => {
     h.sessions.making.mockResolvedValueOnce("5");
     expect(await h.invoke("template-drafts:talk", id, h.repoB)).toBe("5");
     expect(h.sessions.startMaking).toHaveBeenCalledOnce();
+    // A talk Claude Code no longer has is said, and starts no session that couldn't go on.
+    await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow(/no longer in Claude Code's history/);
+    expect(h.sessions.startMaking).toHaveBeenCalledOnce();
+    kept.push({ sessionId: claude, cwd: h.repoA, title: "New template", lastModified: 1, gitBranch: null });
     expect(await h.invoke("template-drafts:talk", id, h.repoB)).toBe("5");
     expect(h.sessions.startMaking).toHaveBeenLastCalledWith(h.repoA, id, { resume: claude });
     expect(h.worktrees.bringBack).toHaveBeenCalledWith(h.repoA);
+
+    // Deleted while its folder was brought back, the draft gets no session.
+    h.worktrees.bringBack.mockImplementationOnce(async () => {
+      await h.invoke("template-drafts:delete", id);
+      return false;
+    });
+    await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow("There is no such draft");
+    expect(h.sessions.startMaking).toHaveBeenCalledTimes(2);
   });
 
   it("reopens the talk of a template draft from History as that draft's session, until the draft is gone", async () => {

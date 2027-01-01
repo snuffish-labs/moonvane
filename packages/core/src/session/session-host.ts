@@ -490,7 +490,12 @@ function templateMaking(
   const gone = () => {
     making.gone = true;
   };
-  return { options: { making }, gone, again: () => handOnDraft(broker, making) };
+  const again = () => {
+    // Cut to before the draft was drawn, the conversation knows of none: the next surface Claude opens begins it.
+    if (!broker.snapshot().some((s) => s.id === making.surface)) making.surface = null;
+    handOnDraft(broker, making);
+  };
+  return { options: { making }, gone, again };
 }
 
 /**

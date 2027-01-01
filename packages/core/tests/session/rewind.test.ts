@@ -370,6 +370,15 @@ describe("a rewind", () => {
     s.rewind('patch "plan" { data /step = 2 }');
     await s.started(2);
     expect(drafts()).toEqual([null, "1", "2", "1"]);
+
+    // Cut to before the draft was drawn, the next surface Claude opens is the draft, whatever its id.
+    s.rewind('surface "plan" wait=false { text "Plan" }');
+    await s.started(3);
+    await s.turn('surface "weeks" wait=false { text "Weeks" }');
+    expect(s.posted.filter((m) => m.type === "template-draft").at(-1)).toMatchObject({
+      dsl: expect.stringContaining('surface "weeks"'),
+    });
+    expect(drafts()).toHaveLength(5);
     await s.stop();
   }, 30_000);
 

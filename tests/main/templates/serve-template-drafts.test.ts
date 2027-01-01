@@ -260,6 +260,9 @@ it("refuses data to try a draft with that is more than three sets, or has a set 
   await s.keep(id, big(999_900));
   await s.ask("template-drafts:write", id, `${LATE}\n# ${"a".repeat(999_000)}`);
   expect(await s.ask("template-drafts:read", id)).toMatchObject({ shown: "Last week", others: [{ name: "Big" }] });
+  // A talk that isn't one is refused where it is written, and the draft stays one that can be read.
+  await expect(s.keep(id, { talk: { cwd: "/work", session: "../other" } })).rejects.toThrow("named by its id");
+  expect(await s.ask("template-drafts:read", id)).toMatchObject({ shown: "Last week" });
   // A file someone changed by hand is checked like any other: its talk is in a Claude Code session, by its id.
   const kept = JSON.parse(readFileSync(join(s.dir, `${id}.json`), "utf8"));
   writeFileSync(join(s.dir, `${id}.json`), JSON.stringify({ ...kept, talk: { cwd: "/work", session: "../other" } }));

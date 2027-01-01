@@ -98,7 +98,10 @@ export const readDraft = (dir: string, id: string): Kept => keptIn(draftPath(dir
  * that can be shown yet; `shown` and `others`, the data to try it with; `talk`, where its talk with Claude is.
  */
 export function writeDraft(dir: string, id: string, part: Partial<Omit<Kept, "asked">>): void {
-  const { dsl = "", shown = null, others = [] } = part;
+  const { dsl = "", shown = null, others = [], talk = null } = part;
+  // As it is read: a talk that isn't one would leave a file that holds no draft.
+  if (typeof talk?.session === "string" && !ID.test(talk.session))
+    throw new Error("A draft's talk is in a Claude Code session, named by its id");
   if (dsl.length > MOST_SOURCE) throw new Error(`That is more than a draft keeps: ${MOST_SOURCE} characters`);
   if (JSON.stringify(others).length > MOST_SOURCE)
     throw new Error(`That is more data than a draft keeps: ${MOST_SOURCE} characters`);

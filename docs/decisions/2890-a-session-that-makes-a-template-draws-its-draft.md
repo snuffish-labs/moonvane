@@ -26,7 +26,8 @@ orders".
   is patched, by Claude or by a subagent it gave a part of it, the session host hands main its source, printed the way
   Save as template prints it: with the data it shows in a comment at its top, but for its live feeds, which MoonVane
   reads again wherever a surface is shown. A surface that waits for your reply is a part of the talk, and one a
-  subagent opened is its own, so neither is the draft. Any other surface Claude shows, a table of the fields or two
+  subagent opened is its own, so neither is the draft. Only a surface Claude opens begins the draft, never one it
+  patches: a question that waited when the session stopped is open again afterwards and waits no more. Any other surface Claude shows, a table of the fields or two
   layouts to compare, is not kept, and the tool's answer tells Claude so: without that, the last thing shown would
   write over the draft. At each later start main names the surface the draft holds (`--draft-surface`), so a session
   that goes on keeps to it.
@@ -37,7 +38,8 @@ orders".
   running, so what Claude drew while MoonVane was closed is kept too. Said again with nothing new, they leave the
   file as it is, so a draft isn't the one changed last only because MoonVane came back to its session. After a rewind it hands the draft on as its
   surface is then, so the draft goes back with the conversation. A rewind to before the first drawing leaves the draft
-  as it was: the talk never empties a draft.
+  as it was: the talk never empties a draft. The conversation then knows of no draft, so the next surface Claude
+  opens is the draft, whatever its id.
 - **Claude names the example data, with a tool of MoonVane's own, `template_examples`.** It gives a name for the data
   the draft shows and up to two more sets of the same shape. The first set is the data the draft is drawn with, and
   that data is kept once, in the draft's source: the draft's file keeps only Claude's name for it (`shown`) beside the
@@ -71,9 +73,14 @@ to draw.
   is meant as a new version: Claude is told at once, and the draft stays as it was.
 - The other sets are as Claude named them. The prompt tells Claude to name them again when what the draft asks for
   changes; until it does, they have the shape from before.
-- A draft whose talk was in a folder that is gone has no session to go on with: `template-drafts:talk` says that the
-  folder doesn't exist, as History's Reopen does. It can still be named and saved, or deleted. Beginning a new talk on
+- A draft whose talk was in a folder that is gone, or whose talk Claude Code no longer has, has no session to go on
+  with: `template-drafts:talk` says which, in History's Reopen's words, and starts nothing. It can still be named and
+  saved, or deleted. Beginning a new talk on
   a draft that has one is the view's to add (plan LB11, with Start over).
+- While a draft's session is open, the draft is what its surface shows. A source the window writes
+  (`template-drafts:write`) lasts until the session next says its draft: at Claude's next drawing, or when MoonVane
+  comes back to a session that ran on. A view that lets you change the source during the talk has to change the
+  surface, not the file.
 - What tries a draft with its first set reads that set's data from the source's comment, as the Library reads a
   template's own data.
 - A drawing main can't keep, over 1,000,000 characters or when the file can't be written, leaves the draft as it

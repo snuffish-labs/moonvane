@@ -918,6 +918,15 @@ describe("surface tools", () => {
       await waiting(broker);
       await call("surface_patch", { dsl: 'patch "ask" { data /n = 1 }' });
       await call("surface_open", { dsl: LATE.replace('"late"', '"theirs"') }, worker);
+      // A question that waited when the host stopped is open again and waits no more: a patch of it begins no draft.
+      const resumed = new SurfaceBroker({ onChunk: () => undefined });
+      resumed.reopen(broker.stage());
+      const later = hearing();
+      const next = await connectTools(resumed, { making: later.making });
+      const patched = await next("surface_patch", { dsl: 'patch "ask" { data /n = 2 }' });
+      expect(patched.text).toMatch(/^Patched "ask" \(rev \d+, 1 ops applied\)\.$/);
+      expect(later.drew).toEqual([]);
+      expect(later.making.surface).toBeNull();
       expect(drew).toEqual([]);
       expect(making.surface).toBeNull();
       // What a subagent changes in the draft itself is in the draft.
