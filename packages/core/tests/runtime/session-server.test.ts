@@ -418,6 +418,7 @@ it("tells the one that comes to a server how its sessions are, and again once th
     repositories: () => [{ name: "acme/cart", place: "github.com/acme/cart" }],
     titleOf: async () => "Fix the cart",
     reviews: { heard: () => undefined, asks: unasked },
+    phones: () => ({ heard: () => undefined, are: () => undefined, asks: unasked }),
   };
   const { socket, runs } = serveStaying(repeats, {}, asked);
   const { starts, heard } = await come(socket);

@@ -69,25 +69,34 @@ export class Tailscale {
   }
 
   /**
+   * Where `https://<host>` goes now, as seen from `port`; `free` while it goes nowhere. Anyone on this computer may ask,
+   * also who may not change it.
+   */
+  async looks(host: string, port: number): Promise<Served | { state: "free" }> {
+    const { open, targets } = await this.carries(host);
+    if (open)
+      return { state: "failed", why: `Tailscale Funnel opens https://${host} to the whole internet. Turn it off.` };
+    if (targets.some((to) => to !== targetOf(port)))
+      return { state: "failed", why: `https://${host} already goes to ${targets.join(" and ")}.` };
+    return { state: targets.length > 0 ? "works" : "free" };
+  }
+
+  /**
    * Has Tailscale carry `https://<host>` to `port` on this computer, for your own devices only. Leaves an address that
    * already goes somewhere else alone: what shares it would get the phone's cookie.
    */
   async serve(host: string, port: number): Promise<Served> {
     try {
-      const before = await this.carries(host);
-      if (before.open) {
-        await this.stop(host, port);
-        return { state: "failed", why: `Tailscale Funnel opens https://${host} to the whole internet. Turn it off.` };
-      }
-      if (before.targets.some((to) => to !== targetOf(port))) {
-        return { state: "failed", why: `https://${host} already goes to ${before.targets.join(" and ")}.` };
-      }
-      if (before.targets.length > 0) return { state: "works" };
-      const said = await this.cli(["serve", "--bg", "--yes", `--https=${HTTPS_PORT}`, targetOf(port)], CONSENT);
+      const now = await this.looks(host, port);
+      // One of ours that is open to the internet; another's stays.
+      if (now.state === "failed") await this.stop(host, port);
+      if (now.state !== "free") return now;
+      const said = await this.cli(carryTo(port), CONSENT);
       const url = CONSENT.exec(said)?.[0];
       if (url) return { state: "consent", url };
-      const now = await this.carries(host);
-      if (now.targets.join() !== targetOf(port)) return { state: "failed", why: "Tailscale didn't take the address." };
+      const after = await this.carries(host);
+      if (after.targets.join() !== targetOf(port))
+        return { state: "failed", why: "Tailscale didn't take the address." };
       return { state: "works" };
     } catch (err) {
       return { state: "failed", why: whyOf(err) };
@@ -132,5 +141,8 @@ export class Tailscale {
     throw missing;
   }
 }
+
+/** What has Tailscale carry this computer's address to `port`, after `tailscale`. */
+export const carryTo = (port: number): string[] => ["serve", "--bg", "--yes", `--https=${HTTPS_PORT}`, targetOf(port)];
 
 const targetOf = (port: number) => `http://127.0.0.1:${port}`;

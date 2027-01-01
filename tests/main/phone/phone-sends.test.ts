@@ -48,9 +48,9 @@ beforeEach(() => {
     needsYou: queue,
     sessionOf: (link) => (link === "gone" ? null : link),
     write: (session, text) => {
-      if (session === "stopped") return false;
+      if (session === "stopped") return "It doesn't run.";
       got.push([session, text]);
-      return true;
+      return null;
     },
   });
 });

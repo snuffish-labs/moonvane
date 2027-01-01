@@ -1,7 +1,7 @@
 // Packs MoonVane for a server (decision 2869): `moonvane --remote-control` with the Node it runs on and no Electron, as
 // release/moonvane-server-<version>-linux-<arch>.tar.gz. Needs the build and core-deps/ (`npm run package:server`).
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { build } from "vite";
 
@@ -21,6 +21,14 @@ await build({
   ssr: { noExternal: true },
   build: { ssr: "bin/moonvane.mjs", outDir: `${out}/dist`, rolldownOptions: { external: /^@moonvane\/core/ } },
 });
+// The phones' page, out of the build it shares with the window: each file that it names, or that one of those names.
+const built = readdirSync("dist/renderer/assets").filter((name) => name.includes("."));
+const pages = new Set(["phone.html", "phone.webmanifest", "phone-icon.png", "phone-push.js"]);
+for (const file of pages) {
+  const text = readFileSync(`dist/renderer/${file}`, "latin1");
+  for (const name of built) if (text.includes(name)) pages.add(`assets/${name}`);
+  cpSync(`dist/renderer/${file}`, `${out}/dist/renderer/${file}`);
+}
 // The Agent SDK installs Claude Code for glibc and musl. The Node beside it needs glibc, so the other could never run.
 cpSync("core-deps/node_modules", `${out}/node_modules`, {
   recursive: true,

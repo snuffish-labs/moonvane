@@ -28,9 +28,12 @@ and git. To set a server up, unpack the file there and run `bin/moonvane --remot
 | `update` | Get the newest release |
 | `sign-in <account>` | Sign the server in to claude, github or azure |
 | `sign-out <account>` | Sign the server out of one of them |
+| `pair` | Let your iPhone reach the server, over Tailscale |
+| `phones` | The phones that may reach it, and when each was here last |
+| `unpair <phone>` | Take one off, by its number or name. It can do nothing from then on |
 | `commits-as <name> <email>` | Who the sessions' commits are made by |
 | `remove [--yes]` | Take MoonVane off this server. What the sessions made stays |
-| `serve` | Run the sessions. systemd starts this, with two sockets |
+| `serve` | Run the sessions. systemd starts this, with its sockets |
 
 A word that fails says why on stderr and exits with 1. With no word, the command opens
 [the setup](#the-setup) or [the view](#the-view) in a terminal, and lists the words in a script and on a computer that can't be a server.
@@ -109,9 +112,16 @@ and an item opens over it.
   sees neither the password nor the sign-in. git then uses it too, for GitHub and for `https://dev.azure.com`. The server
   needs `gh` and `az` only for the accounts you use.
 - **`sign-out`** has the same tools sign out, for claude, github or azure. Without Claude's, no session there can go on.
+- **`pair`** shows a QR code and a code to type, for one phone, for two minutes. The server needs
+  [Tailscale](https://tailscale.com/download/linux), signed in with the account that the iPhone uses. The first time,
+  root has Tailscale carry the server's address on your own network to MoonVane, and nobody outside that network gets
+  there. Tailscale may then ask you to turn on HTTPS, and shows where.
+- **`phones`** lists each with a number, its name, when it was here last and when you paired it, and why they can't come
+  when they can't.
+- **`unpair`** ends what the phone shows at once.
 - **`remove`** says how many sessions end, and which work is only on the server, in every repository there and in the
   worktrees of sessions that ended. With `--yes` it takes away the service, the
-  sockets and the program. The service's user stays, with the repositories, the worktrees and the sign-ins.
+  sockets, the program and the address that `pair` had Tailscale make. The service's user stays, with the repositories, the worktrees and the sign-ins.
 
 ## What the setup makes
 
@@ -121,6 +131,8 @@ and an item opens over it.
 | Its repositories | `/var/lib/moonvane/repos/<owner>/<name>` |
 | The sessions' worktrees | `/var/lib/moonvane/sessions/worktrees` |
 | The program | `/opt/moonvane`, with a link at `/usr/local/bin/moonvane` |
+| The phones' port, which systemd holds so that no session can take it. Setup stops when something else has it | `127.0.0.1:47831` |
+| The paired phones, as a hash of each one's secret | `/var/lib/moonvane/phones.json` |
 | The service and its sockets | `moonvane.service` and `moonvane.socket` in `/etc/systemd/system` |
 
 ## What MoonVane uses
@@ -139,4 +151,5 @@ until you go back to its window, which takes the server back.
 
 The words about sessions and `check` ask the running service over `/run/moonvane/command`. systemd opens that socket for the user
 who signs in to the server. The service's own user can't open it, so what Claude runs in a session can't stop, start or
-resume anything. The others need root, which that user can't get ([decision 2871](../decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)).
+resume anything, or pair a phone. A phone you paired can do less than the command: answer once, take that back and
+write to a session. The others need root, which that user can't get ([decision 2871](../decisions/2871-a-servers-sessions-go-on-with-nobody-there.md)).

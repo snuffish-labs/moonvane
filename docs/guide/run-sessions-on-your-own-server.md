@@ -91,6 +91,25 @@ Sign in, Clone, Read them and Update open the server's own view, the same as `mo
 there. **Its view**, at the top of the page, opens it without one of them: press ⇥ on **Your server** in the list. ⇧⇥ goes
 back to the settings and leaves the view as it is, and **Q** closes it.
 
+## Use it from your iPhone
+
+The server has the same page for your iPhone as MoonVane on this computer, with the server's own sessions. It works
+while this computer is closed.
+
+1. Put [Tailscale](https://tailscale.com/download/linux) on the server and on the iPhone, signed in with the same
+   account. The server's name becomes public then, as [the iPhone page](use-it-from-your-iphone.md) says of a
+   computer's.
+2. In a terminal on the server, run `moonvane --remote-control pair`. The first time it asks for your password.
+3. Scan the code with the iPhone's camera, and go on as under [*Pair the
+   phone*](use-it-from-your-iphone.md#pair-the-phone) from step 3. [The iPhone app](install-the-iphone-app.md) scans it
+   too, and keeps the server beside your computers.
+
+You can turn on notifications there, as [*Hear when something needs
+you*](use-it-from-your-iphone.md#hear-when-something-needs-you) says. While MoonVane is connected to the server, the
+phone hears of something only once it has waited for a minute, since you may be answering it here.
+
+`moonvane --remote-control phones` lists the phones, and `unpair` with a phone's name shuts one out.
+
 ## When MoonVane can't reach it
 
 The rows say **Can't reach north** and since when, and the sessions go on there. MoonVane tries again by itself. The page

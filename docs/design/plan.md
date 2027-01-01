@@ -2958,7 +2958,8 @@ SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
 - **SV9.** Review (2922, [decision 2922](../decisions/2922-the-server-reads-its-own-changes.md)) and Bring home from the server
   ([#2865](https://github.com/snuffish-labs/moonvane/issues/2865)).
 
-- **SV10.** Your iPhone reaches the server with the Mac closed, and hears when the server needs you
+- **SV10.** Your iPhone reaches the server with the Mac closed (2923,
+  [decision 2923](../decisions/2923-a-server-serves-its-own-phone-page.md)), and hears when the server needs you
   ([#2866](https://github.com/snuffish-labs/moonvane/issues/2866)).
 
 - **SV11.** Limits, updates and the guide page, after a night on a real server

@@ -20,6 +20,14 @@ full_screen() { (sleep 4; printf q) | timeout 20 script -qec "stty cols 100 rows
 
 says "MoonVane doesn't run on this server" "$package/bin/moonvane" --remote-control check
 says "Put MoonVane on this server?" full_screen "$package/bin/moonvane"
+# Without the phones' port systemd would open none of the sockets, so nothing is set up then.
+python3 -m http.server --bind 127.0.0.1 47831 > /dev/null 2>&1 &
+taken=$!
+sleep 1
+says "Something uses 127.0.0.1:47831" "$package/bin/moonvane" --remote-control setup
+[ ! -e /opt/moonvane ]
+kill $taken
+wait $taken || true
 says "Runs, and starts with the server" "$package/bin/moonvane" --remote-control setup
 says "Sign in to Claude with your plan?" full_screen moonvane
 says "Claude        Not signed in" "${command[@]}" check
@@ -39,6 +47,12 @@ as_service git init -q -b main repos/acme/api
 as_service git -C repos/acme/api commit -q --allow-empty -m "One"
 says "Session s1 starts on it" "${command[@]}" start api Say hi
 says "Say hi" "${command[@]}" status
+
+# The phones' port is systemd's, and the host answers there once a phone is asked for.
+says "No phone is paired" "${command[@]}" phones
+says "Not MoonVane's address" curl -s --max-time 5 http://127.0.0.1:47831/
+says "isn't on this server" "${command[@]}" pair
+sudo test -f /opt/moonvane/dist/renderer/phone.html
 
 says "Say hi" full_screen moonvane
 says "It left" full_screen moonvane
