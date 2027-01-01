@@ -45,6 +45,8 @@ export function argsAfter(args: string[], cwd: string, msg: HostMsg): string[] {
     return msg.id === null ? without(args, ["--resume", "--fork"]) : [...without(args, STARTS), "--resume", msg.id];
   if (msg.type === "mode") return replaced(args, "--permission-mode", msg.mode);
   if (msg.type === "effort") return replaced(args, "--effort", msg.effort);
+  // In one word, since Claude named the surface.
+  if (msg.type === "template-draft") return [...without(args, ["--draft-surface"]), `--draft-surface=${msg.surface}`];
   return trustAfter(args, cwd, msg);
 }
 
@@ -88,9 +90,18 @@ export class KeptSessions {
     this.save();
   }
 
-  /** MoonVane told the session `data`: the trust that holds now, without what you took back. */
+  /**
+   * MoonVane told the session `data`: the trust that holds now, without what you took back, or that the template
+   * draft it made is gone, so that it starts as a session like any other from here on.
+   */
   told(id: string, data: unknown): void {
     const spawn = this.sessions.get(id);
+    if (spawn && isObject(data) && data.type === "template-draft-gone") {
+      const args = without(spawn.args, ["--draft-surface"]).filter((arg) => arg !== "--makes-template");
+      this.sessions.set(id, { ...spawn, args });
+      this.save();
+      return;
+    }
     const trust = trustedMsgOf(data);
     if (!spawn || !trust) return;
     const { planTrusted: _, ...rest } = spawn;

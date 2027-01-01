@@ -861,7 +861,7 @@ describe("surface tools", () => {
       const making = {
         surface,
         gone: false,
-        drew: (dsl: string) => void drew.push(dsl),
+        drew: (_surface: string, dsl: string) => void drew.push(dsl),
         examples: (shown: string, others: unknown) => void named.push({ shown, others }),
       };
       return { drew, named, making };
@@ -899,12 +899,48 @@ describe("surface tools", () => {
       expect(patched.text).toContain("This is not the template's draft");
       expect(drew).toHaveLength(1);
 
-      // After a restart, main says which surface the draft holds.
+      // After a restart both are open again, and main says which of them the draft holds.
+      const resumed = new SurfaceBroker({ onChunk: () => undefined });
+      resumed.reopen(broker.stage());
       const again = hearing("late");
-      const next = await connectTools(new SurfaceBroker({ onChunk: () => undefined }), { making: again.making });
-      expect((await next("surface_open", { dsl: LATE.replace('"late"', '"fields"') })).text).toContain('keeps "late"');
-      await next("surface_open", { dsl: LATE, data: week });
+      const next = await connectTools(resumed, { making: again.making });
+      expect((await next("surface_open", { dsl: LATE.replace('"late"', '"weeks"') })).text).toContain('keeps "late"');
+      await next("surface_patch", { dsl: 'patch "late" { data /note = "Nothing was late" }' });
       expect(again.drew).toHaveLength(1);
+    });
+
+    it("takes the next surface Claude opens for the draft once the conversation has the one before no more", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      // Main named a surface that a rewind cut away, or the draft's surface was closed.
+      const { drew, making } = hearing("late");
+      const call = await connectTools(broker, { making });
+      const opened = await call("surface_open", { dsl: LATE.replace('"late"', '"weeks"'), data: week });
+      expect(opened.text).toBe('Surface "weeks" opened (rev 1, non-blocking).');
+      expect(drew).toHaveLength(1);
+      await call("surface_close", { id: "weeks" });
+      await call("surface_open", { dsl: LATE, data: week });
+      expect(drew).toHaveLength(2);
+      expect(making.surface).toBe("late");
+    });
+
+    it("tells Claude of a draft it opened as a question, and of one that is more than a draft keeps", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { drew, making } = hearing();
+      const call = await connectTools(broker, { making });
+      await call("surface_open", { dsl: LATE, data: week });
+      const asked = call("surface_open", { dsl: LATE.replace("wait=false", "wait=true") });
+      await waiting(broker);
+      broker.reply("late", 'reply "late" { note "yes" }');
+      expect((await asked).text).toBe(
+        'reply "late" { note "yes" } This waited for a reply, so it is not kept in the template\'s draft: open the draft with wait=false.',
+      );
+      expect(drew).toHaveLength(1);
+      await call("surface_open", { dsl: LATE, data: week });
+      const large = await call("surface_patch", { dsl: `patch "late" { data /all = "${"a".repeat(1_000_000)}" }` });
+      expect(large.text).toMatch(
+        /^Patched "late" \(rev \d, 1 ops applied\)\. With its data this is more than a template's draft keeps, 1000000 characters, so the draft stays as it was before\.$/,
+      );
+      expect(drew).toHaveLength(2);
     });
 
     it("takes no surface that waits for a reply, and none a subagent opened, for the draft", async () => {
@@ -947,7 +983,7 @@ describe("surface tools", () => {
       const twice = [{ ...none, name: "Last week" }];
       expect((await call("template_examples", { shown: " Last week", others: twice })).isError).toBe(true);
       // What the draft shows doesn't count: only the other sets are kept beside its source.
-      await call("surface_patch", { dsl: `patch "late" { data /all = "${"a".repeat(999_990)}" }` });
+      await call("surface_patch", { dsl: `patch "late" { data /all = "${"a".repeat(999_000)}" }` });
       const fits = [{ name: "All of it", data: { note: "a".repeat(999_900) } }];
       expect((await call("template_examples", { shown: "Last week", others: fits })).isError).toBe(false);
       named.length = 0;

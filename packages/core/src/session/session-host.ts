@@ -484,18 +484,13 @@ function templateMaking(
   const making: TemplateMaking = {
     surface: args.draftSurface,
     gone: false,
-    drew: (dsl) => post({ type: "template-draft", dsl }),
+    drew: (surface, dsl) => post({ type: "template-draft", surface, dsl }),
     examples: (shown, others) => post({ type: "template-examples", shown, others }),
   };
   const gone = () => {
     making.gone = true;
   };
-  const again = () => {
-    // Cut to before the draft was drawn, the conversation knows of none: the next surface Claude opens begins it.
-    if (!broker.snapshot().some((s) => s.id === making.surface)) making.surface = null;
-    handOnDraft(broker, making);
-  };
-  return { options: { making }, gone, again };
+  return { options: { making }, gone, again: () => void handOnDraft(broker, making) };
 }
 
 /**

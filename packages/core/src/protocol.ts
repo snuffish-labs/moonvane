@@ -253,9 +253,9 @@ export type HostMsg =
   | ({ type: "report" } & Report)
   /**
    * A session that makes a template drew its draft: the surface's source as it is now, which holds the data it shows,
-   * for main to keep in the template draft.
+   * for main to keep in the template draft, and its id, which the session's next start names as the draft's.
    */
-  | { type: "template-draft"; dsl: string }
+  | { type: "template-draft"; surface: string; dsl: string }
   /**
    * The same session named the data its draft can be tried with: `shown` names the data the draft shows, which its
    * source holds, and `others` are whole sets beside that.
@@ -1205,7 +1205,10 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["coordinate", coordinateOf],
   ["app", appCallOf],
   ["report", reportMsgOf],
-  ["template-draft", ({ dsl }) => (isText(dsl) ? { type: "template-draft", dsl } : null)],
+  [
+    "template-draft",
+    ({ surface, dsl }) => (isText(surface) && isText(dsl) ? { type: "template-draft", surface, dsl } : null),
+  ],
   ["template-examples", templateExamplesOf],
 ]);
 

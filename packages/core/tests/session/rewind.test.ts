@@ -382,6 +382,25 @@ describe("a rewind", () => {
     await s.stop();
   }, 30_000);
 
+  it("goes on with the draft main names when a session that makes a template starts again", async () => {
+    const s = session(["--makes-template"]);
+    await s.turn('surface "plan" wait=false { text "Plan" }');
+    await s.turn('surface "fields" wait=false { text "Fields" }');
+    await s.stop();
+
+    const resumed = session(["--makes-template", "--draft-surface=plan", "--resume", String(s.ids().at(-1))]);
+    await resumed.started(2);
+    await resumed.wait(() => expect(Object.keys(resumed.surfaces())).toEqual(["plan", "fields"]));
+    const drafts = () => resumed.posted.flatMap((m) => (m.type === "template-draft" ? [m.surface] : []));
+    // Without main's word the first surface Claude opens would be the draft.
+    await resumed.turn('surface "more" wait=false { text "More" }');
+    await resumed.turn('patch "fields" { data /n = 1 }');
+    expect(drafts()).toEqual([]);
+    await resumed.turn('patch "plan" { data /step = 1 }');
+    expect(drafts()).toEqual(["plan"]);
+    await resumed.stop();
+  }, 30_000);
+
   it("goes on in the mode Claude Code is in, not the one the session started with", async () => {
     const s = session(["--permission-mode", "plan"]);
     for (const text of ["one", "approve", "three"]) await s.turn(text);

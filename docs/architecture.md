@@ -1315,7 +1315,8 @@ draft's talk, else a new one in a folder main handed out, whose first message is
 draft's id with that session (`makes`, in `open-sessions.json` too) and starts its host with `--makes-template` each
 time. The host then adds `TEMPLATE_MAKING_PROMPT` to Claude's prompt and gives it one more tool, `template_examples`.
 The draft is one surface: the first that Claude itself opens without waiting for a reply, or at a later start the
-one main names (`--draft-surface`, `draftArgs`). Each time it opens or is patched, the host sends main its source,
+one main names (`--draft-surface`, `draftArgs`; a session server keeps the flag as the host last said it, `argsAfter`),
+for as long as the conversation has that surface. Each time it opens or is patched, the host sends main its source,
 which holds the data it shows (`template-draft`), and when Claude names the data to try the draft with, its name for
 that data and the other sets (`template-examples`);
 for any other surface the tool's answer tells Claude that it isn't kept. Main checks both messages where they enter,

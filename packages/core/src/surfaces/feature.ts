@@ -98,13 +98,14 @@ const TEMPLATE_CODE_OFF =
 export type TemplateMaking = {
   /**
    * The id of the draft's surface: the one main named at the start, else the first that Claude itself opens without
-   * waiting for a reply, set here then. Null before any, and again once the conversation is cut to before it.
+   * waiting for a reply, set here then. Null before any. Once the conversation has no such surface, closed or cut
+   * away, the next one Claude opens that way takes its place.
    */
   surface: string | null;
   /** The draft was saved or deleted, so nothing more is kept in it. */
   gone: boolean;
-  /** Gets the draft's source, with the data it shows, each time its surface opens, is patched or is put back. */
-  drew: (dsl: string) => void;
+  /** Gets the draft's surface, by its id, and its source, each time the surface opens, is patched or is put back. */
+  drew: (surface: string, dsl: string) => void;
   /** Gets the name of the data the draft shows, and the other sets of data to try it with. */
   examples: (shown: string, others: TemplateExample[]) => void;
 };
@@ -112,10 +113,16 @@ export type TemplateMaking = {
 /**
  * Hands on the draft of a session that makes a template as its surface is now: after Claude drew it, and after a
  * rewind put the surfaces back as they were. Nothing while its surface isn't open, and once the draft is gone.
+ * Answers with what Claude is to know when the draft is more than main keeps, else with nothing.
  */
-export function handOnDraft(broker: SurfaceBroker, making: TemplateMaking): void {
+export function handOnDraft(broker: SurfaceBroker, making: TemplateMaking): string {
   const shown = broker.snapshot().find((s) => s.id === making.surface);
-  if (shown && !making.gone) making.drew(printSurface(shown.surface, shown.data));
+  if (!shown || making.gone) return "";
+  const dsl = printSurface(shown.surface, shown.data);
+  if (dsl.length > TEMPLATE_DRAFT_MOST.size)
+    return ` With its data this is more than a template's draft keeps, ${TEMPLATE_DRAFT_MOST.size} characters, so the draft stays as it was before.`;
+  making.drew(shown.id, dsl);
+  return "";
 }
 
 export type SurfaceFeatureOptions = {
@@ -148,20 +155,27 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
    * Hands on the draft of a session that makes a template when surface `id` is it, and answers with what Claude is to
    * know beside the tool's own words. A surface a subagent opened, and one that waits for a reply, is a part of the
    * talk and never the draft. Only one Claude `opened` begins the draft: a patch may be of a question's surface, which
-   * stays open once it is answered.
+   * is open again after a restart and waits no more.
    */
   const drew = (id: string, opened: boolean): string => {
-    const shown = broker.snapshot().find((s) => s.id === id);
+    const open = broker.snapshot();
+    const shown = open.find((s) => s.id === id);
     if (!making || !shown || shown.asker.kind === "subagent") return "";
     if (broker.waitingSurfaces().some((s) => s.id === id)) return "";
-    if (opened) making.surface ??= id;
-    if (making.surface === null) return "";
+    // The conversation has no draft at its start, and none again once that surface is closed or cut away.
+    const has = open.some((s) => s.id === making.surface);
+    if (!has && !opened) return "";
+    if (!has) making.surface = id;
     if (id !== making.surface)
       return ` This is not the template's draft: MoonVane keeps "${making.surface}" as that, and no other surface.`;
     if (making.gone) return ` ${DRAFT_GONE}, and this is not kept in it.`;
-    handOnDraft(broker, making);
-    return "";
+    return handOnDraft(broker, making);
   };
+  /** What Claude is to know when it opened the draft's surface as one that waits: that is a question, and not kept. */
+  const waited = (id: string): string =>
+    making && !making.gone && id === making.surface
+      ? " This waited for a reply, so it is not kept in the template's draft: open the draft with wait=false."
+      : "";
   const noted = (result: ToolTextResult, note: string): ToolTextResult =>
     note === "" ? result : { ...result, content: [{ type: "text", text: `${result.content[0].text}${note}` }] };
 
@@ -184,7 +198,8 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
         ...(args.replaces ? { replaces: args.replaces } : {}),
         ...(asker ? { asker } : {}),
       });
-      return noted(formatOpenResult(res), res.ok && res.status === "shown" ? drew(res.id, true) : "");
+      const note = !res.ok ? "" : res.status === "shown" ? drew(res.id, true) : waited(res.id);
+      return noted(formatOpenResult(res), note);
     },
   );
 

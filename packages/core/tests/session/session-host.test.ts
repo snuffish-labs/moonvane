@@ -175,14 +175,17 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(fir
     dirs.push(dir);
     mkdirSync(join(dir, "project"));
     const makes = sessionIn(dir, false, opens(dsl), ["--makes-template"]);
-    const draft = { type: "template-draft", dsl: expect.stringContaining('title="Late orders by week"') };
+    const draft = {
+      type: "template-draft",
+      surface: "late",
+      dsl: expect.stringContaining('title="Late orders by week"'),
+    };
     await vi.waitFor(() => expect(makes.posted).toContainEqual(draft), { timeout: 10_000 });
     expect(makes.heard()).toContain("This session makes a template");
     await makes.stop();
 
-    // The draft holds another surface already, as main says at the start; or it is gone, as main says later.
+    // The draft is gone, as main says later; or the session makes none.
     for (const [argv, gone, answer] of [
-      [["--makes-template", "--draft-surface=weeks"], false, 'MoonVane keeps \\"weeks\\" as that'],
       [["--makes-template"], true, "The template's draft was saved or deleted"],
       [[], false, 'Surface \\"late\\" opened'],
     ] as const) {

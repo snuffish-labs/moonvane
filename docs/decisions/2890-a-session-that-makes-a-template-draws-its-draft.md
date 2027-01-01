@@ -30,7 +30,9 @@ orders".
   patches: a question that waited when the session stopped is open again afterwards and waits no more. Any other surface Claude shows, a table of the fields or two
   layouts to compare, is not kept, and the tool's answer tells Claude so: without that, the last thing shown would
   write over the draft. At each later start main names the surface the draft holds (`--draft-surface`), so a session
-  that goes on keeps to it.
+  that goes on keeps to it; a session server, which starts a session again without main, keeps that flag as the host
+  last said it. The draft's surface is the draft only while the conversation has it. Closed, or cut away by a rewind,
+  it gives way: the next surface Claude opens without waiting is the draft then.
 - **Main writes the draft's file, from the host's message.** Not the window: a session draws whether or not a window
   shows it, and a draft that waited for a page to copy it would miss what was drawn meanwhile. The message is checked
   where it enters main, the same caps hold as for the window's own write, and it goes through the same one-at-a-time
@@ -38,8 +40,7 @@ orders".
   running, so what Claude drew while MoonVane was closed is kept too. Said again with nothing new, they leave the
   file as it is, so a draft isn't the one changed last only because MoonVane came back to its session. After a rewind it hands the draft on as its
   surface is then, so the draft goes back with the conversation. A rewind to before the first drawing leaves the draft
-  as it was: the talk never empties a draft. The conversation then knows of no draft, so the next surface Claude
-  opens is the draft, whatever its id.
+  as it was: the talk never empties a draft.
 - **Claude names the example data, with a tool of MoonVane's own, `template_examples`.** It gives a name for the data
   the draft shows and up to two more sets of the same shape. The first set is the data the draft is drawn with, and
   that data is kept once, in the draft's source: the draft's file keeps only Claude's name for it (`shown`) beside the
@@ -58,7 +59,8 @@ orders".
 - **A draft that is saved or deleted ends the keeping, not the session.** Main takes the draft from the session, so
   its next start is an ordinary one, and tells the host (`template-draft-gone`), once it is ready when it was still
   starting. From then on the tools' answers tell
-  Claude that what it draws is no longer kept in a draft, so it doesn't say that it is.
+  Claude that what it draws is no longer kept in a draft, so it doesn't say that it is. A session server that hears
+  it starts the session as an ordinary one too.
 
 What we didn't pick: a tool that Claude calls to save the draft, which it would forget or call with something other
 than what you see; the window writing the draft from the stage, as above; example data made by MoonVane from the
@@ -69,8 +71,10 @@ to draw.
 
 ## Consequences
 
-- The draft's surface is fixed by its id. A surface Claude opens under another id is never the draft, even when it
-  is meant as a new version: Claude is told at once, and the draft stays as it was.
+- While the draft's surface is open, it is fixed by its id. A surface Claude opens under another id is not the
+  draft then, even when it is meant as a new version: Claude is told at once, and the draft stays as it was.
+- Claude is also told when the draft's surface was opened as one that waits for a reply, which is a question and not
+  kept, and when the draft with its data is more than main keeps.
 - The other sets are as Claude named them. The prompt tells Claude to name them again when what the draft asks for
   changes; until it does, they have the shape from before.
 - A draft whose talk was in a folder that is gone, or whose talk Claude Code no longer has, has no session to go on
@@ -83,6 +87,6 @@ to draw.
   surface, not the file.
 - What tries a draft with its first set reads that set's data from the source's comment, as the Library reads a
   template's own data.
-- A drawing main can't keep, over 1,000,000 characters or when the file can't be written, leaves the draft as it
+- A drawing main can't keep, when the draft's file can't be written or was changed by hand, leaves the draft as it
   was, and only main's log says so until a view shows the draft beside its session.
 - Nothing in the window starts such a session yet: the way in is still to be picked.
