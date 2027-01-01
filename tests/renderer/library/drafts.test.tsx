@@ -165,6 +165,16 @@ describe("the Drafts shelf", () => {
     expect(within(picture()).getByRole("heading", { name: "Late orders by week", level: 2 })).toBeTruthy();
   });
 
+  it("doesn't pull focus back to the draft row after opening it as a session", async () => {
+    await open();
+    act(() => button("Refund reasons").focus());
+    onSession.mockImplementationOnce(() => button("Elsewhere").focus());
+    key("Mod+Enter");
+    await waitFor(() => expect(onSession).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(document.activeElement).toBe(button("Elsewhere"));
+  });
+
   it("says why a draft's session doesn't open", async () => {
     const drafts = await open();
     vi.spyOn(drafts, "talk").mockRejectedValue(new Error("There is no folder /Users/me/Projects/shop-web any more"));
