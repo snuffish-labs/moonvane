@@ -15,7 +15,7 @@ import { NameAndSave } from "../../surface/SaveTemplateButton.js";
 import { type Drew, draftTitle, isBlank, useDrafts, useDrawn } from "../read-drafts.js";
 import { fileOf } from "../shelves.js";
 import { BeforeMistake, type Bench, BenchSide, fixOf, Picture, type Side, SourceSays, useBench } from "./bench.js";
-import { type Change, ChangeFailed, useChange } from "./change.js";
+import { type Change, ChangeFailed, CompareVersions, useChange } from "./change.js";
 import { StepStrip } from "./Steps.js";
 import { Segments, TryWith, triedWith } from "./TryWith.js";
 import { asksWords } from "./words.js";
@@ -166,7 +166,8 @@ function Foot(props: {
           {over.error}
         </p>
       )}
-      <ChangeFailed {...{ change, bench }} cwd={acts.cwd} save={saveAs} onSaved={acts.notice} />
+      <ChangeFailed {...{ change, bench }} cwd={acts.cwd} save={saveAs} onSaved={acts.notice} stacked />
+      <CompareVersions {...{ change, bench }} cwd={acts.cwd} save={saveAs} onSaved={acts.notice} />
       <div className="kd-library-actions">
         <Ends
           change={change}

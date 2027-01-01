@@ -231,8 +231,9 @@ export function serveTemplateDrafts(deps: {
   );
   handle(
     "template-drafts:save-over",
-    change(async (id) => {
+    change(async (id, over) => {
       const draft = idOf(id);
+      const expected = over === undefined ? undefined : textOf(over, "What the file holds now");
       const { dsl, of } = readDraft(dir, draft);
       if (of === null) throw new Error("This draft changes no template, so it is saved with a name and a shelf");
       const at = refAt(shelves.library, of.path);
@@ -241,7 +242,12 @@ export function serveTemplateDrafts(deps: {
         const where = problem.line === null ? "" : `Line ${problem.line}, column ${problem.col}: `;
         throw new Error(`The template stays as it is until this is right. ${where}${problem.message}`);
       }
-      const now = await writeTemplate(dirname(of.path), at.file, { was: of.was, text: dsl }, keepHeld(at.file));
+      const now = await writeTemplate(
+        dirname(of.path),
+        at.file,
+        { was: expected ?? of.was, text: dsl },
+        keepHeld(at.file),
+      );
       if (now !== null) return now;
       shelves.changed();
       saved(draft, "");

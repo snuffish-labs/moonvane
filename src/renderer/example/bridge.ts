@@ -719,11 +719,11 @@ export function installBridge(data: BridgeData): void {
         put([draft, ...drafts]);
         return draft.id;
       },
-      saveOver: async (id) => {
+      saveOver: async (id, over) => {
         const { of, was, dsl } = find(id);
         if (!of) throw new Error("This draft changes no template, so it is saved with a name and a shelf");
         const now = await shelves.read(of);
-        if (now !== was) return now;
+        if (now !== (over ?? was)) return now;
         await shelves.save(of, dsl);
         without(id);
         return null;

@@ -308,3 +308,66 @@
 .kd-library-picture > .kd-make-nothing {
   height: 100%;
 }
+
+/* Both versions side by side when a template's file changed outside MoonVane (plan LB7, issue 2780). */
+.kd-make-conflict {
+  border-color: var(--warning);
+}
+.kd-make-compare-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: none;
+}
+.kd-make-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.kd-make-compare-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--surface);
+  overflow: hidden;
+}
+.kd-make-compare-card[data-side="mine"] {
+  border-color: var(--accent);
+}
+.kd-make-compare-card[data-side="theirs"] {
+  border-color: var(--warning);
+}
+.kd-make-compare-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.kd-make-compare-head > strong {
+  color: var(--fg);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-make-compare-head > span {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-make-compare-picture {
+  --kd-compare-scale: 0.62;
+  height: var(--output-h);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  overflow: auto;
+}
+.kd-make-compare-picture > .kd-surf {
+  width: calc(100% / var(--kd-compare-scale));
+  transform: scale(var(--kd-compare-scale));
+  transform-origin: 0 0;
+}
+.kd-make-compare-picture > .kd-make-nothing {
+  height: 100%;
+}

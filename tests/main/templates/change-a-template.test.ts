@@ -258,7 +258,7 @@ it("saves a draft in place of its template, with what that held in the trash, an
   await expect(s.saveOver(fresh)).rejects.toThrow("This draft changes no template");
 });
 
-it("leaves a template someone changed outside since, and says what it holds now", async () => {
+it("leaves a template someone changed outside since, and says what it holds now, until saved over that version", async () => {
   const s = served();
   const id = await s.edit(s.own("late-orders.kdl"));
   await s.write(id, LATE.replace("Week 12", "Week 13"));
@@ -267,11 +267,22 @@ it("leaves a template someone changed outside since, and says what it holds now"
   expect(await s.saveOver(id)).toBe(theirs);
   // MoonVane's own rename doesn't make that change one the draft knows of.
   await s.ask("templates:rename", s.own("late-orders.kdl"), "Late weeks");
-  expect(await s.saveOver(id)).toContain("Week 40");
+  const renamed = String(await s.saveOver(id));
+  expect(renamed).toContain("Week 40");
   expect(s.text(s.library, "late-weeks.kdl")).toContain("Week 40");
   expect(await s.dslOf(id)).toContain("Week 13");
   expect(s.toTrash).not.toHaveBeenCalled();
   expect(s.gone).not.toHaveBeenCalled();
+  // A third change before keeping yours is still refused, with the newest content returned.
+  const newer = renamed.replace("Week 40", "Week 41");
+  writeFileSync(join(s.library, "late-weeks.kdl"), newer);
+  expect(await s.ask("template-drafts:save-over", id, renamed)).toBe(newer);
+  expect(s.toTrash).not.toHaveBeenCalled();
+  // Confirming over that newest version moves it to the trash and saves your draft.
+  expect(await s.ask("template-drafts:save-over", id, newer)).toBeNull();
+  expect(s.text(s.library, "late-weeks.kdl")).toContain("Week 13");
+  expect(s.text(s.trash, "late-weeks.kdl")).toContain("Week 41");
+  expect(s.gone).toHaveBeenCalledExactlyOnceWith(id);
 });
 
 it("refuses a draft with a mistake, with its line, and one whose old content can't be kept", async () => {

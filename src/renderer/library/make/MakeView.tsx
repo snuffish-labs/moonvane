@@ -17,7 +17,7 @@ import { shortPath } from "../../window/sessions.js";
 import { type Drew, draftTitle } from "../read-drafts.js";
 import { fileOf } from "../shelves.js";
 import { BeforeMistake, type Bench, BenchSide, fixOf, NothingDrawn, Picture, SourceSays, useBench } from "./bench.js";
-import { type Change, ChangeFailed, useChange } from "./change.js";
+import { type Change, ChangeFailed, CompareVersions, useChange } from "./change.js";
 import "./make.css";
 import { ViewSteps } from "./Steps.js";
 import { Talk } from "./Talk.js";
@@ -347,19 +347,16 @@ function Foot(props: {
   talk: ReturnType<typeof useTalk>;
   change: Change;
   cwd: string | null;
+  saveAs: (as: SaveAs) => Promise<string>;
   saving: boolean;
   onSaving: (open: boolean) => void;
   onLeave: () => void;
   onSaved: (said: string) => void;
 }) {
-  const { maker, mac, bench, talk, change, cwd, saving, onSaving, onLeave, onSaved } = props;
-  const { draft, source, surface, data } = bench;
+  const { maker, mac, bench, talk, change, cwd, saveAs, saving, onSaving, onLeave, onSaved } = props;
+  const { draft, surface, data } = bench;
   const kbd = useKeys(mac)("library.save");
   const numbered = talk.open ? maker.keyOf(talk.open.snap.info.id) : undefined;
-  const saveAs = async (as: SaveAs) => {
-    await source.flush();
-    return maker.drafts.save(draft.id, cwd, as);
-  };
   const { save, discard } = change;
   return (
     <>
@@ -432,6 +429,10 @@ export function MakeTemplate(props: {
   }, [isRead]);
   const { words, asking, open } = talk;
   const cwd = draft.folder ?? folder.folder;
+  const saveAs = async (as: SaveAs) => {
+    await source.flush();
+    return maker.drafts.save(draft.id, cwd, as);
+  };
   useMakeKeys(view, {
     ask: talk.can ? () => talk.ask(words) : null,
     save: of ? change.save : surface ? () => setSaving(true) : null,
@@ -477,16 +478,20 @@ export function MakeTemplate(props: {
             onSession={talk.show}
           />
           {talk.begins && <WorksIn {...folder} onError={talk.setError} />}
-          <Foot {...{ maker, mac, bench, talk, change, cwd, saving, onLeave, onSaved }} onSaving={setSaving} />
+          <Foot {...{ maker, mac, bench, talk, change, cwd, saveAs, saving, onLeave, onSaved }} onSaving={setSaving} />
         </>
       }
       right={
-        <>
-          {drawn && !empty && <TryWith drawn={drawn} set={bench.set} onSet={bench.setSet} />}
-          <LooksNow bench={bench} />
-          <BeforeMistake bench={bench} />
-          <Picture bench={bench} />
-        </>
+        change.theirs !== null ? (
+          <CompareVersions {...{ change, bench, cwd, onSaved }} save={saveAs} />
+        ) : (
+          <>
+            {drawn && !empty && <TryWith drawn={drawn} set={bench.set} onSet={bench.setSet} />}
+            <LooksNow bench={bench} />
+            <BeforeMistake bench={bench} />
+            <Picture bench={bench} />
+          </>
+        )
       }
     />
   );

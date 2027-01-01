@@ -256,10 +256,10 @@ it.each(["dark", "light"] as const)("reads well and has a name for each part, in
   await page.keyboard.type("# Checked by hand");
   await page.keyboard.press("Enter");
   await page.evaluate(
-    "window.moonvane.templates.list().then(({ projects: [shop] }) => window.moonvane.templates.save({ shelf: 'project', folder: shop.folder, file: 'late-orders-by-week.kdl' }, 'surface \"late\" title=\"Theirs\" { }'))",
+    "window.moonvane.templates.list().then(({ projects: [shop] }) => window.moonvane.templates.save({ shelf: 'project', folder: shop.folder, file: 'late-orders-by-week.kdl' }, 'surface \"late\" title=\"Late orders · weekly SLA\" { text \"Target: under 5 late orders a day (changed on disk).\" }'))",
   );
   await page.getByRole("button", { name: /^Save/ }).click();
-  await page.getByRole("button", { name: "Save as a new template" }).waitFor();
+  await page.getByRole("button", { name: "Keep mine" }).waitFor();
   await reads("changed outside");
   await page.screenshot({ path: resolve(out, "build", `LB-edit-outside-${colorScheme}.png`) });
   await page.locator(".kd-segment", { hasText: "Steps" }).click();

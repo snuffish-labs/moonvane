@@ -344,11 +344,12 @@ export type TemplateDraftsBridge = {
   save(id: string, cwd: string | null, as: SaveAs): Promise<string>;
   /**
    * Saves a draft in place of the template it changes: what that held goes to the system's trash, and the draft is
-   * removed. Resolves with null then. When someone changed the template's file since the draft was made, nothing is
-   * saved, and it resolves with what the file holds now. Rejects, and leaves both as they are, for source with a
-   * mistake, with its line, and for a template that is gone or whose shelf isn't read.
+   * removed. Resolves with null then. When someone changed the template's file since the draft was made (or since
+   * `over`, when you chose to keep yours over that version), nothing is saved, and it resolves with what the file holds
+   * now. Rejects, and leaves both as they are, for source with a mistake, with its line, and for a template that is
+   * gone or whose shelf isn't read.
    */
-  saveOver(id: string): Promise<string | null>;
+  saveOver(id: string, over?: string): Promise<string | null>;
   /**
    * The session in which you and Claude make the draft, by its id: the open one, started again if it stopped, else one
    * that goes on with the draft's talk in the folder it had. A draft without a talk gets one in `cwd`, a folder main
