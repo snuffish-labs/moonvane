@@ -1,11 +1,13 @@
 import type { ChecklistItem, Choice } from "@moonvane/core/protocol";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { Folded } from "../find/unfold.js";
+import { ChatMark } from "../help/ChatMark.js";
 import { useArrival } from "./motion.js";
 import { standing, type TurnNoted } from "./noted.js";
 import { Word } from "./Receipt.js";
+import { NewestTurnContext } from "./session-links.js";
 
 const SAID = { done: "Done: ", doing: "Under way: ", waiting: "" };
 
@@ -34,10 +36,13 @@ function Items({ items }: { items: readonly ChecklistItem[] }) {
   );
 }
 
-function Head({ title, aside }: { title: string; aside: string }) {
+function Head({ title, aside, marked }: { title: string; aside: string; marked: boolean }) {
   return (
     <h4 className="kd-receipt-head">
-      {title}
+      <span>
+        {title}
+        {marked && <ChatMark part="chat.checklist" />}
+      </span>
       <span className="kd-receipt-aside">
         <Word key={aside}>{aside}</Word>
       </span>
@@ -56,6 +61,7 @@ function List(props: {
   const [from, to] = props.stands;
   const all = items.length;
   const done = items.filter((i) => i.status === "done").length;
+  const newest = useContext(NewestTurnContext);
   const pressed = useRef(false);
   // The button you pressed goes, and the one that takes its place has the focus instead.
   // biome-ignore lint/correctness/useExhaustiveDependencies: it is the list opening or folding that takes the button.
@@ -79,7 +85,7 @@ function List(props: {
   );
   return (
     <section ref={ref} className="kd-receipt-group">
-      <Head title="Checklist" aside={done === all ? `${done} done` : `${done} of ${all}`} />
+      <Head title="Checklist" marked={newest} aside={done === all ? `${done} done` : `${done} of ${all}`} />
       <div className="kd-noted-items">
         {!open && from > 0 && fold(from === all ? `Show all ${all}` : `${from} done`)}
         {folded(items.slice(0, from))}
@@ -108,7 +114,7 @@ function Choices({ choices }: { choices: readonly Choice[] }) {
   const ref = useArrival<HTMLElement>("step");
   return (
     <section ref={ref} className="kd-receipt-group">
-      <Head title="Choices Claude made" aside={String(choices.length)} />
+      <Head title="Choices Claude made" marked={false} aside={String(choices.length)} />
       <ul className="kd-choices">
         {choices.map((made, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: choices are only added, at the end.

@@ -21,6 +21,8 @@ drawn mixes. The others kept a ? on every part at all times, or numbered the par
 4. **The docs site's build checks the list.** It runs on every pull request, also one that only changes prose, where the
    tests are left out. So a renamed heading fails there instead of breaking a link.
 5. **A view without help doesn't answer ⇧F1.** Its foot doesn't name the key either.
+6. **A chat has the key in the status bar.** It has no keys footer, and a question or an approval can take the message
+   box's place. Snuffish picked it over the message box and the title bar on 2026-12-31.
 
 ## Consequences
 

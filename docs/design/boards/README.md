@@ -706,6 +706,9 @@ The `HL-*` boards are help on Needs you: at rest, with a ? on every part, and wi
 are drawn over the build in Mocha and Latte on 2026-12-31, after direction *E · Help when you ask*, which Snuffish picked
 that day for [#2833](https://github.com/snuffish-labs/moonvane/issues/2833). Every board of Needs you from before lacks
 "⇧F1 help" at the foot, and `HL-rest` wins over them there. `HL-more` leaves out the section's last paragraph.
+`HL-chat` is help on a session's chat, drawn the same way on 2027-01-01 after direction *A · In the status bar*, which
+Snuffish picked on 2026-12-31. Every board with a session's chat from before lacks "⇧F1 help" in the status bar, and
+`HL-chat` wins over them there.
 
 The `SV-*` boards are `moonvane --remote-control` in a server's terminal, drawn on 2026-12-31
 ([#2857](https://github.com/snuffish-labs/moonvane/issues/2857)) as real terminal output in the app's own terminal colours. Only

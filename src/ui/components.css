@@ -1052,7 +1052,9 @@ button.kd-session-clash:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
-.kd-keys-bar :is(span, .kd-keys-bar-help) {
+.kd-keys-bar span,
+.kd-keys-bar-hints > span,
+.kd-keys-bar-help {
   display: flex;
   align-items: center;
   gap: var(--space-2);

@@ -51,8 +51,8 @@ export function toggleHelp(): void {
   }
 }
 
-/** Whether an element shows: one in a rail that is folded away, or in a view that has stepped aside, doesn't. */
-const isShown = (el: Element) => !isAside(el) && (el.checkVisibility?.() ?? true);
+/** Whether an element shows: one in a rail that is folded away, in a view that has stepped aside, or in one that a start covers, doesn't. */
+export const isShown = (el: Element) => !isAside(el) && !el.closest("[inert]") && (el.checkVisibility?.() ?? true);
 
 /** The marks in sight, in the order they stand. */
 const marks = () => [...document.querySelectorAll<HTMLElement>(".kd-help-mark")].filter(isShown);

@@ -28,6 +28,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { useKeys } from "../bound-keys.js";
 import { ranked } from "../fuzzy.js";
+import { ChatMark } from "../help/ChatMark.js";
 import { isMac } from "../keys.js";
 import { FileChip } from "./FileChip.js";
 import { insideOpenFence } from "./fences.js";
@@ -671,6 +672,7 @@ export function Composer(props: ComposerProps) {
               onKeyDown={onKey}
               onPaste={onPaste}
             />
+            <ChatMark part="chat.message" />
             {!value && <Kbd keys={chips("session.message")} />}
           </div>
           <div className="kd-sr-only">

@@ -6,6 +6,7 @@ import { Button } from "../../ui/components/Button.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { errorText } from "../error-text.js";
+import { ChatMark } from "../help/ChatMark.js";
 import type { StartingSlotProps } from "../session/types.js";
 import { shortPath } from "./sessions.js";
 
@@ -84,7 +85,10 @@ export function Starting(props: Omit<StartingSlotProps, "covers"> & { name: stri
   return (
     <div className="kd-starting" data-failed={failed || undefined}>
       {failed ? <EmptyPicture scene="back" /> : <Spark size={24} spinner={counting ? "working" : "none"} />}
-      <h2 className="kd-starting-name">{name}</h2>
+      <h2 className="kd-starting-name">
+        {name}
+        <ChatMark part="chat.starting" />
+      </h2>
       <span className="kd-starting-where" title={context}>
         {shortPath(context)}
       </span>
