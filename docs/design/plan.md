@@ -2955,7 +2955,7 @@ SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
 - ✓ **SV8.** Settings › Server
   ([#2864](https://github.com/snuffish-labs/moonvane/issues/2864)).
 
-- **SV9.** Review and Bring home from the server, by git over SSH
+- **SV9.** Review (2922, [decision 2922](../decisions/2922-the-server-reads-its-own-changes.md)) and Bring home from the server
   ([#2865](https://github.com/snuffish-labs/moonvane/issues/2865)).
 
 - **SV10.** Your iPhone reaches the server with the Mac closed, and hears when the server needs you

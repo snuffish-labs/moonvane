@@ -241,6 +241,13 @@ server isn't known to have it, `looksFor` asks once more, since you may have clo
 fails with that it may have been done, and is never sent again. `SPEAKS` stays as it is: an older host sends no
 repositories, so the row says that its MoonVane is older.
 
+**Review of a server's session.** The server reads its own folders ([decision 2922](decisions/2922-the-server-reads-its-own-changes.md)).
+`reviewsIn` (`src/server/reviews.ts`) runs the `Reviews` and `ReviewPoints` of [Review](#review) in the host, with its
+`review-points.json` in the service's state folder. `ServerSessions.reviews` (`src/main/server/server-reviews.ts`) asks them over
+the line, as one word of the command (`review` in `server-control.ts`) that names the call, and checks what comes back.
+`serveSessions` sends each `review:` channel to the one or the other by the session's id. Your comments are kept here, by the
+server, id and folder, until MoonVane quits, and Claude's answers to them are taken in here too (`src/shared/sent-comments.ts`).
+
 **Settings › Your server.** The page has what the host tells anyway: its sessions, its repositories and since when it runs. For
 the rest it asks (`own-server:ask`, `PageAsk` in `server-sessions.ts`), and main lets only those asks through. Who the server
 is signed in as, its newest version and how often systemd started it again take it seconds (`src/server/about.ts`), so they are

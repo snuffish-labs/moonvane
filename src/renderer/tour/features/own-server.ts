@@ -6,7 +6,7 @@ export const OWN_SERVER: FeatureGroup = {
     {
       id: "your-own-server",
       name: "Sessions on your own server",
-      does: "Runs sessions on a Linux server of your own, so they go on with this computer closed. They stand among yours, and you read, write and answer as in the others.",
+      does: "Runs sessions on a Linux server of your own, so they go on with this computer closed. They stand among yours, and you read, write, answer and review as in the others.",
       wayIn:
         "Settings › Your server, with the address you use after ssh. Then Where it runs on New session, and Run on your server (4).",
       needs: "A server set up with moonvane --remote-control, that you reach over SSH with a key.",

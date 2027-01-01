@@ -1,5 +1,5 @@
 // What changed in the folders of a server's sessions, read where they are by what reads those on the computer MoonVane
-// runs on (decision NNNN). MoonVane asks over its line, and nothing has to be pushed or copied for it.
+// runs on (decision 2922). MoonVane asks over its line, and nothing has to be pushed or copied for it.
 
 import { join } from "node:path";
 import { hunkOf } from "@moonvane/core/diff";

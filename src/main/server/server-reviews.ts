@@ -1,5 +1,5 @@
 // What changed in a session's folder on your own server (plan SV9): asked of the server, which reads it there the way
-// `Reviews` does here (decision NNNN).
+// `Reviews` does here (decision 2922).
 
 import { isObject } from "@moonvane/core/json-file";
 import type { SessionDiff } from "../../shared/ipc.js";
