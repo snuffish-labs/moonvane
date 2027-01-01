@@ -3916,9 +3916,12 @@ it("shows the Library from the stage's Templates tab, from Settings › Surfaces
   await click(/^Open the Library/);
   expect(screen.queryByRole("region", { name: "Surfaces" })).toBeNull();
 
+  // The buttons that say Whole and All show every shelf and no search, wherever you left the Library.
+  fireEvent.change(screen.getByRole("searchbox", { name: /^Search names/ }), { target: { value: "refund" } });
   await press("n", { ctrlKey: true });
   await waitFor(() => expect(library()).toBeNull());
-  await click(/^All 2 in the Library/);
+  await click(/^All 5 in the Library/);
+  expect(screen.getByRole<HTMLInputElement>("searchbox", { name: /^Search names/ }).value).toBe("");
 });
 
 it("restores focus inside Work when ⇧⌘D or the sidebar opens it with a page already open", async () => {

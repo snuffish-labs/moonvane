@@ -97,7 +97,7 @@ export const USES: Record<string, readonly Use[]> = {
   "continue-the-last-session": [...click("Continue…", HOME)],
   "review-before-you-start": [...click("Review…", HOME)],
   starters: [inside(".kd-starters")],
-  "start-from-a-template": [inside(".kd-home-templates")],
+  "start-from-a-template": [inside(".kd-template-tiles")],
   "drop-a-folder": [drop(".kd-folder-drop[data-folder-over], .kd-sidebar-empty")],
   "trust-a-folder": [...click("Trust and load"), ...press("⌘↵", { in: ".kd-trust-list" })],
   "setup-checks": [inside(".kd-setup")],
@@ -183,7 +183,12 @@ export const USES: Record<string, readonly Use[]> = {
   "pin-a-surface": [...click("Pin · Unpin", STAGE)],
   "show-or-hide-the-stage": [...click("Hide stage · Show stage")],
   "save-as-template": [...press("↵", { at: ".kd-save-template" }), ...click("Save · Update", ".kd-save-template")],
-  library: [...press("{window.library}"), ...click("Library", SIDEBAR)],
+  library: [
+    ...press("{window.library}"),
+    ...click("Library", SIDEBAR),
+    ...click("Whole Library · Open the Library"),
+    inside(".kd-home-templates-head"),
+  ],
   "use-a-template": [...press("↵", { at: ".kd-templates" }), ...click("Use here · Use in a new session")],
   "copy-the-reply": [...click("Copy DSL")],
   "maximize-the-stage": [

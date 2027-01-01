@@ -28,7 +28,7 @@ export function HomeTemplates(props: {
   picked: PickedTemplate | null;
   /** Null takes the picked one off again. */
   onPick: (template: PickedTemplate | null) => void;
-  /** Shows the Library, where the rest of them are. */
+  /** Shows the Library with all its templates, which the button counts. */
   onLibrary: () => void;
   /** ⌘ on a Mac, Ctrl elsewhere, for the key chip. */
   mac: boolean;
@@ -54,6 +54,8 @@ export function HomeTemplates(props: {
   // The starters would only flash by while the shelves are read.
   if (shelves === null) return null;
   if (last.length === 0) return props.children;
+  // As the Library's own All counts them: every shelf that was read, a template with a mistake too.
+  const all = shelves.own.length + shelves.projects.reduce((n, p) => n + p.templates.length, 0);
   return (
     <section className="kd-home-templates" aria-labelledby="kd-home-templates">
       <div className="kd-home-templates-head">
@@ -61,7 +63,7 @@ export function HomeTemplates(props: {
           Start from a template
         </h3>
         <Button variant="quiet" kbd={chips("window.library")} onClick={props.onLibrary}>
-          All {project.length + own.length} in the Library
+          All {all} in the Library
         </Button>
       </div>
       <div className="kd-template-tiles">

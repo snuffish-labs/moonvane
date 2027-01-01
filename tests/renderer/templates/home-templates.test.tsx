@@ -36,6 +36,10 @@ const shelves = (used = true): Shelves => ({
         template("how-an-order-ships.kdl", "How an order ships", used ? 200 : null),
       ],
     },
+    {
+      ...{ folder: "/work/shop-api", trusted: true, macros: [], tokens: [], problems: [] },
+      templates: [template("failed-webhooks.kdl", "Failed webhooks", used ? 500 : null)],
+    },
   ],
 });
 const folder: SessionFolder = { branch: "main", uncommitted: 0, files: [], earlier: 0, last: null };
@@ -100,9 +104,9 @@ describe("New session's templates", () => {
     expect(await within(await tiles()).findByText("Late on Wednesday")).toBeTruthy();
   });
 
-  it("counts the folder's templates and your own on a button that shows them all in the Library", async () => {
+  it("counts every template the Library lists, another project's too, on a button that shows them all", async () => {
     const { onLibrary } = await home({ mac: true });
-    const all = within(await tiles()).getByRole("button", { name: /^All 5 in the Library/ });
+    const all = within(await tiles()).getByRole("button", { name: /^All 6 in the Library/ });
     expect(all.querySelector("kbd")?.textContent).toBe(keyText(DEFAULT_KEYS["window.library"], true));
     fireEvent.click(all);
     expect(onLibrary).toHaveBeenCalledOnce();

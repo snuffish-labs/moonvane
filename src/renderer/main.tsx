@@ -3590,7 +3590,7 @@ function App({ views }: { views: SessionViews }) {
               onReview={(id) => go(reviewOf(id, "uncommitted"))}
               onContinue={continuePast}
               onResume={() => go({ view: "history" })}
-              onLibrary={() => go({ view: "library" })}
+              onLibrary={() => go({ view: "library", shelf: "all", query: "" })}
               onError={setNotice}
             />
           </ErrorBoundary>

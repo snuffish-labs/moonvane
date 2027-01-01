@@ -132,7 +132,8 @@ function linksOf(
     onReview: (path?: string) => review(path === undefined ? "turn" : { path }),
     // A new session would look for its folder here.
     ...(there === undefined && { onReopenSurface: (message: string) => acts.current.reopenSurface(cwd, message) }),
-    onLibrary: () => acts.current.go({ view: "library" }),
+    // Whole Library: every shelf, with no search left in the way.
+    onLibrary: () => acts.current.go({ view: "library", shelf: "all", query: "" }),
     onAppPage: (fn: (page: AppPage | null) => void) => bridge().app.page(id, fn),
     onOtherApp: (fn: (shown: OtherAppShown | null) => void) => bridge().otherApp.shown(id, fn),
     retry: async () => {
