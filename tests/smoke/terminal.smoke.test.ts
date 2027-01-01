@@ -106,6 +106,8 @@ it("opens under the conversation with one key, keeps the program's keys, and giv
   await rows.getByText("It is seven", { exact: true }).waitFor();
   // The one that ends hands the keyboard to the one shown in its place.
   await terminal.getByRole("button", { name: "New terminal" }).click();
+  await terminal.getByRole("tab", { name: "Terminal 2", selected: true }).waitFor();
+  await rows.getByText("It is seven", { exact: true }).waitFor({ state: "detached" });
   await rows.getByText(/[$#]/).first().waitFor();
   await expect.poll(() => hasFocus(".kd-terminal")).toBe(true);
   await page.keyboard.type("exit");
@@ -120,6 +122,7 @@ it("opens under the conversation with one key, keeps the program's keys, and giv
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe("It");
   await expect.poll(() => hasFocus(".kd-terminal")).toBe(true);
   await page.keyboard.press("Control+c");
+  await terminal.getByRole("tab", { name: "Terminal" }).waitFor();
   // Opened from the palette, whose field has gone by the time it folds.
   await page.keyboard.press("Control+Shift+T");
   await page.keyboard.press("Control+k");

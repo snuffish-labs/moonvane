@@ -74,3 +74,48 @@ it("opens and folds with the key you changed it to, also from inside", async () 
   await page.locator(".kd-terminal").waitFor({ state: "detached" });
   await page.close();
 });
+
+it("focuses a new terminal even when start resolves before the list update arrives", async () => {
+  const page = await browser.newPage();
+  await page.addInitScript(
+    installBridge,
+    withEntries(data(shell({ open: [{ doing: "sleep 62", text: "first\r\n" }] }))),
+  );
+  await page.addInitScript(() => {
+    const wait = () => {
+      if (!window.moonvane?.terminal) {
+        setTimeout(wait, 0);
+        return;
+      }
+      const { terminal } = window.moonvane;
+      const realList = terminal.list.bind(terminal);
+      let delayed = false;
+      terminal.list = (session, onList) =>
+        realList(session, (now) => {
+          if (delayed && now.length > 1) {
+            delayed = false;
+            setTimeout(() => onList(now), 60);
+            return;
+          }
+          onList(now);
+        });
+      const realStart = terminal.start.bind(terminal);
+      terminal.start = (session, size) => {
+        delayed = true;
+        return realStart(session, size);
+      };
+    };
+    wait();
+  });
+  await page.goto(url);
+  await windowReady(page);
+  await page.keyboard.press("Control+1");
+  await page.getByRole("textbox", { name: "Message Claude" }).waitFor();
+  await page.keyboard.press("Control+Shift+T");
+  const terminal = page.getByRole("region", { name: "Terminal", exact: true });
+  await terminal.getByRole("tab", { name: "sleep 62" }).waitFor();
+  await terminal.getByRole("button", { name: "New terminal" }).click();
+  await terminal.getByRole("tab", { name: "Terminal 2", selected: true }).waitFor();
+  await expect.poll(() => page.evaluate("document.activeElement?.getAttribute('aria-label')")).toBe("Terminal 2");
+  await page.close();
+});
