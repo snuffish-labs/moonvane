@@ -409,17 +409,25 @@ describe("Your PR (plan M6, YP1)", () => {
     expect(screen.queryByRole("region", { name: "Your PR !1507" })).toBeNull();
   });
 
-  it("closes a reply on Esc from its buttons too, and stays on the pull request", async () => {
+  it("closes a reply on Esc from its buttons too, and keeps the focus on the pull request", async () => {
     open(synced([pull()]));
     const region = await screen.findByRole("region", { name: "Your PR !1507" });
     await within(region).findByRole("heading", { name: "3 comments to work through" });
     fireEvent.keyDown(region, { key: "r" });
     const box = await screen.findByRole("textbox", { name: "Reply in thread 1" });
-    const cancel = box.closest(".kd-comment")?.querySelector("button") as HTMLElement;
-    act(() => cancel.focus());
-    fireEvent.keyDown(cancel, { key: "Escape" });
+    act(() => box.focus());
+    fireEvent.keyDown(box, { key: "Escape" });
     expect(box.isConnected).toBe(false);
     expect(region.isConnected).toBe(true);
+    expect(document.activeElement).toBe(region);
+    fireEvent.keyDown(document.activeElement as Element, { key: "r" });
+    const reopened = await screen.findByRole("textbox", { name: "Reply in thread 1" });
+    const cancel = reopened.closest(".kd-comment")?.querySelector("button") as HTMLElement;
+    act(() => cancel.focus());
+    fireEvent.keyDown(cancel, { key: "Escape" });
+    expect(reopened.isConnected).toBe(false);
+    expect(region.isConnected).toBe(true);
+    expect(document.activeElement).toBe(region);
   });
 
   it("says why when the threads can't be read, and Esc goes back to the inbox", async () => {
@@ -849,9 +857,43 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     const side = await screen.findByRole("region", { name: "Push" });
     expect((await within(side).findByText(/moved on Azure DevOps/)).textContent).toContain("2 new commits");
     expect(within(side).queryByRole("button", { name: /^Push/ })).toBeNull();
-    fireEvent.click(within(side).getByRole("button", { name: "Bring them in" }));
+    const bring = within(side).getByRole("button", { name: "Bring them in" });
+    act(() => bring.focus());
+    fireEvent.click(bring);
     expect(bringIn).toHaveBeenCalledTimes(1);
     expect(push).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Your PR !1702" }));
+  });
+
+  it("keeps the focus in the view after Push, on Comments and on Files", async () => {
+    const fixState = vi
+      .fn()
+      .mockResolvedValueOnce({ head: "c2", ahead: ["Pin Amount"], behind: 0 })
+      .mockResolvedValue({ head: "c2", ahead: [], behind: 0 });
+    const push = vi.fn(() => Promise.resolve());
+    open(synced([pull({ id: 1705 })]), undefined, { fixState, push });
+    const region = await screen.findByRole("region", { name: "Your PR !1705" });
+    const side = await screen.findByRole("region", { name: "Push" });
+    const pushButton = await within(side).findByRole("button", { name: "Push 1 commit" });
+    act(() => pushButton.focus());
+    fireEvent.click(pushButton);
+    expect(document.activeElement).toBe(region);
+    expect(await within(side).findByText("Nothing to push: the fix branch matches feature/admin-col.")).toBeTruthy();
+    expect(document.activeElement).toBe(region);
+
+    cleanup();
+    open(synced([pull({ id: 1706 })]), undefined, {
+      fixState: ready({ head: "c3", ahead: ["Pin Amount"], behind: 0 }),
+      push,
+    });
+    fireEvent.click(await screen.findByRole("tab", { name: "Files · 6" }));
+    const filesPanel = await screen.findByRole("tabpanel", { name: "Files" });
+    const pushOnFiles = await within(screen.getByRole("region", { name: "Push" })).findByRole("button", {
+      name: "Push 1 commit",
+    });
+    act(() => pushOnFiles.focus());
+    fireEvent.click(pushOnFiles);
+    expect(document.activeElement).toBe(filesPanel);
   });
 
   it("says why a push failed, and shows nothing to push before a fix starts", async () => {
