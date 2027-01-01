@@ -37,7 +37,12 @@ What we didn't pick:
 
 ## Consequences
 
-- A kit that appears any other way still asks: from a pull, by hand, or written by Claude.
+- In a folder whose trust was remembered without a kit, a kit that appears any other way still asks: from a pull, by
+  hand, or written by Claude.
+- Once MoonVane made the kit, the trust covers that there is one. Should you delete it and a pull then bring another, that
+  asks nothing, as it already was for a kit that was there when you ticked Remember.
+- An empty `.moonvane/surfaces` that was there before, such as after you deleted a project's last template, isn't one the
+  save made. The first template in it asks.
 - As before, a template added to a kit that is there asks nothing, whoever adds it.
 - The fingerprint says that there is a kit, not what is in it. So a worktree of the folder on a branch that brings a kit
   of its own, with the other settings the same, asks nothing either, as in any repository you trusted with a kit.
