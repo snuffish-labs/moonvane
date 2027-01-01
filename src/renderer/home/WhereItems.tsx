@@ -1,4 +1,4 @@
-// What home's menu of where a session runs shows: the ways (boards CO-where and WT-off), or a folder's plans (board PN-menu).
+// What home's menu of where a session runs shows: the ways (boards CO-where, WT-off and SV-run), or a folder's plans (board PN-menu).
 
 import { MenuItem, MenuSeparator } from "@ui-sdk/react/menu";
 import type { CloudStart } from "../../main/cloud/cloud-start.js";
@@ -8,6 +8,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { PlanIcon } from "../../ui/components/PlanIcon.js";
 import { folderName, shortPath } from "../window/sessions.js";
 import { KEYED_PLANS } from "./choices.js";
+import type { ServerStart } from "./server-start.js";
 import type { Place } from "./WhereMenu.js";
 
 /** A plan's row, `at` its place in the list: what it is called, the phase that comes next, and its number key. */
@@ -73,12 +74,16 @@ function WayItems(props: {
   cloud: string;
   /** Whether a cloud session can start from the folder, and why not; undefined until that is read. */
   start: CloudStart | undefined;
+  /** Whether a session on your server can start from the folder, and why not; undefined while you have none. */
+  there: ServerStart | undefined;
+  mac: boolean;
+  /** What running on your server does, in a sentence. */
+  serverDoes: string;
   onPick: (where: Place) => void;
   onPhases: () => void;
 }) {
-  const { folder, where, coordinator, coordinates, noWorktree, cloud, start, onPick, onPhases } = props;
-  const noCloud = start && "refused" in start ? start.refused : undefined;
-  const from = start && "repository" in start ? `, from ${cloudHost(start.repository)}` : "";
+  const { folder, where, coordinator, coordinates, noWorktree, cloud, start, there, onPick, onPhases } = props;
+  const { mac, serverDoes } = props;
   return (
     <>
       <MenuItem
@@ -122,26 +127,60 @@ function WayItems(props: {
         />
         <Kbd keys="3" />
       </MenuItem>
-      {/* Board CL-cant: its reason is a sentence, so the row takes the lines it needs. */}
-      <MenuItem
-        className="kd-ctx-item kd-home-way"
-        value="cloud"
-        label="Run in cloud"
-        title={noCloud ?? cloud}
-        disabled={noCloud !== undefined}
-        data-why={noCloud === undefined ? undefined : ""}
-        aria-current={where === "cloud" || undefined}
-        onSelect={() => onPick("cloud")}
-      >
-        <Way name="Run in cloud" says={noCloud ?? `on claude.ai${from}`} />
-        <Kbd keys="4" />
-      </MenuItem>
+      {there && <ServerItem {...{ where, there, serverDoes, mac, onPick }} />}
+      <CloudItem {...{ where, start, cloud, onPick }} keys={there ? "5" : "4"} />
       <MenuSeparator className="kd-ctx-rule" />
       <MenuItem className="kd-ctx-item" value="phases" label="Run as phases" closeOnSelect={false} onSelect={onPhases}>
         <Way name="Run as phases…" says="one session per phase of a plan" />
         <Kbd keys="P" />
       </MenuItem>
     </>
+  );
+}
+
+type WayProps = Parameters<typeof WayItems>[0];
+
+/** Board SV-window. Why it can't is a sentence, as Run in cloud's: the row takes the lines it needs. */
+function ServerItem(props: Pick<WayProps, "where" | "serverDoes" | "mac" | "onPick"> & { there: ServerStart }) {
+  const { where, there, serverDoes, mac, onPick } = props;
+  const why = "refused" in there ? there.refused : undefined;
+  const name = `Run on ${there.name}`;
+  return (
+    <MenuItem
+      className="kd-ctx-item kd-home-way"
+      value="server"
+      label={name}
+      title={why ?? serverDoes}
+      disabled={why !== undefined}
+      data-why={why === undefined ? undefined : ""}
+      aria-current={where === "server" || undefined}
+      onSelect={() => onPick("server")}
+    >
+      <Way name={name} says={why ?? `your server goes on with this ${mac ? "Mac" : "computer"} closed`} />
+      <Kbd keys="4" />
+    </MenuItem>
+  );
+}
+
+/** Board CL-cant: its reason is a sentence, so the row takes the lines it needs. */
+function CloudItem(props: Pick<WayProps, "where" | "start" | "cloud" | "onPick"> & { keys: string }) {
+  const { where, start, cloud, keys, onPick } = props;
+  const why = start && "refused" in start ? start.refused : undefined;
+  const from = start && "repository" in start ? `, from ${cloudHost(start.repository)}` : "";
+  return (
+    <MenuItem
+      className="kd-ctx-item kd-home-way"
+      value="cloud"
+      label="Run in cloud"
+      title={why ?? cloud}
+      disabled={why !== undefined}
+      data-why={why === undefined ? undefined : ""}
+      aria-current={where === "cloud" || undefined}
+      onSelect={() => onPick("cloud")}
+    >
+      <Way name="Run in cloud" says={why ?? `on claude.ai${from}`} />
+      <Kbd keys={keys} />
+    </MenuItem>
   );
 }
 

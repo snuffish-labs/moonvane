@@ -90,7 +90,7 @@ claims.
 | Pin a surface as a pane | A pinned surface stays in sight while others come and go on the stage. | Pin in the stage's header. | | |
 | Show or hide the stage | Give the conversation the whole width, bring the stage back, or go to the next surface. | Hide stage and Show stage; “surface” in ⌘K. | | |
 | Save as template | Keeps a surface under a name, with when to use it, for this project or for every one of yours. | Save as template, under the surface. ↵ saves from its sheet. | | |
-| Library | Every surface template you kept, on its shelf: a project's own, or yours in every project. Look through them as a list or as pictures, rename, copy, move or delete one, and say whether Claude is told of it. | Library, in the sidebar. Whole Library on the stage's Templates tab, All in the Library under New session's message box and Open the Library in Settings › Surfaces go there too. | ⇧⌘Y · V list or pictures · / search · F2 rename · ⌘⌫ delete | |
+| Library | Every surface template you kept, on its shelf: a project's own, or yours in every project. Look through them as a list or as pictures, rename, copy, move or delete one, and say whether Claude is told of it. Macros and Tokens show what a project's kit has beside them. | Library, in the sidebar. Whole Library on the stage's Templates tab, All in the Library under New session's message box and Open the Library in Settings › Surfaces go there too. | ⇧⌘Y · V list or pictures · / search · F2 rename · ⌘⌫ delete | |
 | Use a template here | Asks Claude for a surface that starts from a template, the project's or your own, with what this session is about. | The Templates tab on the stage. ↵ uses the marked one, and right-click uses one in a new session. | | |
 | Copy a surface or its reply | Copies a surface's source, or the reply it would send, to paste somewhere else. | Copy DSL in the surface's toolbar; “copy surface reply” in ⌘K. | | |
 | Maximize the stage or the plan | What stands beside the conversation takes all of the session's room until you restore it. | Maximize in its header. | ⇧⌘S · Space W F | |
@@ -215,7 +215,7 @@ claims.
 
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
-| Run in cloud | Opens claude.ai with your task and the repository filled in, so the work goes on with this computer closed. | Where it runs on New session, then Run in cloud (4). | | A repository whose origin is on GitHub or Azure DevOps. |
+| Run in cloud | Opens claude.ai with your task and the repository filled in, so the work goes on with this computer closed. | Where it runs on New session, then Run in cloud (4, or 5 once you have a server of your own). | | A repository whose origin is on GitHub or Azure DevOps. |
 | Cloud rows | Each cloud session says where it stands: Opened, Pushed, Asks you or Done. | First under WORKSPACES in the sidebar. | | A cloud session, and gh for its pull request. |
 | The open cloud session | Your task, the commits and files Claude pushed, and what it last said on the pull request. | Its row in the sidebar. | | A cloud session. |
 | Review its branch | Read what the branch changed, as in any review. You write to it on claude.ai. | Review, in the open cloud session. | ⇧⌘R | A cloud session that has pushed. |
@@ -227,7 +227,7 @@ claims.
 
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
-| Sessions on your own server | Runs sessions on a Linux server of your own, so they go on with this computer closed. They stand among yours, and you read, write and answer as in the others. | Settings › Your server, with the address you use after ssh. | | A server set up with moonvane --remote-control, that you reach over SSH with a key. |
+| Sessions on your own server | Runs sessions on a Linux server of your own, so they go on with this computer closed. They stand among yours, and you read, write and answer as in the others. | Settings › Your server, with the address you use after ssh. Then Where it runs on New session, and Run on your server (4). | | A server set up with moonvane --remote-control, that you reach over SSH with a key. |
 
 ## Pull requests
 

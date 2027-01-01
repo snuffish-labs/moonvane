@@ -46,6 +46,7 @@ import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { OpenPlan, PastPlan, PlanView } from "../../main/plans/plans.js";
 import type { ItemFollow } from "../../main/pulls/follows.js";
 import type { SessionPull } from "../../main/pulls/session-pull.js";
+import type { ServerState } from "../../main/server/server-sessions.js";
 import type { FolderFiles } from "../../main/sessions/folder-files.js";
 import type { SessionFolder, WorksIn } from "../../main/sessions/session-folder.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
@@ -222,6 +223,8 @@ export type BridgeData = {
   folder?: SessionFolder;
   /** The files `@` finds; none without it. */
   files?: FolderFiles[];
+  /** The server your own sessions can run on; none when left out. */
+  ownServer?: ServerState;
   /** The cloud sessions' rows, newest first. */
   cloud?: CloudRow[];
   /** What each cloud session's branch holds, by the session's id. */
@@ -1094,10 +1097,10 @@ export function installBridge(data: BridgeData): void {
       },
       ownServer: {
         onChange: (fn) => {
-          fn(null);
+          fn(data.ownServer ?? null);
           return () => undefined;
         },
-        tryNow: refused,
+        ...{ tryNow: refused, start: refused },
       },
       phone: {
         onChange: off,

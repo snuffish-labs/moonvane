@@ -139,6 +139,8 @@ describe("the Library", () => {
       "All · 5",
       "shop-web · 3",
       "Yours · 2",
+      "Macros · 2",
+      "Tokens · 12",
       "List",
       "Pictures",
     ]);
@@ -417,6 +419,105 @@ describe("the Library", () => {
     expect(document.querySelectorAll(".kd-library-card")).toHaveLength(4);
   });
 
+  it("lists the kit's macros with what each takes, and shows what the picked one draws", async () => {
+    await open();
+    fireEvent.click(shelf(/^Macros/));
+    expect(titles()).toEqual(["stat", "order-row"]);
+    expect(screen.getByRole("heading", { name: "shop-web, 2" })).toBeTruthy();
+    expect(row("stat").closest("li")?.textContent).toContain("label, value");
+    // They are a list alone, and nothing here changes them.
+    expect(screen.queryByRole("radio", { name: "Pictures" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Template" })).toBeNull();
+    const macro = screen.getByRole("complementary", { name: "Macro" });
+    expect(within(macro).getByRole("heading", { level: 2 }).textContent).toBe("stat");
+    expect(macro.textContent).toContain(".moonvane/surfaces/macros.kdl · ~/Projects/shop-web");
+    expect(macro.textContent).toContain("label=value=");
+    // Drawn by the app's own renderer, each param with its own name where its value goes.
+    await waitFor(() => expect(macro.querySelector(".kd-surf")?.textContent).toContain("labelvalue"));
+    act(() => row("stat").focus());
+    key("V");
+    key("F2");
+    key("Mod+Backspace");
+    expect(titles()).toEqual(["stat", "order-row"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(localStorage.getItem("moonvane.library.view")).toBeNull();
+    // A name can't stand for an order to read inside, and the panel says what the DSL says of it.
+    fireEvent.click(row("order-row"));
+    const undrawn = screen.getByRole("complementary", { name: "Macro" });
+    expect(undrawn.textContent).toMatch(
+      /It can't be drawn with its params' names as their values, only in a surface that gives it real ones: .*binding/,
+    );
+    expect(undrawn.querySelector(".kd-surf")).toBeNull();
+  });
+
+  it("keeps the template you picked while you look at a macro or a token", async () => {
+    await open();
+    act(() => row("Slowest pages").focus());
+    fireEvent.click(shelf(/^Macros/));
+    fireEvent.click(row("order-row"));
+    fireEvent.click(shelf(/^Tokens/));
+    act(() => row("--ink").focus());
+    fireEvent.click(shelf(/^All/));
+    expect(within(panel()).getByRole("heading", { name: "Slowest pages" })).toBeTruthy();
+  });
+
+  it("says that no token matches in a kit without templates, where none are kept at all", async () => {
+    await open(
+      bridgeWith((kept) => {
+        const { shelves, sources } = withProject({ templates: [] })(kept);
+        return { shelves: { ...shelves, own: [] }, sources };
+      }),
+    );
+    fireEvent.click(shelf(/^Tokens/));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzz" } });
+    expect(screen.getByText("No token matches “zzz”.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Clear the search/ })).toBeTruthy();
+  });
+
+  it("draws a template that uses one of its kit's macros with it, in the panel and in its picture", async () => {
+    const uses = '# template: Orders today\nsurface "today" title="Today" {\n  stat label="Orders" value="128"\n}';
+    await open(bridgeWith(withProject({ templates: [one("today.kdl", "Orders today")] }, { "today.kdl": uses })));
+    await waitFor(() => expect(panel().querySelector(".kd-surf")?.textContent).toContain("Orders128"));
+    expect(panel().textContent).not.toContain("Unknown primitive");
+    key("V");
+    await waitFor(() =>
+      expect(document.querySelector(".kd-library-picture .kd-surf")?.textContent).toContain("Orders128"),
+    );
+  });
+
+  it("lists the kit's tokens with their values, found by either", async () => {
+    await open();
+    fireEvent.click(shelf(/^Tokens/));
+    expect(titles()).toHaveLength(12);
+    expect(row("--brand").closest("li")?.textContent).toContain("#0a7c66");
+    expect(screen.queryByRole("complementary")).toBeNull();
+    const find = screen.getByRole("searchbox");
+    fireEvent.change(find, { target: { value: "corner" } });
+    expect(titles()).toEqual(["--corner", "--corner-card"]);
+    fireEvent.change(find, { target: { value: "system-ui" } });
+    expect(titles()).toEqual(["--font"]);
+    fireEvent.change(find, { target: { value: "invoice" } });
+    expect(screen.getByText("No token matches “invoice”.")).toBeTruthy();
+  });
+
+  it("says what is wrong with a kit's macros or tokens under their own tab", async () => {
+    const wrong = [
+      ".moonvane/surfaces/macros.kdl: 3:1 Macro 'stat' is defined twice",
+      ".moonvane/surfaces/tokens.kdl: 2:9 The value of --brand needs quotes",
+    ];
+    await open(bridgeWith(withProject({ macros: [], tokens: [], problems: wrong })));
+    expect(shelf(/^Macros/).closest("label")?.textContent).toBe("Macros · 0");
+    fireEvent.click(shelf(/^Macros/));
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([wrong[0]]);
+    fireEvent.click(shelf(/^Tokens/));
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([wrong[1]]);
+  });
+
+  it("has no Macros or Tokens tab while no kit has any", async () => {
+    await open(bridgeWith(withProject({ macros: [], tokens: [] })));
+    expect(screen.queryByRole("radio", { name: /^(Macros|Tokens)/ })).toBeNull();
+  });
+
   it("opens at the template another view asked for", async () => {
     renderInApp(
       <Library
@@ -450,4 +551,22 @@ describe("the Library", () => {
       expect(document.querySelector("iframe")).toBeNull();
     },
   );
+
+  it("never runs a drawing with code that a kit's macro holds, in a template that uses it or under Macros", async () => {
+    const live =
+      'define "live" params=["label"] { sandbox label=$param.label """\n<script>parent.postMessage({ ran: true }, "*")</script>\n""" }';
+    const uses = '# template: Stock, live\nsurface "stock" title="Stock" slot=stage {\n  live label="The storeroom"\n}';
+    const kit = { macros: [{ name: "live", params: ["label"] }], macrosSource: live };
+    await open(
+      bridgeWith(withProject({ ...kit, templates: [one("stock.kdl", "Stock, live")] }, { "stock.kdl": uses })),
+    );
+    const figure = await within(panel()).findByRole("figure", { name: "The storeroom" });
+    await waitFor(() =>
+      expect(figure.textContent).toContain("A drawing with code doesn't run while you look through templates."),
+    );
+    fireEvent.click(shelf(/^Macros/));
+    const macro = screen.getByRole("complementary", { name: "Macro" });
+    await waitFor(() => expect(within(macro).getByRole("figure", { name: "label" })).toBeTruthy());
+    expect(document.querySelector("iframe")).toBeNull();
+  });
 });

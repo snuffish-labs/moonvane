@@ -1,5 +1,5 @@
-// Where home's message goes (boards CO-new, WT-off and CL-new): a session in the folder, its coordinator, a session in
-// a new worktree, a cloud session on claude.ai, or the phases of a plan. Run as
+// Where home's message goes (boards CO-new, WT-off, CL-new and SV-run): a session in the folder, its coordinator, a
+// session in a new worktree, one on your own server, a cloud session on claude.ai, or the phases of a plan. Run as
 // phases turns the menu into the folder's plans with a phase left to do, and any other plan file (board PN-menu).
 
 import { Menu, MenuContent, MenuTrigger } from "@ui-sdk/react/menu";
@@ -10,14 +10,15 @@ import { errorText } from "../error-text.js";
 import { lazyView } from "../lazy-view.js";
 import { folderName } from "../window/sessions.js";
 import { KEYED_PLANS } from "./choices.js";
+import type { ServerStart } from "./server-start.js";
 
 /** Where a first message goes: a session in the folder, the folder's coordinator, or a session in a new worktree. */
 export type Where = "folder" | "coordinate" | "worktree";
 
-/** Where it runs: on this computer as `Where` says, or on claude.ai (decision 1546). */
-export type Place = Where | "cloud";
+/** Where it runs: on this computer as `Where` says, on your own server (plan SV6), or on claude.ai (decision 1546). */
+export type Place = Where | "server" | "cloud";
 
-const LABELS: Record<Place, string> = {
+const LABELS: Record<Exclude<Place, "server">, string> = {
   folder: "This folder",
   coordinate: "Coordinate",
   worktree: "New worktree",
@@ -39,6 +40,9 @@ export function WhereMenu(props: {
   noWorktree: string | undefined;
   /** Whether a cloud session can start from the folder, and why not; undefined until that is read. */
   start: CloudStart | undefined;
+  /** Whether a session on your server can start from the folder, and why not; undefined while you have none. */
+  there: ServerStart | undefined;
+  mac: boolean;
   onWhere: (where: Place) => void;
   /** Home's message box has text, which the new plan starts from. */
   written: boolean;
@@ -49,7 +53,7 @@ export function WhereMenu(props: {
   /** Opens the New plan sheet. */
   onNew: () => void;
 }) {
-  const { folder, where, coordinator, noWorktree, start, onWhere, read, onError, onRun, onNew } = props;
+  const { folder, where, coordinator, noWorktree, start, there, onWhere, read, onError, onRun, onNew } = props;
   const [shown, setShown] = useState<"where" | OpenPlan[] | null>(null);
   // A pick goes on to the message or the sheet, so the closing menu leaves the focus alone; Esc goes back to the button.
   const [went, setWent] = useState(false);
@@ -119,7 +123,9 @@ export function WhereMenu(props: {
           "1": () => pick("folder"),
           "2": () => pick("coordinate"),
           ...(noWorktree === undefined && { "3": () => pick("worktree") }),
-          ...(!(start && "refused" in start) && { "4": () => pick("cloud") }),
+          ...(there && !("refused" in there) && { "4": () => pick("server") }),
+          // Your server has the 4 once you have one (the pick of 2026-12-31).
+          ...(!(start && "refused" in start) && { [there ? "5" : "4"]: () => pick("cloud") }),
           p: phases,
         };
     return keys[key];
@@ -142,10 +148,13 @@ export function WhereMenu(props: {
   const coordinates = coordinator
     ? `${folderName(coordinator)} already has a coordinator. Your message goes to it.`
     : "Your message goes to a coordinator for this folder, and it answers with a proposal.";
+  const serverDoes = `${there?.name ?? "Your server"} runs the session, so it goes on with this ${props.mac ? "Mac" : "computer"} closed.`;
+  const label = where === "server" ? `Run on ${there?.name ?? "your server"}` : LABELS[where];
   const titles: Record<Place, string> = {
     folder: "Your message starts a session in this folder.",
     coordinate: coordinates,
     worktree: "Your message starts a session in a new worktree, on a branch of its own.",
+    server: serverDoes,
     cloud: CLOUD_DOES,
   };
   return (
@@ -156,12 +165,12 @@ export function WhereMenu(props: {
         data-variant="secondary"
         data-on={where !== "folder" || undefined}
         disabled={folder === null || props.disabled}
-        aria-label={`Where it runs: ${LABELS[where]}`}
+        aria-label={`Where it runs: ${label}`}
         title={titles[where]}
         // The button has the focus until the open menu takes it.
         onKeyDown={shown === null ? undefined : onKeyDown}
       >
-        <span>{LABELS[where]}</span>
+        <span>{label}</span>
         <span aria-hidden="true">▾</span>
       </MenuTrigger>
       <MenuContent
@@ -179,6 +188,9 @@ export function WhereMenu(props: {
             {...{ folder, where, coordinator, coordinates, noWorktree, plans, written: props.written }}
             cloud={CLOUD_DOES}
             start={start}
+            there={there}
+            mac={props.mac}
+            serverDoes={serverDoes}
             onPick={pick}
             onPhases={phases}
             onRun={run}

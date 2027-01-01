@@ -362,7 +362,7 @@ export const ON_THE_STAGE: FeatureGroup = {
     {
       id: "library",
       name: "Library",
-      does: "Every surface template you kept, on its shelf: a project's own, or yours in every project. Look through them as a list or as pictures, rename, copy, move or delete one, and say whether Claude is told of it.",
+      does: "Every surface template you kept, on its shelf: a project's own, or yours in every project. Look through them as a list or as pictures, rename, copy, move or delete one, and say whether Claude is told of it. Macros and Tokens show what a project's kit has beside them.",
       wayIn:
         "Library, in the sidebar. Whole Library on the stage's Templates tab, All in the Library under New session's message box and Open the Library in Settings › Surfaces go there too.",
       keys: "{window.library} · {library.view} list or pictures · {library.find} search · {library.rename} rename · {library.delete} delete",

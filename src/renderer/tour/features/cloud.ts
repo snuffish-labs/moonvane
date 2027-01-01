@@ -8,7 +8,7 @@ export const CLOUD: FeatureGroup = {
       id: "run-in-cloud",
       name: "Run in cloud",
       does: "Opens claude.ai with your task and the repository filled in, so the work goes on with this computer closed.",
-      wayIn: "Where it runs on New session, then Run in cloud (4).",
+      wayIn: "Where it runs on New session, then Run in cloud (4, or 5 once you have a server of your own).",
       needs: "A repository whose origin is on GitHub or Azure DevOps.",
       place: "home",
       demonstration: {

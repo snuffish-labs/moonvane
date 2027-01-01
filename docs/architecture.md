@@ -218,7 +218,7 @@ what it waits for, and an answer to that names the card it is for, so it never l
 owns the terminal, `keys.ts` says what a key changes, and `screen.ts` turns that into lines. Until the
 server can work it goes through the setup instead (`set-up.ts` and `steps.ts`). A pause, and a session's task until Claude has it,
 are in `sessions.json` too, so both hold through a restart. A session that the command starts gets its folder from
-`src/server/repositories.ts`. `src/server/install.ts` makes the service's user, the program, the service and the sockets,
+`src/server/repositories.ts`, and `src/server/clones.ts` puts a repository there and takes one off. `src/server/install.ts` makes the service's user, the program, the service and the sockets,
 and `src/server/look-after.ts` has the words for that. The host's Node may be run but not read by the service's user, so
 that Linux keeps a session's command out of the host's memory, and the host refuses to run where nothing does
 ([decision 2889](decisions/2889-the-setup-makes-a-user-and-a-node-nobody-can-look-into.md)).
@@ -232,6 +232,14 @@ session asks MoonVane for and only one here can have, such as the app pane, gets
 back by itself, after half a second at first and every 30 seconds in the end. When it is away for 10 seconds the rows say
 since when, and what the sessions ask leaves Needs you until it is back. An answer that was still on its way then didn't go,
 and a notice says so.
+
+**Run on your server.** The host tells MoonVane which repositories it has, with how its sessions are, and takes the same asks
+from it as from the command (`ask` in `host-line.ts`, `asked` in `server-control.ts`). It answers once the new session is in what
+it told, so the window has the row when it opens it. `folders:read` names the folder's repository by its place
+(`src/shared/place.ts`), and `src/renderer/home/server-start.ts` says from the two whether the folder can go there. When the
+server isn't known to have it, `looksFor` asks once more, since you may have cloned it since. An ask that the line is cut under
+fails with that it may have been done, and is never sent again. `SPEAKS` stays as it is: an older host sends no
+repositories, so the row says that its MoonVane is older.
 
 A server has one MoonVane at a time, so the host tells the one it lets go that another came (`taken` in `host-line.ts`). That
 one doesn't come back by itself, or the two would take the server from each other for ever; it does when you go to its window
@@ -1318,7 +1326,10 @@ system's trash, which only main can do ([decision 2801](decisions/2801-no-change
 `surface:save-template` takes a name, what the template is for and a shelf, and without them still saves as before.
 The Library (`src/renderer/library/`) is the view over these calls. It draws a template with the window's own surface
 renderer, from the example data the file starts with (`# $data:`, which `printedData` of `@moonvane/dsl` reads). A
-`sandbox` in a template is code, and never runs there: the Library's surface host says that it is only looked through
+project's shelf comes with the text of its `macros.kdl` (`macrosSource`, core's `listKit`) while that file has no error,
+and the window turns the macros a template uses into primitives with it before it draws, as a session's host does. A
+macro is drawn the same way: alone in a surface, each param with its own name as its value. A
+`sandbox` in a template or a macro is code, and never runs there: the Library's surface host says that it is only looked through
 (`browsing`), and `SandboxNode` then shows the drawing as one that isn't allowed to run, with the setting on or off.
 
 **Template drafts.** A template that is still being made is a template draft: a JSON file in the profile's

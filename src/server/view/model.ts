@@ -99,7 +99,10 @@ export function rowsOf(item: Item, { status, look, parts, versions }: Data): Row
   if (item === "Accounts") return (parts ?? []).filter(({ name }) => !notAccounts.includes(name)).map(ofPart);
   if (item === "Check") return (parts ?? []).map(ofPart);
   if (item === "Repositories")
-    return (look?.repositories ?? []).map((name) => ({ name, says: "", word: `start ${name} <task>` }));
+    return [
+      ...(look?.repositories ?? []).map((name) => ({ name, says: "", word: `start ${name} <task>` })),
+      { name: "Clone one", says: "From GitHub, Azure DevOps or elsewhere", word: "clone <address>" },
+    ];
   if (item === "Update" && versions && "newest" in versions && versions.newest !== versions.mine)
     return [{ name: `Get ${versions.newest}`, says: `This server has ${versions.mine}`, word: "update" }];
   if (item === "Logs") return [{ name: "Read the last 200 lines", says: "", word: "logs" }];

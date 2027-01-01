@@ -567,7 +567,10 @@ export const USES: Record<string, readonly Use[]> = {
   "command-line": [...press("{command} · {leader} {space.command}")],
   "list-keys": [...press("J · K · G G · ⇧G", { at: "[data-nav-list]" })],
   "earlier-messages": [...press("{leader} {space.earlier}"), inside('[aria-label="Earlier messages"]')],
-  "your-own-server": [...click("Connect", '.kd-settings-page[aria-labelledby="kd-settings-server"]')],
+  "your-own-server": [
+    ...click("Connect", '.kd-settings-page[aria-labelledby="kd-settings-server"]'),
+    ...click("Run on …", ".kd-ctx"),
+  ],
   "pair-a-phone": [...click("Pair a phone")],
   "remove-a-phone": [...click("Remove…", '.kd-settings-page[aria-labelledby="kd-settings-phone"]')],
   settings: [

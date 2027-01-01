@@ -716,7 +716,8 @@ whole screen, and what you choose opens over it.
 
 `SV-window` and `SV-away` are the window with two sessions on a server named north, which can't be reached on the second. They
 are drawn over the build in Mocha and Latte on 2026-12-31, after direction *A · Beside your own*, which Snuffish picked that
-day for [#2862](https://github.com/snuffish-labs/moonvane/issues/2862).
+day for [#2862](https://github.com/snuffish-labs/moonvane/issues/2862). `SV-run` is home with *Run on north* picked in their menu. It is
+the build as it was on 2026-12-31, and follows `CL-new`, which draws the same for the cloud.
 
 `SV-add` and `SV-server` are Settings › Your server before and after you connect one. They are drawn over the build in Mocha and
 Latte on 2026-12-31, after direction *A · A page like the others*, which Snuffish picked that day for

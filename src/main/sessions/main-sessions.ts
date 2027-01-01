@@ -88,9 +88,10 @@ import {
   placeOfPast,
   repositoryIn,
   repositoryOf,
+  whereIs,
 } from "./repository.js";
 import type { AskedScope, Reviews } from "./review.js";
-import { NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
+import { inGit, NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
 import { hasWork, type SessionItem, type Sessions } from "./sessions.js";
 import { setupChecks } from "./setup-checks.js";
 import { unsentOf, type WaitingMessages } from "./waiting-messages.js";
@@ -168,6 +169,7 @@ const FOLDERS_RECENT = "folders:recent";
 const FOLDERS_DROPPED = "folders:dropped";
 const FOLDERS_READ = "folders:read";
 const FOLDERS_FILES = "folders:files";
+const OWN_SERVER_START = "own-server:start";
 const CLOUD_OPEN = "cloud:open";
 const CLOUD_LIST = "cloud:list";
 const CLOUD_SHOW = "cloud:show";
@@ -443,7 +445,7 @@ export interface MainSessionsDeps<
   makeChannel: () => { port1: Port; port2: Port };
   sessions: Sessions;
   /** The sessions on your own server, which the window lists beside those here. */
-  server: Pick<ServerSessions, "list" | "connectTab" | "stop" | "keyOf" | "mayHave">;
+  server: Pick<ServerSessions, "list" | "connectTab" | "stop" | "keyOf" | "mayHave" | "looksFor" | "startIn">;
   coordinators: Pick<
     Coordinators,
     "addFolder" | "of" | "start" | "atWork" | "takeBack" | "rules" | "addRule" | "removeRule"
@@ -1080,14 +1082,22 @@ export function serveSessions<
   handle(FOLDERS_READ, async (cwd) => {
     const folder = knownFolders.check(cwd, home);
     const [found, worktree, cloud] = await Promise.all([readAt(folder), worktreeFor(folder), readCloudStart(folder)]);
-    const read = { ...found, worktree };
+    const repository = inGit(folder) ? whereIs(folder).repository : null;
+    if (repository) server.looksFor(repository);
+    const read = { ...found, worktree, cloud, repository };
     const coordinator = coordinators.of(folder);
-    if (!coordinator) return { ...read, cloud };
+    if (!coordinator) return read;
     const its = itsFolders(coordinator).find((one) => repositoryIn(one) === repositoryIn(folder));
     const running = worksOf(sessions.list(), coordinator.id).filter(
       (s) => s.state === "starting" || s.state === "running",
     ).length;
-    return { ...read, cloud, coordinator: { folder: its ?? coordinator.cwd, running, ...coordinator.coordinator } };
+    return { ...read, coordinator: { folder: its ?? coordinator.cwd, running, ...coordinator.coordinator } };
+  });
+  handle(OWN_SERVER_START, (arg) => {
+    const { cwd, task, mode, model } = recordOf(arg);
+    if (typeof task !== "string" || task.trim() === "") throw new Error("A session on your server needs a task");
+    const { repository } = whereIs(knownFolders.check(cwd, home));
+    return server.startIn(repository, task, { mode: modeOf(mode), model: modelOf(model) });
   });
   handle(CLOUD_OPEN, async (arg) => {
     const { cwd, task } = recordOf(arg);

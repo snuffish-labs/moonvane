@@ -1,13 +1,32 @@
 // What the Library lists (plan LB5): the shelves main read, as groups of templates under tabs. No React.
 
+import { type MacroSet, NO_MACROS, parseAndValidateSurface, parseMacros, printSurface } from "@moonvane/dsl";
 import type { ShelfRef, Shelves, Template, TemplateRef } from "../../shared/templates.js";
 import { ageOf } from "../clock.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { folderName } from "../window/sessions.js";
-import { type ShelfTab, shelfTab, templateKey } from "./place.js";
+import { type KitTab, type ShelfTab, shelfTab, templateKey } from "./place.js";
 
-/** A template on its shelf. */
-export type Row = { at: TemplateRef; key: string; template: Template };
+/** A template on its shelf, with the macros of its kit, which its surface may use; none for one of your own. */
+export type Row = { at: TemplateRef; key: string; template: Template; macros: MacroSet };
+
+/** A kit's macros from the text main read of them; none while it has none, or its file has a mistake. */
+const macrosOf = (source: string | undefined): MacroSet =>
+  source === undefined ? NO_MACROS : parseMacros(source).macros;
+
+type Said = { severity: string; message: string };
+const firstError = (diagnostics: readonly Said[]) => diagnostics.find((d) => d.severity === "error");
+
+/**
+ * A surface's source with its kit's macros turned into primitives, as a session's host does before the window draws
+ * one, and without the data its file shows. As it is when that can't be done, so that the drawing says what is wrong
+ * with it.
+ */
+export function withMacros(source: string, macros: MacroSet): string {
+  if (macros.size === 0) return source;
+  const { surface, diagnostics } = parseAndValidateSurface(source, macros);
+  return surface && !firstError(diagnostics) ? printSurface(surface, {}) : source;
+}
 
 /** A shelf as the Library groups it: a project's kit, or your own. */
 export type Group = {
@@ -23,10 +42,10 @@ export type Group = {
   problems: string[];
 };
 
-const rowsOf = (at: ShelfRef, templates: readonly Template[]): Row[] =>
+const rowsOf = (at: ShelfRef, templates: readonly Template[], macros: MacroSet): Row[] =>
   templates.map((template) => {
     const ref = { ...at, file: template.file };
-    return { at: ref, key: templateKey(ref), template };
+    return { at: ref, key: templateKey(ref), template, macros };
   });
 
 /** The shelves with something to show, each project's in the order main lists them, then your own. */
@@ -39,12 +58,13 @@ export function groupsOf(shelves: Shelves): Group[] {
         const at: ShelfRef = { shelf: "project", folder: p.folder };
         return {
           ...{ at, tab: shelfTab(at), title: folderName(p.folder), name: folderName(p.folder) },
-          ...{ rows: rowsOf(at, p.templates), untrusted: !p.trusted, problems: p.problems },
+          ...{ untrusted: !p.trusted, problems: p.problems },
+          rows: rowsOf(at, p.templates, macrosOf(p.macrosSource)),
         };
       }),
     {
       ...{ at: own, tab: shelfTab(own), title: "Yours, in every project", name: "Yours" },
-      ...{ rows: rowsOf(own, shelves.own), untrusted: false },
+      ...{ rows: rowsOf(own, shelves.own, NO_MACROS), untrusted: false },
       problems: shelves.ownProblem === null ? [] : [shelves.ownProblem],
     },
   ];
@@ -79,4 +99,64 @@ export const usedAgo = (used: number | null, now: number): string =>
 export function problemText({ message, line, col }: NonNullable<Template["problem"]>): string {
   if (line === null) return message;
   return `Line ${line}${col === null ? "" : `, column ${col}`}: ${message}`;
+}
+
+/** A macro or a token of a kit: its name, and its params or its value as its row says them. */
+export type KitRow = {
+  key: string;
+  name: string;
+  says: string;
+  macro: { params: string[]; drawn: MacroDrawn } | null;
+};
+
+/** The macros or the tokens of one project's kit. */
+export type KitGroup = { folder: string; title: string; rows: KitRow[]; problems: string[] };
+
+/** What a macro draws, as a surface's source, or why it can't be drawn alone. */
+export type MacroDrawn = { source: string } | { why: string };
+
+/**
+ * What a macro draws: the source of a surface that holds it alone, turned into primitives, each param with its own
+ * name as its value, which says where the value goes. That makes no surface for a macro that needs more of a value
+ * than a name: a number, a list, or something to read inside (`$param.order.total`).
+ */
+function drawnBy(name: string, params: readonly string[], macros: MacroSet): MacroDrawn {
+  const call = [name, ...params.map((p) => `${p}=${JSON.stringify(p)}`)].join(" ");
+  const { surface, diagnostics } = parseAndValidateSurface(
+    `surface "macro" title=${JSON.stringify(name)} {\n  ${call}\n}`,
+    macros,
+  );
+  const error = firstError(diagnostics);
+  if (surface && !error) return { source: printSurface(surface, {}) };
+  return { why: error?.message ?? "It makes no surface." };
+}
+
+/** A project's macros or tokens with each project that has any, or whose file for them can't be read. */
+export function kitGroups(shelves: Shelves, kind: KitTab): KitGroup[] {
+  return shelves.projects.flatMap((p) => {
+    const key = (name: string) => `${kind}/${p.folder}/${name}`;
+    const macros = macrosOf(p.macrosSource);
+    const rows: KitRow[] =
+      kind === "macros"
+        ? p.macros.map(({ name, params }) => ({
+            key: key(name),
+            name,
+            says: params.join(", "),
+            macro: { params, drawn: drawnBy(name, params, macros) },
+          }))
+        : p.tokens.map(({ name, value }) => ({ key: key(name), name, says: value, macro: null }));
+    // What is wrong with the other file is said under the other tab.
+    const problems = p.problems.filter((text) => text.includes(`${kind}.kdl`));
+    return rows.length > 0 || problems.length > 0
+      ? [{ folder: p.folder, title: folderName(p.folder), rows, problems }]
+      : [];
+  });
+}
+
+/** The groups with the rows that hold every word of `query`, in their name, params or value. */
+export function kitShown(groups: readonly KitGroup[], query: string): KitGroup[] {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [...groups];
+  const holds = ({ name, says }: KitRow) => words.every((word) => `${name} ${says}`.toLowerCase().includes(word));
+  return groups.map((g) => ({ ...g, rows: g.rows.filter(holds) })).filter((g) => g.rows.length > 0);
 }
