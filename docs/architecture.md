@@ -1358,7 +1358,10 @@ The window gets the shelves from main (`templates:list`, `listShelves`): your ow
 Code worked in, as Settings › Projects has them (`MainSettings.projectFolders`). Main reads a kit only where
 `trustedFolders` has the fingerprint the folder's settings have now, for the folder or for it and its worktrees
 (`remembersTrust`); any other kit lists as not trusted, with none of its files read
-([decision 2795](decisions/2795-the-window-lists-a-kit-only-where-trust-is-remembered.md)). A template with an error is
+([decision 2795](decisions/2795-the-window-lists-a-kit-only-where-trust-is-remembered.md)). A template that MoonVane
+saves or moves to a project can make that kit, which changes the fingerprint. `keepingTrust` then has the trust that held
+right before hold on: it works out the new fingerprint before the write, so anything else that changed still asks
+([decision 2933](decisions/2933-trust-holds-over-the-first-template-moonvane-saves.md)). A template with an error is
 listed with what is wrong and where. `serveTemplates` watches the folders of the shelves it last listed and sends
 `templates:changed` when their files change, also outside MoonVane, 100 ms after the first of a run of changes.
 

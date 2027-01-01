@@ -149,7 +149,8 @@ export type Settings = {
   dockBounce: DockBounce;
   /**
    * Folders whose project settings the user trusted for good, by the fingerprint of those settings then (core's
-   * `trustFingerprint`); a session asks again once they change. Written from the trust card, never from the window.
+   * `trustFingerprint`), or two of them with a space between where MoonVane saved the first template since; a session asks
+   * again once they change. Written from the trust card and with that template, never by the window's own word.
    */
   trustedFolders: Record<string, string>;
   /** The use of a plan window, in percent, at which its meter turns amber; null warns only when the plan does. */

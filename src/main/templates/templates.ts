@@ -77,7 +77,7 @@ function heldBeforeKit(trusted: Readonly<Record<string, string>>, folder: string
 
 /**
  * Has `write` put one new template in the kit of `folder`, and returns its file's name. Where that makes the kit, a
- * trust that was remembered right before holds on (decision NNNN). Anything else that changed meanwhile asks again.
+ * trust that was remembered right before holds on (decision 2933). Anything else that changed meanwhile asks again.
  */
 export async function keepingTrust(
   folder: string,
