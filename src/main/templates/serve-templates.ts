@@ -2,12 +2,13 @@
 // Electron's side.
 
 import { existsSync, type FSWatcher, mkdtempSync, rmSync, watch, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   describeTemplate,
   duplicateTemplate,
   KIT_FILES,
+  listKit,
+  listOwn,
   moveTemplate,
   readTemplate,
   renameTemplate,
@@ -168,7 +169,8 @@ export function serveTemplates(deps: {
   );
   /** Puts what a template held in the system's trash, as a file of its name: the way back from a save over it. */
   const keep = (file: string) => async (held: string) => {
-    const dir = mkdtempSync(join(tmpdir(), "moonvane-template-"));
+    // In the profile, not the system's temp folder, which can be a disk of its own: Linux's trash takes nothing from one.
+    const dir = mkdtempSync(join(dirname(library), "template-"));
     try {
       writeFileSync(join(dir, file), held);
       await trash(join(dir, file));
@@ -176,13 +178,16 @@ export function serveTemplates(deps: {
       rmSync(dir, { recursive: true, force: true });
     }
   };
-  handle(
-    "templates:write",
-    change((dir, file, was, text) => {
-      const to = { was: textOf(was, "What the template held"), text: textOf(text, "A template's source") };
-      return writeTemplate(dir, file, to, keep(file));
-    }),
-  );
+  const write = change((dir, file, was, text) => {
+    const to = { was: textOf(was, "What the template held"), text: textOf(text, "A template's source") };
+    return writeTemplate(dir, file, to, keep(file));
+  });
+  handle("templates:write", async (ref, was, text) => {
+    await write(ref, was, text);
+    const at = refOf(ref);
+    const { templates } = at.shelf === "own" ? listOwn(library) : listKit(folder(at.folder));
+    return templates.find((t) => t.file === at.file)?.problem ?? null;
+  });
   handle(
     "templates:duplicate",
     change((dir, file, name) => duplicateTemplate(dir, file, textOf(name, "A template's name"))),

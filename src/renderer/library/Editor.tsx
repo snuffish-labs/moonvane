@@ -4,6 +4,7 @@
 import { type MacroSet, NO_MACROS } from "@moonvane/dsl";
 import { type KeyboardEvent, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
+import type { Template } from "../../shared/templates.js";
 import { Button } from "../../ui/components/Button.js";
 import { KeysFooter } from "../../ui/components/KeysFooter.js";
 import { isKey, useKeys } from "../bound-keys.js";
@@ -11,7 +12,7 @@ import { errorText } from "../error-text.js";
 import { shortPath } from "../window/sessions.js";
 import { Drawn } from "./Drawn.js";
 import type { TemplateEdit } from "./place.js";
-import { type Mistake, macrosAt, mistakesIn } from "./shelves.js";
+import { type Mistake, macrosAt, mistakesIn, problemText } from "./shelves.js";
 
 type Said = { text: string; failed: boolean };
 type Change = (to: TemplateEdit | null) => void;
@@ -125,12 +126,12 @@ function Picture(props: { edit: TemplateEdit; good: string | null; macros: Macro
   );
 }
 
-/** What Save says once the file is written. */
-const savedText = (mistakes: number): Said =>
-  mistakes === 0
+/** What Save says once the file is written, with what main found wrong with it. */
+const savedText = (problem: Template["problem"]): Said =>
+  problem === null
     ? { text: "Saved. What the file held before is in the trash.", failed: false }
     : {
-        text: `Saved with ${counted(mistakes)}: no surface starts from it until ${mistakes === 1 ? "it is" : "they are"} fixed. What the file held before is in the trash.`,
+        text: `Saved, with what the file held before in the trash. No surface can start from it now. ${problemText(problem)}`,
         failed: true,
       };
 
@@ -164,12 +165,12 @@ export function EditTemplate(props: { templates: TemplatesBridge; mac: boolean; 
     templates
       .write(edit.at, source.was, source.text)
       .then(
-        () => {
+        (problem) => {
           const now = latest.current;
           // What was written meanwhile stays, as a change that isn't saved yet.
           onEdit({ ...now, source: { was: source.text, text: now.source?.text ?? source.text } });
           saved();
-          setSaid(savedText(mistakes.length));
+          setSaid(savedText(problem));
         },
         (err: unknown) => setSaid({ text: `Couldn't save “${name}”: ${errorText(err)}`, failed: true }),
       )

@@ -26,7 +26,11 @@ const VIM: readonly string[] = ["leader", "hints", "command"] satisfies Shortcut
 
 /** What these act on is a text field you write in, so their keys come from inside one. */
 const WHILE_TYPING: readonly ShortcutId[] = [
-  ...(["handoff.save", "plan.save", "review.suggest", "write.markdown", "library.save"] as const),
+  "handoff.save",
+  "plan.save",
+  "review.suggest",
+  "write.markdown",
+  "library.save",
 ];
 
 /**

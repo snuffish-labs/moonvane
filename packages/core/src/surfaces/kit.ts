@@ -441,7 +441,7 @@ export function describeTemplate(dir: string, file: string, when: string | null)
 /**
  * Puts `text` in place of what the template `file` on the shelf `dir` holds, once `keep` has taken what it held: the
  * way back from the one change that writes over a template's source. Refuses a file that no longer holds `was`, which
- * someone changed since the caller read it.
+ * someone changed since the caller read it, also while `keep` was at it.
  */
 export async function writeTemplate(
   dir: string,
@@ -449,12 +449,18 @@ export async function writeTemplate(
   change: { was: string; text: string },
   keep: (held: string) => Promise<void>,
 ): Promise<void> {
-  const path = templatePath(dir, file);
-  const held = readFileSync(path, "utf8");
-  if (held !== change.was) throw new Error(`\`${file}\` changed since it was opened, so it is left as it is now`);
-  if (change.text === held) return;
-  await keep(held);
-  rewrite(path, change.text);
+  const { was } = change;
+  const check = () => {
+    if (readTemplate(dir, file) !== was)
+      throw new Error(`\`${file}\` changed since it was opened, so it is left as it is now`);
+  };
+  check();
+  // A text field gives every line the same ending, so the file's own is put back.
+  const text = was.includes("\r\n") ? change.text.replace(/\r?\n/g, "\r\n") : change.text;
+  if (text === was) return;
+  await keep(was);
+  check();
+  rewrite(templatePath(dir, file), text);
 }
 
 /** Copies the template `file` on the shelf `dir` to a new one there called `name`, and returns that one's file name. */

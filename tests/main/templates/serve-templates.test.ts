@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { trustFingerprint } from "@moonvane/core/folder-settings";
 import { afterEach, expect, it, vi } from "vitest";
 import { KnownFolders } from "../../../src/main/app/shell.js";
@@ -224,7 +224,7 @@ it("writes new source over a template, with what it held in the trash, and never
   const next = LATE.replace('text "Hi"', 'text "Late on Wednesday"');
   await expect(ask("templates:write", late, LATE, next)).rejects.toThrow("isn't a folder you picked");
   await list();
-  await ask("templates:write", late, LATE, next);
+  expect(await ask("templates:write", late, LATE, next)).toBeNull();
   expect(readFileSync(join(kit, "late-orders.kdl"), "utf8")).toBe(next);
   // The way back: what the file held, under its name.
   expect(readdirSync(trash)).toEqual(["late-orders.kdl"]);
@@ -246,6 +246,24 @@ it("writes new source over a template, with what it held in the trash, and never
   ).rejects.toThrow("only once you trust its project settings");
   expect(readFileSync(join(blog, ".moonvane/surfaces/posts.kdl"), "utf8")).toBe(SHIPS);
   expect(readdirSync(trash)).toEqual(["late-orders.kdl"]);
+});
+
+it("says what is wrong with source it wrote, by the macros of its kit, and with none on your own shelf", async () => {
+  const { library, shop, ask, list } = served();
+  await list();
+  const kit = join(shop, ".moonvane/surfaces");
+  writeFileSync(join(kit, "macros.kdl"), 'define "stat" params=["label"] { text $param.label }');
+  const late = { shelf: "project", folder: shop, file: "late-orders.kdl" };
+  const withMacro = 'surface "late" title="Late" {\n  stat label="Late"\n}';
+  expect(await ask("templates:write", late, LATE, withMacro)).toBeNull();
+  const wrong = withMacro.replace("stat label", "stat lable");
+  expect(await ask("templates:write", late, withMacro, wrong)).toMatchObject({ line: 2 });
+  expect(readFileSync(join(kit, "late-orders.kdl"), "utf8")).toBe(wrong);
+  const own = { shelf: "own", file: "ships.kdl" };
+  expect(await ask("templates:write", own, SHIPS, withMacro)).toMatchObject({ line: 2, col: 3 });
+  expect(readFileSync(join(library, "ships.kdl"), "utf8")).toBe(withMacro);
+  // The copies on their way to the trash are gone from the profile.
+  expect(readdirSync(dirname(library)).filter((name) => name.startsWith("template-"))).toEqual([]);
 });
 
 it("keeps both choices when you turn two templates off at once", async () => {

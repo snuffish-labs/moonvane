@@ -146,7 +146,7 @@ import type { ScheduleAsk, Schedules, TrustAsk } from "./schedule.js";
 import type { SentComment } from "./sent-comments.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
-import type { DraftDrawn, SaveAs, ShelfRef, Shelves, TemplateDraft, TemplateRef } from "./templates.js";
+import type { DraftDrawn, SaveAs, ShelfRef, Shelves, Template, TemplateDraft, TemplateRef } from "./templates.js";
 import type { Terminal, TerminalSize, ViewWord } from "./terminal.js";
 import type { TourMarks } from "./tour-marks.js";
 import type { Group, Target, Workspace } from "./workspaces.js";
@@ -366,8 +366,9 @@ export type TemplatesBridge = {
   /**
    * Puts `text` in place of a template's source, which held `was` when the window read it. What it held goes to the
    * system's trash first, under the file's name. Rejects, and leaves the file, when it holds something else by now.
+   * Source with a mistake is written too, and resolves with the mistake, which the window must show.
    */
-  write(at: TemplateRef, was: string, text: string): Promise<void>;
+  write(at: TemplateRef, was: string, text: string): Promise<Template["problem"]>;
   /** Copies a template to a new one on the same shelf, called `name`. Resolves with the new one's file name. */
   duplicate(at: TemplateRef, name: string): Promise<string>;
   /**

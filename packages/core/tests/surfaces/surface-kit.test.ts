@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { folderSettings } from "../../src/claude-code/folder-settings.js";
 import {
   describeTemplate,
@@ -506,6 +506,13 @@ describe("changing a template", () => {
       "`late-orders.kdl` changed since it was opened, so it is left as it is now",
     );
     expect(text(own, "late-orders.kdl")).toBe("theirs");
+    // Someone changes it while what it held is being kept.
+    const changing = async () => writeFileSync(join(own, "late-orders.kdl"), "theirs again");
+    await expect(writeTemplate(own, "late-orders.kdl", { was: "theirs", text: "mine" }, changing)).rejects.toThrow(
+      "`late-orders.kdl` changed since it was opened, so it is left as it is now",
+    );
+    expect(text(own, "late-orders.kdl")).toBe("theirs again");
+    writeFileSync(join(own, "late-orders.kdl"), "theirs");
     // The same text again writes nothing and keeps nothing.
     await writeTemplate(own, "late-orders.kdl", { was: "theirs", text: "theirs" }, keep);
     expect(kept).toHaveLength(2);
@@ -519,6 +526,16 @@ describe("changing a template", () => {
       "There is no template `gone.kdl`",
     );
     expect(readdirSync(own)).toEqual(["late-orders.kdl"]);
+  });
+
+  it("keeps the line endings of a file from Windows when its new source comes from a text field", async () => {
+    const was = late.replaceAll("\n", "\r\n");
+    const own = library({ "late-orders.kdl": was });
+    const keep = vi.fn(async () => {});
+    await writeTemplate(own, "late-orders.kdl", { was, text: late }, keep);
+    expect(keep).not.toHaveBeenCalled();
+    await writeTemplate(own, "late-orders.kdl", { was, text: late.replace('"Hi"', '"Late"') }, keep);
+    expect(text(own, "late-orders.kdl")).toBe(was.replace('"Hi"', '"Late"'));
   });
 
   it("copies it under another name, and leaves the first as it was", () => {

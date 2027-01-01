@@ -3970,7 +3970,7 @@ it("keeps what is written in the Library's editor while you are elsewhere", asyn
   await waitFor(async () => expect((await source()).value).toContain("surface"));
   const wrote = 'surface "late" title="Late orders" { text "Three were late on Wednesday" }';
   fireEvent.change(await source(), { target: { value: wrote } });
-  await click("Session b", sidebar());
+  await click(/^Session b/, sidebar());
   await waitFor(() => expect(screen.queryByRole("region", { name: "Library" })).toBeNull());
   await press("y", { ctrlKey: true, shiftKey: true });
   expect((await source()).value).toBe(wrote);

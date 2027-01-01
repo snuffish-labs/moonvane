@@ -11,6 +11,7 @@ import { LIBRARY_START, type TemplateEdit } from "../../../src/renderer/library/
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import type { TemplatesBridge } from "../../../src/shared/ipc.js";
 import type { Template } from "../../../src/shared/templates.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import { pressKey } from "../../helpers/press-key.js";
 import { rightClick } from "../../helpers/right-click.js";
 import { renderInApp, withCodeDrawings } from "../../helpers/surface-host.js";
@@ -84,7 +85,7 @@ describe("the Library's editor", () => {
       "Edit template · as its file has it",
     );
     expect(source().value).toBe(SHIPS);
-    expect(document.activeElement).toBe(source());
+    await waitFor(() => expect(document.activeElement).toBe(source()));
     expect(await within(picture()).findByText("Packed, then sent")).toBeTruthy();
     expect(picture().textContent).toContain("ships.kdl · follows the source as you type");
     expect(save().disabled).toBe(true);
@@ -120,7 +121,7 @@ describe("the Library's editor", () => {
   });
 
   it("names a mistake with its line, goes to it, and keeps the picture that could last be drawn", async () => {
-    await edit();
+    const templates = await edit();
     await within(picture()).findByText("Packed, then sent");
     const wrong = SHIPS.replace('  text "Packed, then sent"', '  text "Packed, then sent"\n  nonsense "y"');
     write(wrong);
@@ -132,10 +133,11 @@ describe("the Library's editor", () => {
     fireEvent.click(mistake);
     expect(document.activeElement).toBe(source());
     expect(source().selectionStart).toBe(wrong.indexOf('nonsense "y"'));
-    // Saved as it is, it says that no surface starts from it.
+    // Saved as it is, it says what main found wrong with it.
+    vi.spyOn(templates, "write").mockResolvedValue({ message: "Unknown primitive", line: 3, col: 3 });
     fireEvent.click(save());
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Saved with 1 mistake: no surface starts from it until it is fixed. What the file held before is in the trash.",
+      "Saved, with what the file held before in the trash. No surface can start from it now. Line 3, column 3: Unknown primitive",
     );
     write(SHIPS);
     await waitFor(() => expect(screen.getByRole("list", { name: "No mistakes" })).toBeTruthy());
@@ -182,6 +184,26 @@ describe("the Library's editor", () => {
     expect(source().value).toBe(mine);
     fireEvent.click(save());
     await waitFor(() => expect(screen.queryByText(/^The file changed outside MoonVane/)).toBeNull());
+    expect(await templates.read(ships)).toBe(mine);
+  });
+
+  it("answers to its keys' new keys alone when they are changed", async () => {
+    bindKeys({ "library.edit": "F7", "library.save": "Mod+Shift+U" });
+    const templates = shop();
+    renderInApp(<Library templates={templates} />, { settings: withCodeDrawings(true) });
+    await screen.findByRole("button", { name: "How an order ships" });
+    act(() => row("How an order ships").focus());
+    key("E");
+    expect(screen.queryByRole("textbox", { name: /^Source of / })).toBeNull();
+    key("F7");
+    await waitFor(() => expect(source().value).toBe(SHIPS));
+    const mine = SHIPS.replace("Packed, then sent", "Sent by bike");
+    write(mine);
+    key("Mod+S");
+    expect(save().disabled).toBe(false);
+    expect(save().textContent).toBe("SaveCtrl⇧U");
+    key("Mod+Shift+U");
+    await waitFor(() => expect(save().disabled).toBe(true));
     expect(await templates.read(ships)).toBe(mine);
   });
 

@@ -611,6 +611,8 @@ export function installBridge(data: BridgeData): void {
         sources[key] = text;
         // As the file's time does, which has the window read it again.
         alter(at, { changed: Date.now() });
+        // Only main reads the source for mistakes.
+        return null;
       }),
       duplicate: change((at, name) => {
         const file = free(at, name);
