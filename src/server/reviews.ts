@@ -56,5 +56,9 @@ export async function reviewsIn(state: string): Promise<ControlOpts["reviews"]> 
       // A word that gives nothing was still done.
       return (await does(id, given)) ?? null;
     },
+    stops() {
+      points.freezeForQuit();
+      return points.flushed();
+    },
   };
 }

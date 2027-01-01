@@ -61,6 +61,8 @@ export type HostControl = {
   /** MoonVane follows session `id`'s last turn, or no longer. */
   followed: (id: string, on: boolean) => void;
   asked: (ask: ServerAsk) => Promise<AskedOf>;
+  /** The server itself stops: keep what is on disk for sessions that will come back, and finish any write in flight. */
+  stops?: () => Promise<unknown>;
 };
 
 export type SessionServerOpts = {
@@ -163,6 +165,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
     line?.({ to: "pool", msg });
   };
   let ends = false;
+  let flushed: Promise<unknown> | undefined;
   let hearPool: Parameters<PoolParentPort["on"]>[1] = () => undefined;
 
   const drain = attachPoolPort(
@@ -171,19 +174,37 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
         if (msg.type === "exit") {
           sessions.delete(msg.id);
           // One that stops with the server comes back with it.
-          if (!ends) stays?.sessions.ended(msg.id);
-          control?.heard(msg.id);
+          if (!ends) {
+            stays?.sessions.ended(msg.id);
+            control?.heard(msg.id);
+          }
         }
         if (!stays || msg.type === "exit") say({ to: "pool", msg });
         else logs(msg);
       },
       on: (_event, fn) => (hearPool = fn),
     },
-    { pageOrigin, liveKey: "", runSession, mainClock, onDrainExit: (code = 0) => onEnd(code) },
+    {
+      pageOrigin,
+      liveKey: "",
+      runSession,
+      mainClock,
+      onDrainExit: (code = 0) => {
+        if (flushed !== undefined)
+          void flushed
+            .catch((err: unknown) =>
+              process.stderr.write(`moonvane: ${err instanceof Error ? err.message : String(err)}\n`),
+            )
+            .then(() => onEnd(code));
+        else onEnd(code);
+      },
+    },
   );
 
   const end = (reason: string): void => {
+    if (ends) return;
     ends = true;
+    flushed = control?.stops?.();
     drain(reason);
   };
 
