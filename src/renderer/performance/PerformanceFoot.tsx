@@ -4,7 +4,7 @@
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@ui-sdk/react/hover-card";
 import { AppWindow, TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { PerformanceBridge, Lane as Steps, Timeline } from "../../shared/performance.js";
+import type { PerformanceBridge, PerformanceWarning, Lane as Steps, Timeline } from "../../shared/performance.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { clockTime } from "../clock.js";
 import { Lane } from "./Lane.js";
@@ -27,6 +27,7 @@ export function PerformanceFoot(props: {
 }) {
   const { performance, sessions, onOpen, onError } = props;
   const [hour, setHour] = useState<Timeline | null>(null);
+  const [warnings, setWarnings] = useState<PerformanceWarning[]>([]);
   const [open, setOpen] = useState(false);
   // The card would lie over the view that a press leads to, also when it was about to open as you pressed.
   const pressed = useRef(false);
@@ -37,16 +38,26 @@ export function PerformanceFoot(props: {
     () => performance.hour(setHour, (err) => onError(`Couldn’t read what MoonVane uses: ${err.message}`)),
     [performance, onError],
   );
+  useEffect(
+    () =>
+      performance.warnings(setWarnings, () => {
+        setWarnings([]);
+      }),
+    [performance],
+  );
   if (!hour) return null;
   const lane = total([...Object.values(hour.parts), ...Object.values(hour.sessions)], hour.steps);
   const last = lane.findLast((its) => its !== null);
   if (!last) return null;
+  const warn = warnings[0];
+  const warnLabel = warn ? `, warning: ${warn.name}` : "";
   return (
     <HoverCard open={open} onOpenChange={(to) => setOpen(to && !pressed.current)}>
       <HoverCardTrigger
         render={<button type="button" />}
         className="kd-performance-foot"
-        aria-label={`Performance: CPU ${percent(last.cpu)}, ${size(last.mb)}`}
+        data-warning={warn ? "true" : undefined}
+        aria-label={`Performance: CPU ${percent(last.cpu)}, ${size(last.mb)}${warnLabel}`}
         onPointerEnter={again}
         onPointerLeave={again}
         onFocus={again}
@@ -59,6 +70,7 @@ export function PerformanceFoot(props: {
         }}
       >
         <span className="kd-performance-foot-cpu">
+          {warn && <TriangleAlert className="kd-performance-foot-warn" aria-hidden="true" />}
           <span className="kd-performance-foot-name">CPU </span>
           {percent(last.cpu)}
         </span>
@@ -66,7 +78,7 @@ export function PerformanceFoot(props: {
         <span>{size(last.mb)}</span>
       </HoverCardTrigger>
       <HoverCardContent className="kd-performance-card" side="right" align="end" sideOffset={4}>
-        <Card hour={hour} sessions={sessions} />
+        <Card hour={hour} sessions={sessions} warnings={warnings} />
       </HoverCardContent>
     </HoverCard>
   );
@@ -75,7 +87,15 @@ export function PerformanceFoot(props: {
 /** The height of a curve that has no scale beside it: a core at least, so that next to nothing stays low. */
 const mostOf = (lane: Steps) => Math.max(1, ...lane.map((its) => its?.cpu ?? 0));
 
-function Card({ hour, sessions }: { hour: Timeline; sessions: readonly (Runs & { ring: RingState })[] }) {
+function Card({
+  hour,
+  sessions,
+  warnings,
+}: {
+  hour: Timeline;
+  sessions: readonly (Runs & { ring: RingState })[];
+  warnings: readonly PerformanceWarning[];
+}) {
   const now = hour.from + hour.step * hour.steps;
   const latest = Math.max(...[...Object.values(hour.parts)].map((lane) => lane.findLastIndex((its) => its !== null)));
   const { sessions: rows, parts } = rowsOf(hour, null, hour.from + latest * hour.step, sessions);
@@ -87,6 +107,8 @@ function Card({ hour, sessions }: { hour: Timeline; sessions: readonly (Runs & {
   const own = { lane: total(Object.values(hour.parts), hour.steps), used: sum(parts.map(({ used }) => used)) };
   const slow = hour.slow.at(-1);
   const words = slow && slowWords(slow);
+  const warn = warnings[0];
+  const warnSession = warn ? (sessions.find((s) => s.link === warn.session)?.name ?? "a session") : null;
   const line = (key: string, icon: ReactNode, name: string, { lane, used }: Pick<Row, "lane" | "used">) => (
     <li key={key}>
       {icon}
@@ -117,6 +139,15 @@ function Card({ hour, sessions }: { hour: Timeline; sessions: readonly (Runs & {
         )}
       </ul>
       <ul>{line("own", <AppWindow aria-hidden="true" />, "MoonVane itself", own)}</ul>
+      {warn && (
+        <p className="kd-performance-card-slow">
+          <TriangleAlert aria-hidden="true" />
+          <span>
+            {warn.name} {warn.kind === "cpu" ? `at ${percent(warn.cpu)} CPU` : `at ${size(warn.mb)}`}
+            <small>in {warnSession}, press to inspect or stop</small>
+          </span>
+        </p>
+      )}
       {slow && words && (
         <p className="kd-performance-card-slow">
           <TriangleAlert aria-hidden="true" />

@@ -636,6 +636,16 @@ export const THE_APP: FeatureGroup = {
       },
     },
     {
+      id: "stop-a-runaway-process",
+      name: "Stop a runaway process",
+      does: "Warns when a session's child process stays at high CPU or keeps growing in memory, and lets you stop it from Performance while Claude Code stays running.",
+      wayIn:
+        "The warning strip over Performance's lanes, the Stop button or right-click menu on a session's child process, or the warning on the sidebar's Performance line.",
+      place: "performance",
+      noDemonstration:
+        "Warnings appear only when a session's child process stays over the CPU or memory limit across readings.",
+    },
+    {
       id: "newer-build",
       name: "A newer build",
       does: "Says when there is a newer MoonVane, what is new in it and where to download it.",

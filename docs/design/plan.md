@@ -229,9 +229,9 @@ from Ideas by Snuffish on 2027-01-01; tracking issue [#2997](https://github.com/
 
 - ✓ **PG2.** Main-side child-process termination (scoped strictly to session PIDs) and sustained CPU / growing memory detector.
 
-- **PG3.** Stop-process control and high-usage warning in Performance and the sidebar footer.
+- ✓ **PG3.** Stop-process control and high-usage warning in Performance and the sidebar footer.
 
-- **PG4.** Guide, Tour row and visual board comparison.
+- ✓ **PG4.** Guide, Tour row and visual board comparison.
 
 ## Ideas
 

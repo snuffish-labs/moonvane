@@ -381,3 +381,70 @@ it("names those that are busiest now, not over the hour", async () => {
   expect(await screen.findByText("late", undefined, { timeout: 3000 })).toBeTruthy();
   expect(screen.getByText("1 other session, 100 MB")).toBeTruthy();
 });
+
+it("shows a high-usage warning strip over the lanes and stops the child process after confirmation", async () => {
+  const stopProcess = vi.fn(async () => undefined);
+  const warning = {
+    session: sessions[0]?.link ?? "cart",
+    pid: 4242,
+    name: "vitest",
+    kind: "cpu" as const,
+    cpu: 1.85,
+    mb: 640,
+    forMs: 180_000,
+  };
+  renderInApp(
+    <View
+      performance={bridge({
+        warnings: (fn) => {
+          fn([warning]);
+          return () => undefined;
+        },
+        stopProcess,
+      })}
+    />,
+  );
+  await screen.findByText(/vitest has used 185 % CPU for 3 min/);
+  fireEvent.click(screen.getByRole("button", { name: "Stop process…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Stop vitest?" });
+  expect(dialog.textContent).toContain("PID 4242");
+  expect(dialog.textContent).toContain("Claude Code stays running");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Stop process" }));
+  await waitFor(() => expect(stopProcess).toHaveBeenCalledExactlyOnceWith(warning.session, 4242));
+});
+
+it("shows a Stop button only on live stoppable child processes and highlights PerformanceFoot on warnings", async () => {
+  const sessionLink = sessions[0]?.link ?? "cart";
+  const liveNow = {
+    ...usedNow,
+    processes: [
+      { of: sessionLink, name: "Claude Code", cpu: 0.2, mb: 300, pid: 100 },
+      { of: sessionLink, name: "vitest", cpu: 1.4, mb: 500, pid: 555, stoppable: true as const },
+    ],
+  };
+  const stopProcess = vi.fn(async () => undefined);
+  renderInApp(<View performance={bridge({ now: vi.fn(async () => liveNow), stopProcess })} />);
+  const sessionBtn = await screen.findByRole("button", { name: sessions[0]?.name ?? "Cart total rounding" });
+  fireEvent.click(sessionBtn);
+  press("o");
+  const stopBtn = await screen.findByRole("button", { name: "Stop vitest" });
+  expect(screen.queryByRole("button", { name: "Stop Claude Code" })).toBeNull();
+  fireEvent.click(stopBtn);
+  const dialog = await screen.findByRole("dialog", { name: "Stop vitest?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Stop process" }));
+  await waitFor(() => expect(stopProcess).toHaveBeenCalledExactlyOnceWith(sessionLink, 555));
+
+  cleanup();
+  renderInApp(
+    <Foot
+      performance={bridge({
+        warnings: (fn) => {
+          fn([{ session: sessionLink, pid: 555, name: "vitest", kind: "cpu", cpu: 1.4, mb: 500, forMs: 120_000 }]);
+          return () => undefined;
+        },
+      })}
+    />,
+  );
+  const footBtn = screen.getByRole("button", { name: /warning: vitest/ });
+  expect(footBtn.getAttribute("data-warning")).toBe("true");
+});

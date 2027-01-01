@@ -2817,6 +2817,7 @@ function App({ views }: { views: SessionViews }) {
   // One asked for while the page loaded comes as this subscribes, too early to draw at once.
   useEffect(() => bridge().settings.onOpen(() => queueMicrotask(openSettings)), [openSettings]);
   useEffect(() => bridge().onOpenTour(() => queueMicrotask(openTour)), [openTour]);
+  useEffect(() => bridge().performance.onOpen(() => queueMicrotask(() => go({ view: "performance" }))), [go]);
   const newerBuild = useNewerBuild(now, setNotice);
   const runs = useRuns(entries, sessions);
   const scheduled = useScheduled(now, setNotice);

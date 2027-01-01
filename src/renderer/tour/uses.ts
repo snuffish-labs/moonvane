@@ -613,6 +613,7 @@ export const USES: Record<string, readonly Use[]> = {
   "usage-meters": [inside(".kd-usage-trigger, .kd-usage")],
   "at-the-limit": [inside(".kd-limit-banner")],
   performance: [...click("Performance: CPU", SIDEBAR), ...click("Performance", MORE), inside(".kd-performance")],
+  "stop-a-runaway-process": [...click("Stop process…", ".kd-performance"), ...click("Stop", ".kd-performance")],
   "newer-build": [inside(".kd-newer, .kd-newer-about")],
   "send-feedback": [...press("{window.feedback}", { menu: true }), ...press("{leader} {space.feedback}")],
   zoom: [...press("⌘+ · ⌘= · ⌘− · ⌘-", { menu: true })],

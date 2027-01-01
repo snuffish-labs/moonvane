@@ -18,6 +18,7 @@ import type { ShortcutId } from "../../shared/default-keys.js";
 import { keyOf } from "../../shared/key-map.js";
 import {
   type PerformanceBridge,
+  type PerformanceWarning,
   type SlowMoment,
   SPANS,
   type Span,
@@ -27,7 +28,7 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import type { KeyHint } from "../../ui/components/KeysFooter.js";
-import type { MenuAction } from "../../ui/components/Menu.js";
+import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { isAside, layerOpen } from "../../ui/sheet-open.js";
 import { actOf, type Chips, useKeys } from "../bound-keys.js";
@@ -53,6 +54,7 @@ import {
   stepOf,
   sum,
 } from "./rows.js";
+import { StopProcessSheet, type StopTarget } from "./StopProcessSheet.js";
 import { type Asked, taskOf, timeOf } from "./task.js";
 import "./performance.css";
 
@@ -113,6 +115,7 @@ const ifFailed = (last: Timeline | null) => (last ? null : AGAIN_MS);
 function useUse(performance: PerformanceBridge, span: Span) {
   const [read, setRead] = useState<{ span: Span; timeline: Timeline } | null>(null);
   const [now, setNow] = useState<UsedBy | null>(null);
+  const [warnings, setWarnings] = useState<PerformanceWarning[]>([]);
   const [recordFails, setRecordFails] = useState<string | null>(null);
   const [nowFails, setNowFails] = useState<string | null>(null);
   const [readings, setReadings] = useState(0);
@@ -125,6 +128,13 @@ function useUse(performance: PerformanceBridge, span: Span) {
       () => undefined,
     );
   }, [performance, each]);
+  useEffect(
+    () =>
+      performance.warnings(setWarnings, () => {
+        setWarnings([]);
+      }),
+    [performance],
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new reading is a reason to read the record again.
   const readRecord = useCallback(() => performance.timeline(span), [performance, span, readings]);
   const keepRecord = useCallback((timeline: Timeline) => setRead({ span, timeline }), [span]);
@@ -134,7 +144,7 @@ function useUse(performance: PerformanceBridge, span: Span) {
   const error =
     (recordFails && `Couldn’t read the record: ${recordFails}`) ||
     (nowFails && `Couldn’t read what is used now: ${nowFails}`);
-  return { timeline: read?.span === span ? read.timeline : null, now, error };
+  return { timeline: read?.span === span ? read.timeline : null, now, warnings, error };
 }
 
 /** Where the lanes are in the list, for what lies over all of them. */
@@ -248,6 +258,27 @@ function useImprove(performance: PerformanceBridge, to: Improve) {
   return { failed, improve };
 }
 
+/** Manages stopping a session's child process behind confirmation. */
+function useStopProcess(performance: PerformanceBridge) {
+  const [target, setTarget] = useState<StopTarget | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const [stopError, setStopError] = useState<string | null>(null);
+  const confirm = async () => {
+    if (!target || stopping) return;
+    setStopping(true);
+    setStopError(null);
+    try {
+      await performance.stopProcess(target.session, target.pid);
+      setTarget(null);
+    } catch (err) {
+      setStopError(errorText(err));
+      setTarget(null);
+    }
+    setStopping(false);
+  };
+  return { target, setTarget, stopping, stopError, confirm };
+}
+
 /** One process says nothing that its row doesn't. */
 const opens = (row: Row | undefined): boolean => row !== undefined && row.processes.length > 1;
 /** What opens a row to its processes, or closes it. */
@@ -266,7 +297,8 @@ export function PerformanceView(props: {
   const { performance, sessions, at, onAt, onSession } = props;
   const { starting } = props.improving;
   const { failed, improve } = useImprove(performance, props.improving);
-  const { timeline, now, error } = useUse(performance, at.span);
+  const { timeline, now, warnings, error } = useUse(performance, at.span);
+  const stop = useStopProcess(performance);
   const view = useRef<HTMLElement>(null);
   const list = () => view.current?.querySelector(".kd-performance-lanes");
   /** Whether a row had the focus as ⇥ took you to another time. */
@@ -364,24 +396,14 @@ export function PerformanceView(props: {
         <HelpMark part="performance.improve" />
       </header>
       <div className="kd-performance-main">
-        {error && (
-          <p className="kd-performance-error" role="alert">
-            {error}
-          </p>
-        )}
-        {failed && (
-          <p className="kd-performance-error" role="alert">
-            Couldn’t start a session: {failed}
-          </p>
-        )}
-        {starting && (
-          <p className="kd-performance-note" role="status">
-            Starting a session in your checkout of MoonVane…
-          </p>
-        )}
-        {slow && <Slow moment={slow} starting={starting} onImprove={improveIt} />}
+        <PerformanceNotices
+          {...{ error, failed, starting, warnings, sessions, slow }}
+          stopError={stop.stopError}
+          onStop={stop.setTarget}
+          onImprove={improveIt}
+        />
         {timeline ? (
-          <Lanes {...{ timeline, rows, sessions, picked, at, index, change, goTo, onSession }}>
+          <Lanes {...{ timeline, rows, sessions, picked, at, index, change, goTo, onSession, onStop: stop.setTarget }}>
             {noteOf(timeline, all, cut, props.now, at.memory)}
           </Lanes>
         ) : (
@@ -389,11 +411,59 @@ export function PerformanceView(props: {
         )}
       </div>
       <HelpKeys hints={hintsOf(chips, picked, (timeline?.slow.length ?? 0) > 0, at.memory)} />
+      {stop.target && (
+        <StopProcessSheet
+          target={stop.target}
+          stopping={stop.stopping}
+          onConfirm={() => void stop.confirm()}
+          onClose={() => stop.setTarget(null)}
+        />
+      )}
     </section>
   );
 }
 
 const mostMb = (rows: readonly Row[]) => Math.max(250, ...rows.flatMap(({ lane }) => lane.map((its) => its?.mb ?? 0)));
+
+function PerformanceNotices(props: {
+  error: string | false | null;
+  failed: string | null;
+  stopError: string | null;
+  starting: boolean;
+  warnings: readonly PerformanceWarning[];
+  sessions: readonly Session[];
+  slow: SlowMoment | undefined;
+  onStop: (target: StopTarget) => void;
+  onImprove: () => void;
+}) {
+  const { error, failed, stopError, starting, warnings, sessions, slow, onStop, onImprove } = props;
+  return (
+    <>
+      {error && (
+        <p className="kd-performance-error" role="alert">
+          {error}
+        </p>
+      )}
+      {failed && (
+        <p className="kd-performance-error" role="alert">
+          Couldn’t start a session: {failed}
+        </p>
+      )}
+      {stopError && (
+        <p className="kd-performance-error" role="alert">
+          Couldn’t stop process: {stopError}
+        </p>
+      )}
+      {starting && (
+        <p className="kd-performance-note" role="status">
+          Starting a session in your checkout of MoonVane…
+        </p>
+      )}
+      {warnings.length > 0 && <WarningStrip warnings={warnings} sessions={sessions} onStop={onStop} />}
+      {slow && <Slow moment={slow} starting={starting} onImprove={onImprove} />}
+    </>
+  );
+}
 
 /** With seconds where a step is less than a minute, so that each has a time of its own. */
 const timeOfLine = ({ step }: Timeline, cut: number, now: number) =>
@@ -413,6 +483,38 @@ function noteOf(timeline: Timeline, rows: readonly Row[], cut: number | null, no
   ].join(" ");
 }
 
+/** Warning strip over the lanes when a session child process stays over CPU or memory thresholds. */
+function WarningStrip(props: {
+  warnings: readonly PerformanceWarning[];
+  sessions: readonly Session[];
+  onStop: (target: StopTarget) => void;
+}) {
+  const { warnings, sessions, onStop } = props;
+  const top = warnings[0];
+  if (!top) return null;
+  const sessionName = sessions.find((s) => s.link === top.session)?.name ?? "a session";
+  const mins = Math.max(1, Math.round(top.forMs / 60_000));
+  const what =
+    top.kind === "cpu"
+      ? `${top.name} has used ${percent(top.cpu)} CPU for ${mins} min`
+      : `${top.name} memory reached ${size(top.mb)} and keeps climbing`;
+  const more = warnings.length > 1 ? ` (+${warnings.length - 1} more)` : "";
+  return (
+    <div className="kd-performance-warning" role="status">
+      <TriangleAlert aria-hidden="true" />
+      <p>
+        <b>{what}</b> in {sessionName} (PID {top.pid}){more}.
+      </p>
+      <Button
+        variant="secondary"
+        onClick={() => onStop({ session: top.session, sessionName, pid: top.pid, name: top.name })}
+      >
+        Stop process…
+      </Button>
+    </div>
+  );
+}
+
 /** The rows with their lanes, and what lies over all of them. */
 function Lanes(props: {
   timeline: Timeline;
@@ -425,10 +527,11 @@ function Lanes(props: {
   change: Change;
   goTo: (step: number) => void;
   onSession: (id: string) => void;
+  onStop: (target: StopTarget) => void;
   /** What stands under the lanes. */
   children: string;
 }) {
-  const { timeline, rows, sessions, picked, at, index, change, goTo, onSession, children } = props;
+  const { timeline, rows, sessions, picked, at, index, change, goTo, onSession, onStop, children } = props;
   const list = useRef<HTMLDivElement>(null);
   const lanes = useLanes(list, rows.sessions.length + rows.parts.length > 0);
   const of = at.memory ? "mb" : "cpu";
@@ -442,6 +545,7 @@ function Lanes(props: {
   const onPress = (e: MouseEvent) => {
     const box = list.current?.getBoundingClientRect();
     if (!lanes || !box || !(e.target instanceof Element) || !e.target.closest(".kd-list-row")) return;
+    if (e.target.closest(".kd-performance-stop-btn")) return;
     const share = (e.clientX - box.left - lanes.left) / lanes.width;
     if (share >= 0 && share <= 1) goTo(Math.round(share * (timeline.steps - 1)));
   };
@@ -464,7 +568,7 @@ function Lanes(props: {
                   {its.map((row) => (
                     <OneRow
                       key={row.key}
-                      {...{ row, laneOf, change, onSession }}
+                      {...{ row, laneOf, change, onSession, onStop }}
                       session={sessions.find(({ id }) => id === row.session)}
                       picked={row === picked}
                       open={at.open === row.key && opens(row)}
@@ -490,8 +594,9 @@ function OneRow(props: {
   change: Change;
   onToggle: () => void;
   onSession: (id: string) => void;
+  onStop: (target: StopTarget) => void;
 }) {
-  const { row, session, picked, open, laneOf, change, onToggle, onSession } = props;
+  const { row, session, picked, open, laneOf, change, onToggle, onSession, onStop } = props;
   const chips = useKeys();
   const pick = () => change({ picked: row.key });
   // A part of MoonVane has nowhere to go, so ↵ opens what it is made of.
@@ -522,7 +627,15 @@ function OneRow(props: {
             <span className="kd-performance-name">{row.name}</span> <Chevron open={open} />
           </>
         ),
-        body: open ? <Processes rows={row.processes} laneOf={laneOf} /> : null,
+        body: open ? (
+          <Processes
+            rows={row.processes}
+            laneOf={laneOf}
+            sessionLink={session?.link}
+            sessionName={row.name}
+            onStop={onStop}
+          />
+        ) : null,
       })}
       {...(session && {
         menu: {
@@ -604,21 +717,68 @@ function Axis(props: {
   );
 }
 
-function Processes(props: { rows: readonly ProcessRow[]; laneOf: (row: ProcessRow) => ReactNode }) {
+function ProcessItem(props: {
+  row: ProcessRow;
+  laneOf: (row: ProcessRow) => ReactNode;
+  target: StopTarget | null;
+  onStop: (target: StopTarget) => void;
+}) {
+  const { row, laneOf, target, onStop } = props;
+  const rowContent = (
+    <li className="kd-list-row">
+      <span />
+      <span className="kd-performance-process">
+        <span className="kd-performance-process-name">{row.name}</span>
+        {target && (
+          <Button
+            variant="quiet"
+            className="kd-performance-stop-btn"
+            aria-label={`Stop ${row.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onStop(target);
+            }}
+          >
+            Stop
+          </Button>
+        )}
+      </span>
+      <span>{laneOf(row)}</span>
+      {cells(row.used).map((cell, i) => (
+        <span key={COLUMNS[i + 1]?.name} className="kd-list-cell" data-numeric="true">
+          {cell}
+        </span>
+      ))}
+    </li>
+  );
+  if (!target) return rowContent;
+  return (
+    <ContextMenu
+      top={{ kind: "title", title: row.name, at: `PID ${target.pid}` }}
+      groups={[[{ label: "Stop process…", destructive: true, onSelect: () => onStop(target) }]]}
+    >
+      {rowContent}
+    </ContextMenu>
+  );
+}
+
+function Processes(props: {
+  rows: readonly ProcessRow[];
+  laneOf: (row: ProcessRow) => ReactNode;
+  sessionLink: string | undefined;
+  sessionName: string;
+  onStop: (target: StopTarget) => void;
+}) {
+  const { rows, laneOf, sessionLink, sessionName, onStop } = props;
   return (
     <ul className="kd-performance-processes">
-      {props.rows.map((row) => (
-        <li key={row.name} className="kd-list-row">
-          <span />
-          <span className="kd-performance-process">{row.name}</span>
-          <span>{props.laneOf(row)}</span>
-          {cells(row.used).map((cell, i) => (
-            <span key={COLUMNS[i + 1]?.name} className="kd-list-cell" data-numeric="true">
-              {cell}
-            </span>
-          ))}
-        </li>
-      ))}
+      {rows.map((row) => {
+        const target =
+          sessionLink && row.stoppable && row.pid !== undefined
+            ? { session: sessionLink, sessionName, pid: row.pid, name: row.name }
+            : null;
+        return <ProcessItem key={row.name} row={row} laneOf={laneOf} target={target} onStop={onStop} />;
+      })}
     </ul>
   );
 }

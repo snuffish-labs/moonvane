@@ -46,6 +46,19 @@ The repository is public. The readings name the programs your sessions ran, so t
 and kinds of processes on GitHub, never the names, folders or commands of your other projects. Read its pull request with
 that in mind.
 
+## Stop a runaway process
+
+When a child process started by a session (such as a test runner or build) stays at high CPU or keeps growing in memory
+across readings, MoonVane highlights the sidebar's Performance line and shows a warning strip over Performance's lanes.
+When MoonVane is out of sight and notifications are on (outside quiet hours), it also sends one OS notification per
+process; clicking it opens Performance without adding to Needs you.
+
+1. Open Performance from the sidebar's line or the notification.
+2. Press **Stop process…** in the warning strip, or open a session's row (O) and press **Stop** (or right-click the
+   process and choose **Stop process…**).
+3. Check the process name, PID and session in the confirmation sheet, then press **Stop process**. MoonVane sends
+   `SIGTERM` to that child process only; Claude Code stays running in the session.
+
 ## Ask about it in any session
 
 The record is a file for each day in the `performance` folder of the [profile](../reference/profile.md#performance), so
