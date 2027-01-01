@@ -112,7 +112,7 @@ it("makes a draft from a template with its example data, and has one draft for e
   const s = served();
   const id = await s.edit(s.own("late-orders.kdl"));
   expect(await s.list()).toMatchObject([
-    { id, asked: "", title: "Late", drawn: true, of: s.own("late-orders.kdl"), problem: null },
+    { id, asked: "", title: "Late orders by week", drawn: true, of: s.own("late-orders.kdl"), problem: null },
   ]);
   expect(await s.dslOf(id)).toBe(LATE);
 
@@ -130,6 +130,34 @@ it("makes a draft from a template with its example data, and has one draft for e
   await expect(s.edit(s.own("gone.kdl"))).rejects.toThrow("There is no template `gone.kdl`");
   // The template is as it was until the draft is saved.
   expect(s.text(s.library, "late-orders.kdl")).toBe(LATE);
+});
+
+it("tells a draft in which nothing was changed or asked yet from a change", async () => {
+  const s = served();
+  const id = await s.edit(s.own("late-orders.kdl"));
+  const untouched = async () => (await s.list())[0]?.untouched;
+  expect(await untouched()).toBe(true);
+  await s.write(id, LATE.replace("late.", "late, and why."));
+  expect(await untouched()).toBe(false);
+  await s.write(id, LATE);
+  expect(await untouched()).toBe(true);
+  await s.ask("template-drafts:talk", id, s.shop, "Mark the worst week");
+  expect(await untouched()).toBe(false);
+});
+
+it("gives the window the macros a change may use, and none of a kit that isn't read", async () => {
+  const s = served();
+  const macrosOf = async (id: string) =>
+    ((await s.ask("template-drafts:read", id)) as { macros: string | null }).macros;
+  expect(await macrosOf(await s.edit(s.own("late-orders.kdl")))).toBeNull();
+  await s.shelvesNow();
+  const rows = await s.edit(s.project("rows.kdl"));
+  expect(await macrosOf(rows)).toBe(MACROS);
+  writeFileSync(join(s.kit, "macros.kdl"), "define {");
+  expect(await macrosOf(rows)).toBeNull();
+  writeFileSync(join(s.kit, "macros.kdl"), MACROS);
+  delete s.trusts[s.shop];
+  expect(await macrosOf(rows)).toBeNull();
 });
 
 it("has a change and the template it is of after a quit, and saves it then", async () => {

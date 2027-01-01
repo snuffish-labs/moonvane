@@ -828,9 +828,9 @@ function ShelfView(
   const chips = useKeys(mac);
   const { shelf, shownIn, rows, shown, kit, macro, showAs, drawn } = where;
   const sources = useSources(templates, drawn);
-  const { edit } = maker.drafts;
   const acts = useTemplateActs({
-    ...{ templates, shelves, read, chips, mac, use, edit, onEdit, onPicked },
+    ...{ templates, shelves, read, chips, mac, use, onEdit, onPicked },
+    edit: (at) => maker.drafts.edit(at),
     onDone: toPicked,
   });
   const act = shown ? acts.actsOf(shown) : null;

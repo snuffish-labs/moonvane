@@ -469,7 +469,7 @@ export function MakeTemplate(props: {
             onWords={talk.setWords}
             offers={mistakes.slice(0, 1).map((one) => fixOf(one, source.text))}
             onAsk={talk.ask}
-            begins={talk.begins}
+            begins={talk.begins && !of}
             error={talk.error}
             onSession={talk.show}
           />

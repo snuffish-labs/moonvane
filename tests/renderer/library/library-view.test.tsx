@@ -432,7 +432,7 @@ describe("the Library", () => {
     await open();
     const menu = await rightClick(row("Open questions"), /Open questions/);
     expect(menu.rows).toEqual([
-      ...["Use in a new session↵", "RenameF2", "Duplicate", "Move to shop-web"],
+      ...["Use in a new session↵", "EditE", "RenameF2", "Duplicate", "Move to shop-web"],
       ...["Don't tell Claude of it", "DeleteCtrl⌫"],
     ]);
     menu.pick(/Move to shop-web/);

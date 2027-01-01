@@ -153,12 +153,23 @@ describe("the stage's Templates tab", () => {
   it("has a right-click menu on a card, which also uses it in a new session", async () => {
     const { templates, startNew, onUsed } = tab();
     const menu = await rightClick(await card("How an order ships"), /How an order ships/);
-    expect(menu.rows).toEqual(["Use here↵", "Use in a new session"]);
+    expect(menu.rows).toEqual(["Use here↵", "Use in a new session", "Edit"]);
     menu.pick(/Use in a new session/);
     await waitFor(() => expect(templates.used).toHaveBeenCalledTimes(1));
     expect(startNew.mock.calls[0]?.[0]).toContain("Start a surface from my template “How an order ships”.");
     // This session's stage stays on the templates: nothing comes to it.
     expect(onUsed).not.toHaveBeenCalled();
+  });
+
+  it("opens a template to change it from its menu, and says why it couldn't", async () => {
+    const { onEdit } = tab();
+    onEdit.mockRejectedValueOnce(new Error("There is no template `how-an-order-ships.kdl`"));
+    const menu = await rightClick(await card("How an order ships"), /How an order ships/);
+    menu.pick(/^Edit/);
+    expect(onEdit).toHaveBeenCalledWith({ shelf: "project", folder: SHOP, file: "how-an-order-ships.kdl" });
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't open How an order ships to change it: There is no template `how-an-order-ships.kdl`",
+    );
   });
 
   it("never runs a drawing with code for a picture, and says why the card has none", async () => {
@@ -301,6 +312,14 @@ describe("the Templates tab of a session in a worktree", () => {
       ["Only on late-orders", ["How an order ships"]],
       ["shop-web", ["How an order ships"]],
     ]);
+  });
+
+  it("has no Edit for one that only the branch has, which gets no draft", async () => {
+    tab({ cwd: TREE, shelves: inTree({ here: [late, ships], theirs: [ships], shared: [ships.file] }) });
+    const ours = await rightClick(await card("Late orders by week"), /Late orders by week/);
+    expect(ours.rows).toEqual(["Use here↵", "Use in a new session"]);
+    const shared = await rightClick(await card("How an order ships"), /How an order ships/);
+    expect(shared.rows).toContain("Edit");
   });
 
   it("names the worktree when it is on no branch", async () => {

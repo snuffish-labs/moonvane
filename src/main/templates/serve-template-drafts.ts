@@ -105,13 +105,14 @@ export function serveTemplateDrafts(deps: {
   };
   /** The text of the macros the template `at` may use; null without any. */
   const macrosOf = (at: TemplateRef): string | null => {
+    let kit: string | null;
     try {
-      const kit = kitFor(at);
-      return kit && macrosText(kit);
+      kit = kitFor(at);
     } catch {
       // A shelf that isn't read gives none: the list says why on the draft.
       return null;
     }
+    return kit && macrosText(kit);
   };
   /** A draft is checked as what it is saved as: a change to a project's template with the macros of its kit. */
   const look = (path: string | null, dsl: string) => {
