@@ -5,7 +5,7 @@
 import type { AzureDevOps } from "@moonvane/azure-devops";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { GitHub } from "@moonvane/github";
-import type { PullKey } from "@moonvane/pulls";
+import type { PullEnd, PullKey } from "@moonvane/pulls";
 import type { LandingHost } from "../../shared/landing.js";
 import { azureRepoOf, pullsFrom } from "../plans/phase-checks.js";
 import { yourPulls } from "../pulls/main-pulls.js";
@@ -110,18 +110,20 @@ export function landingPulls(
       return tracked().some((one) => one.toLowerCase() === name) ? null : name;
     },
     /** The one of yours that is open from the branch, as of the last sync; also one you opened yourself, into any branch. */
-    listed(between: Branch & { target?: string }): { key: PullKey; draft: boolean } | null {
+    listed(between: Branch & { target?: string }): { key: PullKey; draft: boolean; target: string } | null {
       if (hostOf(between.to) === null) return null;
       const from = at(between.to).from(between);
       const pull = from.find((p) => p.target === between.target) ?? from[0];
-      return pull ? { key: keyOf(pull), draft: pull.draft } : null;
+      return pull ? { key: keyOf(pull), draft: pull.draft, target: pull.target } : null;
     },
     /** The branch's open pull request, whoever opened it, else the newest that ended; asked now. */
     last: (branch: Branch): Promise<Last | null> => at(branch.to).last(branch),
     open: (between: Between, said: Said) => at(between.to).open(between, said),
     /** Whether it was completed or abandoned, asked now. Rejects when the host can't say. */
     isOver: (pull: PullKey, to: string): Promise<boolean> => at(to).isOver(pull, to),
-    /** The same as of the last sync; false when that can't say. */
+    /** How one that left the lists ended, as of the last sync: null while it is in one, `unsure` when that can't say. */
+    endOf: (pull: PullKey, to: string): Promise<PullEnd | "unsure" | null> => at(to).endOf(pull, to),
+    /** Whether it was, as of the last sync; false when that can't say. */
     hasEnded: async (pull: PullKey, to: string): Promise<boolean> => isOver(await at(to).endOf(pull, to)),
   };
 }

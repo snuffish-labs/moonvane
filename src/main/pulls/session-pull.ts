@@ -30,7 +30,8 @@ export type SessionPullTarget = {
 
 const cut = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text);
 
-async function defaultTargetOf(cwd: string): Promise<string | null> {
+/** The branch `origin` has as its main one; null when this folder can't tell. */
+export async function defaultTargetOf(cwd: string): Promise<string | null> {
   const head = (await git(cwd, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).catch(() => "")).trim();
   if (head.startsWith("origin/")) return head.slice("origin/".length);
   for (const branch of ["main", "master"]) {
@@ -101,7 +102,7 @@ export async function sessionPull(
   const branch = await branchOf(cwd, pulls);
   if (!branch) return null;
   const yours = pulls.listed(branch);
-  if (yours) return { open: yours };
+  if (yours) return { open: { key: yours.key, draft: yours.draft } };
   const target = await sessionPullTarget(cwd, branch, pulls, fallbackTitle);
   if (!target) return null;
   // The lists only have open ones. After a squash merge the branch still has commits its target doesn't.

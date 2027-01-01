@@ -34,6 +34,7 @@ import {
   atOf,
   branchLines,
   folderName,
+  isAtRest,
   movedSince,
   nameOf,
   oneRowEach,
@@ -2806,6 +2807,15 @@ describe("a row from main's process state", () => {
     expect(rowStatus(done, { ...idle, waitingSurfaces: 1 })).toEqual({ ring: "waiting", status: "Surface" });
     expect(rowStatus(done, { ...idle, busy: true })).toEqual({ ring: "working", status: "Working" });
     expect(rowStatus({ ...done, state: "stopped" }, idle)).toEqual({ ring: "idle", status: "Stopped" });
+  });
+
+  it("says Merged with the pull request's number in place of Done, and nothing of it on one that isn't done", () => {
+    const merged = { pull: { organization: "acme", repositoryId: "r1", id: 48 }, target: "main", at: 1 };
+    const done = { state: "running" as const, done: true as const, merged };
+    expect(rowStatus(done, idle)).toEqual({ ring: "done", status: "Merged · !48" });
+    expect(rowStatus(done, { ...idle, busy: true }).status).toBe("Working");
+    expect(rowStatus({ state: "running", merged }, idle).status).toBe("Idle");
+    expect([isAtRest("Merged · !48"), isAtRest("Merged · drafts not sent")]).toEqual([true, false]);
   });
 
   it("says that MoonVane cut a session off until it works again, not where a coordinator hears of it", () => {

@@ -8,6 +8,7 @@ import { handoffMarkdown } from "@moonvane/core";
 import { type HostMsg, type MainMsg, type PoolMainMsg, type Severity, worktreesOf } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type HandoffLink, startFromHandoff } from "../../../src/main/plans/handoffs.js";
+import type { SessionMerge } from "../../../src/main/pulls/session-merges.js";
 import { KILL_MS, type PoolPort, type PoolProcess, SessionPool } from "../../../src/main/sessions/session-pool.js";
 import {
   type OpenSession,
@@ -57,6 +58,8 @@ function setup() {
   const trees = new Map<string, WorktreeOf>();
   /** The folders that are gone. */
   const gone = new Set<string>();
+  /** The merged pull requests, by the session's link. */
+  const merges = new Map<string, SessionMerge>();
   const sessions = new Sessions(
     (_cwd, start) => {
       starts.push(start);
@@ -73,6 +76,7 @@ function setup() {
       died: (info) => died.push(info),
       worktreeOf: (cwd) => trees.get(cwd) ?? null,
       isGone: (cwd) => gone.has(cwd),
+      mergeOf: (link) => merges.get(link),
     },
     {
       isTeammates: () => false,
@@ -84,6 +88,7 @@ function setup() {
   );
   return {
     gone,
+    merges,
     sessions,
     forked,
     starts,
@@ -1119,6 +1124,32 @@ describe("Sessions", () => {
       last().emit("message", { type: "asked", asked: { question: "Anything else?", at: 8 } });
       sessions.markFinished(none);
       expect(marks()).toEqual(yes);
+    });
+
+    it("also when its pull request was merged, until Claude has work again", async () => {
+      const { sessions, last, merges } = setup();
+      const started = sessions.start("/work", null);
+      last().ready();
+      await started;
+      const link = sessions.list()[0]?.link ?? "";
+      const merged = { pull: { organization: "acme", repositoryId: "r1", id: 48 }, target: "main", at: 7 };
+      const settle = (files: number) => {
+        sessions.noteWorkLeft("/work", { files, commits: 0 });
+        sessions.markFinished(none);
+        return sessions.list()[0];
+      };
+      merges.set(link, merged);
+      // One from before this launch says so without a new mark.
+      sessions.noteMerges(null);
+      expect(settle(0)).toMatchObject({ merged });
+      expect(settle(0)).not.toHaveProperty("done");
+      sessions.noteMerges(link);
+      expect(settle(1)).toMatchObject({ finished: true });
+      expect(settle(1)).not.toHaveProperty("done");
+      expect(settle(0)).toMatchObject({ done: true, doneByClaude: expect.any(Number), merged });
+      last().emit("message", { type: "work" });
+      expect(settle(0)).not.toHaveProperty("done");
+      expect(settle(0)).toMatchObject({ merged });
     });
 
     describe("again, after one more thing it was told", () => {

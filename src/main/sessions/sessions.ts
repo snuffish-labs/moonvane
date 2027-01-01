@@ -40,6 +40,7 @@ import type { Checked } from "../../shared/test-runs.js";
 import { readPicture } from "../coordinator/pictures.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 import { hasSkill } from "../pulls/review-skills.js";
+import type { SessionMerge } from "../pulls/session-merges.js";
 import { disallowAdoTools } from "./ado-tools.js";
 import { ownFindings } from "./own-findings.js";
 import { checkoutOf, onDisk, repositoryIn, whereIs } from "./repository.js";
@@ -288,7 +289,7 @@ export type SessionInfo = {
   done?: true;
   /** When the user made that mark: what they say after it opens the session again (CT7). */
   doneAt?: number;
-  /** MoonVane made that mark because Claude said the work is finished (decision 0063), and when: Claude's next work takes it off. */
+  /** MoonVane made that mark because Claude said the work is finished (decision 0063) or its pull request was merged, and when: Claude's next work takes it off. */
   doneByClaude?: number;
   /**
    * It was done before, and is so again after one more thing it was told (CT2), without Claude saying so once more. Not
@@ -390,6 +391,8 @@ export type SessionInfo = {
   switched?: Switched;
   /** Where its work is on its way out from its coordinator's Landing; absent for nowhere. */
   wayOut?: WayOut;
+  /** The pull request of its branch was merged, as `SessionMerges` keeps it; absent while it wasn't, and for a review. */
+  merged?: SessionMerge;
   /** What it is told first, while it is queued. */
   brief?: string;
   /**
@@ -492,6 +495,8 @@ export type SessionEvents = {
   worktreeOf?(cwd: string): WorktreeOf | null;
   /** Whether no session can work in `cwd` any more. */
   isGone?(cwd: string): boolean;
+  /** How the pull request of the session's branch was merged; undefined for one that wasn't. */
+  mergeOf?(link: string): SessionMerge | undefined;
   /** What is left of the worktree of a session whose folder is gone; null when it can't be made again. */
   lostFrom?(info: SessionInfo): Promise<LostTree | null>;
   /**
@@ -555,7 +560,7 @@ type Entry = {
   busy: boolean;
   /** Its last start: resolves once it was ready, rejects with why it wasn't. */
   ready: Promise<void>;
-  /** Claude said the work is finished, and MoonVane's checks haven't agreed yet. */
+  /** Claude said the work is finished, or its pull request was merged, and MoonVane's checks haven't agreed yet. */
   claimed: boolean;
   /** The folders were read since its last turn: by then main has also heard what that turn asks. */
   settled: boolean;
@@ -922,8 +927,10 @@ export class Sessions {
       const sameName = (named.get(name) ?? 0) + 1;
       named.set(name, sameName);
       const from = this.startedFrom(e.info);
+      const merged = this.events.mergeOf?.(e.info.link);
       return {
         ...e.info,
+        ...(merged && { merged }),
         ...(from && { childOf: from.info.id }),
         ...(this.isHeldByFolder(e) && { finished: true }),
         ...(sameName > 1 && { sameName }),
@@ -1837,7 +1844,7 @@ export class Sessions {
   }
 
   /**
-   * Marks done each session whose work Claude said is finished, once its turn is over, nothing in it `waits` for you and
+   * Marks done each session whose work Claude said is finished, or whose pull request was merged, once its turn is over, nothing in it `waits` for you and
    * its folder has nothing left to commit or push (`isPutAway`). The others keep Claude's word until Claude has work
    * again. A session a coordinator started keeps it also then: it is done again once that is over in the same way, and it
    * asks nothing in its chat (CT2). One that asks you something with its report isn't done before you answer.
@@ -2055,6 +2062,16 @@ export class Sessions {
     if (!entry || JSON.stringify(entry.info.wayOut) === JSON.stringify(out)) return;
     const { wayOut: _, ...info } = entry.info;
     entry.info = out ? { ...info, wayOut: out } : info;
+    this.changed();
+  }
+
+  /**
+   * What `mergeOf` says changed. `merged`: the session whose pull request was merged now, which counts as Claude's word
+   * that the work is finished (`markFinished`).
+   */
+  noteMerges(merged: string | null): void {
+    const entry = merged === null ? undefined : this.entryOf(merged);
+    if (entry) entry.claimed = true;
     this.changed();
   }
 
