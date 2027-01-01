@@ -414,7 +414,7 @@ it("tells the one that comes to a server how its sessions are, and again once th
     placeFor: async () => ({ cwd: "/repo", repository: "acme/cart" }),
     placeOf: (folder) => ({ id: folder, name: "acme/cart" }),
     accounts: () => Promise.reject(new Error("nobody asks for them here")),
-    repositories: () => ["acme/cart"],
+    repositories: () => [{ name: "acme/cart", place: "github.com/acme/cart" }],
     titleOf: async () => "Fix the cart",
   };
   const { socket, runs } = serveStaying(repeats, {}, asked);

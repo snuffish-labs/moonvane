@@ -38,18 +38,28 @@ server, and only the user who set the server up can reach the sessions.
 
 ## Start a session there
 
-Sessions on the server start from its own command for now.
+Put the repository on the server first, once, as the user `moonvane` that runs the sessions:
 
-1. Put the repository on the server, once, as the user `moonvane` that runs the sessions:
+```sh
+sudo -u moonvane -H git clone https://github.com/acme/shop-web /var/lib/moonvane/repos/acme/shop-web
+```
 
-   ```sh
-   sudo -u moonvane -H git clone https://github.com/acme/shop-web /var/lib/moonvane/repos/acme/shop-web
-   ```
+Then start sessions from home, in your own clone of it:
 
-2. Run `moonvane --remote-control`.
-3. Press N, and write the repository and the task: `start acme/shop-web Fix the cart total`.
+1. Press ⌘N, pick the folder and write the task.
+2. Press **This folder** in the message box and choose **Run on north** (4), with your server's name.
+3. Pick a mode and a model if you want others than Claude's defaults on the server.
+4. Press **Send** (↵).
 
-The session gets a branch and a folder of its own, and shows in MoonVane at once.
+The server brings its clone up to date, and the session gets a branch and a folder of its own there. It starts from what is
+on GitHub or Azure DevOps. So when commits or files here aren't there yet, a line under the buttons counts them. Push them
+first if the task needs them.
+
+When the row can't be picked, it says why: north can't be reached, is paused, has no clone of this repository, or needs a
+newer MoonVane.
+
+You can also start one on the server itself. Run `moonvane --remote-control`, press N, and write the repository and the task:
+`start acme/shop-web Fix the cart total`.
 
 ## Work with it
 

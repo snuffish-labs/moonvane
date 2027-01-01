@@ -215,7 +215,7 @@ claims.
 
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
-| Run in cloud | Opens claude.ai with your task and the repository filled in, so the work goes on with this computer closed. | Where it runs on New session, then Run in cloud (4). | | A repository whose origin is on GitHub or Azure DevOps. |
+| Run in cloud | Opens claude.ai with your task and the repository filled in, so the work goes on with this computer closed. | Where it runs on New session, then Run in cloud (4, or 5 once you have a server of your own). | | A repository whose origin is on GitHub or Azure DevOps. |
 | Cloud rows | Each cloud session says where it stands: Opened, Pushed, Asks you or Done. | First under WORKSPACES in the sidebar. | | A cloud session, and gh for its pull request. |
 | The open cloud session | Your task, the commits and files Claude pushed, and what it last said on the pull request. | Its row in the sidebar. | | A cloud session. |
 | Review its branch | Read what the branch changed, as in any review. You write to it on claude.ai. | Review, in the open cloud session. | ⇧⌘R | A cloud session that has pushed. |
@@ -227,7 +227,7 @@ claims.
 
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
-| Sessions on your own server | Runs sessions on a Linux server of your own, so they go on with this computer closed. They stand among yours, and you read, write and answer as in the others. | Settings › Your server, with the address you use after ssh. | | A server set up with moonvane --remote-control, that you reach over SSH with a key. |
+| Sessions on your own server | Runs sessions on a Linux server of your own, so they go on with this computer closed. They stand among yours, and you read, write and answer as in the others. | Settings › Your server, with the address you use after ssh. Then Where it runs on New session, and Run on your server (4). | | A server set up with moonvane --remote-control, that you reach over SSH with a key. |
 
 ## Pull requests
 

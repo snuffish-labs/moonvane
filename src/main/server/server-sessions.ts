@@ -4,9 +4,10 @@
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { Duplex } from "node:stream";
-import type { ServerNews, Standing } from "@moonvane/core/host-line";
+import type { ServerNews, ServerRepository, Standing } from "@moonvane/core/host-line";
 import { type HostMsg, hostMsgOf, type MainMsg, poolHostMsgOf } from "@moonvane/core/protocol";
-import type { ServerSession } from "@moonvane/core/server-control";
+import type { ServerSession, StartPicks } from "@moonvane/core/server-control";
+import { fullName, type Place } from "../../shared/place.js";
 import { HostProcess, sessionChannel } from "../sessions/host-process.js";
 import type { SessionInfo } from "../sessions/sessions.js";
 
@@ -32,6 +33,8 @@ export type ServerState = {
   paused: boolean;
   /** Since when MoonVane can't reach it, and why; null while it does. */
   lost: { since: number; why: string } | null;
+  /** The repositories it can start a session in; null until it is reached, and where its MoonVane is too old for that. */
+  repositories: readonly ServerRepository[] | null;
 };
 
 export type ServerEvents = {
@@ -83,6 +86,7 @@ export class ServerSessions {
   private reached = false;
   private paused = false;
   private lost: ServerState["lost"] = null;
+  private repositories: ServerState["repositories"] = null;
   private cut: ReturnType<typeof setTimeout> | undefined;
   private again: ReturnType<typeof setTimeout> | undefined;
   private tries = 0;
@@ -101,8 +105,8 @@ export class ServerSessions {
 
   /** Null while you have no server. */
   get state(): ServerState | null {
-    const { address, name, reached, paused, lost } = this;
-    return address === null ? null : { address, name, reached, paused, lost };
+    const { address, name, reached, paused, lost, repositories } = this;
+    return address === null ? null : { address, name, reached, paused, lost, repositories };
   }
 
   /** Follows the server at `address` from here on, or none. The one before goes on with its sessions. */
@@ -120,6 +124,7 @@ export class ServerSessions {
     this.name = nameIn(address ?? "");
     this.rows = [];
     this.paused = false;
+    this.repositories = null;
     this.lost = null;
     this.tries = 0;
     this.said = "";
@@ -205,6 +210,29 @@ export class ServerSessions {
     if (!this.host || !this.ports.has(id)) throw new Error(`MoonVane can't reach ${this.name} now.`);
     this.host.postMessage({ type: "stop", id: id.slice(this.idOf("").length) });
     return true;
+  }
+
+  private named(repository: Place): string | undefined {
+    return this.repositories?.find(({ place }) => place === repository.id)?.name;
+  }
+
+  /** You may start a session in `repository`: the server looks anew for it, when it isn't known to have it. */
+  looksFor(repository: Place): void {
+    if (!this.host || !this.repositories || this.named(repository) !== undefined) return;
+    this.host
+      .asks({ word: "status" })
+      .catch((err: Error) => this.events.log(`the server didn't say which repositories it has: ${err.message}`));
+  }
+
+  /** Starts a session on `task` in the server's own clone of `repository`. Resolves with its id once it is listed. */
+  async startIn(repository: Place, task: string, picks: StartPicks): Promise<string> {
+    const { host, name } = this;
+    if (!host) throw new Error(`MoonVane can't reach ${name} now.`);
+    const there = this.named(repository);
+    if (there === undefined) throw new Error(`${name} doesn't have ${fullName(repository)}. Clone it there first.`);
+    const id = await host.asks({ word: "start", repository: there, task, ...picks });
+    if (id === null) throw new Error(`${name} didn't say which session it started.`);
+    return this.idOf(id);
   }
 
   private async connect(): Promise<void> {
@@ -327,9 +355,10 @@ export class ServerSessions {
     this.events.changed();
   }
 
-  private hears({ name, paused, sessions }: ServerNews): void {
+  private hears({ name, paused, sessions, repositories }: ServerNews): void {
     this.name = name;
     this.paused = paused;
+    this.repositories = repositories ?? null;
     this.reached = true;
     this.rows = sessions;
     this.known = true;

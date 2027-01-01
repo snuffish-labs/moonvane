@@ -8,8 +8,17 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Duplex, PassThrough } from "node:stream";
-import { END, type HostLine, type HostWord, hostLines, SPEAKS, type Standing } from "@moonvane/core/host-line";
+import {
+  type AskedOf,
+  END,
+  type HostLine,
+  type HostWord,
+  hostLines,
+  SPEAKS,
+  type Standing,
+} from "@moonvane/core/host-line";
 import type { PoolMainMsg } from "@moonvane/core/protocol";
+import type { ServerAsk } from "@moonvane/core/server-control";
 import type { LeftHost, PoolPort, PoolProcess } from "./session-pool.js";
 import type { Held } from "./sessions.js";
 
@@ -76,6 +85,7 @@ export class HostProcess extends EventEmitter implements PoolProcess {
   private early: HostLine[] = [];
   private readonly sessions = new Map<string, Shown>();
   private tabs = 0;
+  private asked = 0;
   private code: number | null = null;
   private killed = false;
   private left = false;
@@ -156,6 +166,28 @@ export class HostProcess extends EventEmitter implements PoolProcess {
     this.tell(END);
     line.end();
     return null;
+  }
+
+  /** What a server says to `ask`: a session it started, or null. Rejects with why it doesn't do it. */
+  asks(ask: ServerAsk): Promise<string | null> {
+    const nth = ++this.asked;
+    return new Promise((resolve, reject) => {
+      // Nothing would come back, and nothing says a second time that it is cut.
+      if (!this.line) return reject(new Error("The line to it is cut."));
+      const over = () => this.off("answer", hear).off("exit", cut);
+      const hear = (word: { nth: number; answer: AskedOf }) => {
+        if (word.nth !== nth) return;
+        over();
+        if ("error" in word.answer) reject(new Error(word.answer.error));
+        else resolve(word.answer.started);
+      };
+      const cut = () => {
+        over();
+        reject(new Error("The line to it was cut before it answered, so it may have done it."));
+      };
+      this.on("answer", hear).on("exit", cut);
+      this.tell({ to: "host", word: { type: "ask", nth, ask } });
+    });
   }
 
   private async word<T extends HostWord["type"]>(type: T, signal?: AbortSignal) {

@@ -599,12 +599,17 @@ export type PhoneBridge = {
   openTailscale(): Promise<void>;
 };
 
-/** Settings › Your server (plan SV6); main answers only the main window's page. */
+/** Your own server (plan SV6), for Settings and Home; main answers only the main window's page. */
 export type OwnServerBridge = {
   /** Calls `fn` with how the server is, null while you have none, now and after each change, until the returned function is called. */
   onChange(fn: (state: ServerState | null) => void): () => void;
   /** Tries to reach it at once, when it waits to. */
   tryNow(): Promise<void>;
+  /**
+   * Starts a session on `task` there, in the server's own clone of the repository `cwd` is in. Resolves with its id, or
+   * rejects with why there is none.
+   */
+  start(cwd: string, task: string, mode: PermissionMode | null, model: string | null): Promise<string>;
 };
 
 /** Settings › Accounts' Claude sign-ins; main answers only the main window's page and never returns the token. */

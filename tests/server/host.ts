@@ -13,7 +13,7 @@ import { ServerControl, serveControl } from "../../packages/core/src/runtime/ser
 import { serveSessions } from "../../packages/core/src/runtime/session-server.js";
 import { whereIs } from "../../src/main/sessions/repository.js";
 import { workLeftIn } from "../../src/main/sessions/work-left.js";
-import { placeFor, placesIn, repositoriesIn } from "../../src/server/repositories.js";
+import { placedIn, placeFor, placesIn } from "../../src/server/repositories.js";
 import { wordText } from "../../src/server/words.js";
 
 export const ends: (() => void)[] = [];
@@ -62,7 +62,7 @@ export function server(before?: object) {
           placeOf: (folder) => whereIs(folder).repository,
           placeFor: (repository, task) => placeFor(repository, task, places),
           accounts: async () => accounts,
-          repositories: () => repositoriesIn(places.folder),
+          repositories: () => placedIn(places.folder),
           titleOf: async () => null,
         });
         ends.push(

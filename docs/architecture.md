@@ -233,6 +233,14 @@ back by itself, after half a second at first and every 30 seconds in the end. Wh
 since when, and what the sessions ask leaves Needs you until it is back. An answer that was still on its way then didn't go,
 and a notice says so.
 
+**Run on your server.** The host tells MoonVane which repositories it has, with how its sessions are, and takes the same asks
+from it as from the command (`ask` in `host-line.ts`, `asked` in `server-control.ts`). It answers once the new session is in what
+it told, so the window has the row when it opens it. `folders:read` names the folder's repository by its place
+(`src/shared/place.ts`), and `src/renderer/home/server-start.ts` says from the two whether the folder can go there. When the
+server isn't known to have it, `looksFor` asks once more, since you may have cloned it since. An ask that the line is cut under
+fails with that it may have been done, and is never sent again. `SPEAKS` stays as it is: an older host sends no
+repositories, so the row says that its MoonVane is older.
+
 A server has one MoonVane at a time, so the host tells the one it lets go that another came (`taken` in `host-line.ts`). That
 one doesn't come back by itself, or the two would take the server from each other for ever; it does when you go to its window
 or the computer wakes.
