@@ -21,6 +21,7 @@ and git. To set a server up, unpack the file there and run `bin/moonvane --remot
 | `resume` | Go on after a pause |
 | `clone <address>` | Put a repository on the server |
 | `delete <repository> [--yes]` | Delete one there, with its worktrees. It says first what is only there |
+| `view <word>` | The full-screen view, opened on a word such as logs or clone |
 | `check` | How each part of the server is, and how to mend it |
 | `logs` | The last 200 lines the service logged |
 | `setup` | Put MoonVane on this server, or do so again |
@@ -100,6 +101,8 @@ and an item opens over it.
   it only when it holds what GitHub says it does. The service starts again for it, so Claude is stopped in the sessions that
   work and goes on after. While a session waits for your answer it does nothing, since that question would be lost.
   Nothing updates by itself.
+- **`view`** opens [the view](#the-view) with the logs in front, with `clone` ready for an address, or with another word done
+  first. MoonVane runs it for the buttons under Settings › **Your server**. It needs a terminal.
 - **`check`** exits with 1 when something is wrong that sessions can't work without. GitHub and Azure DevOps aren't, since
   not every server needs them.
 - **`sign-in`** runs `claude auth login`, `gh auth login` or `az login` as the service's user, in your terminal. MoonVane
@@ -125,7 +128,8 @@ and an item opens over it.
 MoonVane runs `moonvane --remote-control line` over SSH. It joins what MoonVane and the service say to each other through
 `/run/moonvane/line`, and isn't for you to type. MoonVane goes to the address under Settings › **Your server**
 ([`serverAddress`](settings.md)), with the keys and the settings that `ssh` in your terminal uses, and asks you nothing: the
-address must work there without a password first. That socket too is only for the user who signs in to the server, and
+address must work there without a password first. Settings › **Your server** › **Its view** runs `moonvane --remote-control` in a
+terminal in the same way, and there `ssh` can ask you. That socket too is only for the user who signs in to the server, and
 nothing on it can be reached over the network without SSH.
 
 One MoonVane uses the server at a time, and the last that comes has it. The one before says that it can't reach the server

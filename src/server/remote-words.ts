@@ -9,6 +9,7 @@ export const REMOTE_WORDS: readonly (readonly [typed: string, does: string])[] =
   ["resume", "Go on after a pause"],
   ["clone <address>", "Put a repository on the server"],
   ["delete <repository> [--yes]", "Delete one there, with its worktrees. It says first what is only there"],
+  ["view <word>", "The full-screen view, opened on a word such as logs or clone"],
   ["check", "How each part of the server is, and how to mend it"],
   ["logs", "The last 200 lines the service logged"],
   ["setup", "Put MoonVane on this server, or do so again"],

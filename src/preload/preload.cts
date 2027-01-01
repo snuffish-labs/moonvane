@@ -701,6 +701,7 @@ const bridge: MoonVaneBridge = {
       onChange: (fn) => subscribe("own-server:changed", "own-server:get", fn),
       tryNow: () => ipcRenderer.invoke("own-server:try"),
       ask: (ask) => ipcRenderer.invoke("own-server:ask", ask),
+      view: (size, word) => ipcRenderer.invoke("own-server:view", { size, word }),
       start: (cwd, task, mode, model) => ipcRenderer.invoke("own-server:start", { cwd, task, mode, model }),
     },
     phone: {

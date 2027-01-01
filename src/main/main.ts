@@ -84,6 +84,7 @@ import { placeOfPull } from "../shared/place.js";
 import type { ScheduleAsk } from "../shared/schedule.js";
 import { givenName, nameOf } from "../shared/session-name.js";
 import { codeLookOf } from "../shared/settings.js";
+import { SERVER_VIEW } from "../shared/terminal.js";
 import { onScreenWith } from "../shared/workspaces.js";
 import { dirFromArgv } from "./app/cli-launch.js";
 import { diagnostics, type Versions } from "./app/diagnostics.js";
@@ -1851,7 +1852,7 @@ const appAnswer = async (id: string, call: Extract<HostMsg, { type: "app" }>["ca
 };
 /** Stops and closes the app and the terminals of each session that is gone. */
 function leaveApps(sessions: ReadonlySet<string>): void {
-  for (const id of terminals.sessions()) if (!sessions.has(id)) terminals.endSession(id);
+  for (const id of terminals.sessions()) if (id !== SERVER_VIEW && !sessions.has(id)) terminals.endSession(id);
   for (const id of appServers.sessions()) if (!sessions.has(id)) void appServers.stopSession(id);
   for (const id of appPages?.sessions() ?? []) if (!sessions.has(id)) appPages?.close(id);
 }
@@ -2211,7 +2212,10 @@ const settingsStore = new MainSettings({
     repoCheckouts: (checkouts) => win?.webContents.send("pulls:repo-checkouts-changed", checkouts),
     followPulls: () => void follows.look(devOps.state(), true),
     phone: (on) => void phoneLink.turn(on),
-    server: (address) => server.turn(address),
+    server: (address) => {
+      terminals.endSession(SERVER_VIEW);
+      server.turn(address);
+    },
     limits: () => limits.look(),
     claudeLogin: () => signInChanged(),
     codeDrawings: (on) => {
@@ -2708,7 +2712,7 @@ app.whenReady().then(async () => {
     }),
     plugins: new ClaudePlugins(run),
   });
-  serveOwnServer({ ipcMain: ipc, fromSettings, server });
+  serveOwnServer({ ipcMain: ipc, fromSettings, server, terminals, home: app.getPath("home") });
   servePhone({ ipcMain: ipc, fromSettings, link: phoneLink, openExternal: (url) => shell.openExternal(url) });
   setMenu();
   servePage(join(root, "dist", "renderer"));

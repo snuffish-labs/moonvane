@@ -77,10 +77,16 @@ beside **Sessions**.
 - **Pause** stops Claude in every session there and starts nothing new, until you press **Go on**.
 - **Show it** opens the session that waits for you.
 - **Sign out** takes the server's sign-in to Claude, GitHub or Azure DevOps away. Without Claude's no session there can go on,
-  so with sessions there it asks first. To sign in again, run `moonvane --remote-control sign-in claude` on the server.
+  so with sessions there it asks first. **Sign in** signs it in again.
+- **Clone** puts another repository there. Write its address and press ↵.
 - **Delete** takes a repository off the server, with its sessions' folders. It first says which commits, files and stashes are
   only there. **Delete it for good** deletes them too, and nothing brings them back.
-- **Version** says when there is a newer MoonVane for it. Run `moonvane --remote-control update` there to get it.
+- **Read them** under **Logs** shows what the service wrote last.
+- **Update** gets the newest MoonVane for the server, when there is one. It may ask for your password there.
+
+Sign in, Clone, Read them and Update open the server's own view, the same as `moonvane --remote-control` shows in a terminal
+there. **Its view**, at the top of the page, opens it without one of them: press ⇥ on **Your server** in the list. ⇧⇥ goes
+back to the settings and leaves the view as it is, and **Q** closes it.
 
 ## When MoonVane can't reach it
 

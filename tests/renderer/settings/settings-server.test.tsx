@@ -39,7 +39,10 @@ function open(first: ServerState | null, onAddress = vi.fn(async (_: string | nu
     return () => undefined;
   };
   render(
-    <YourServer bridge={{ onChange, tryNow, ask, start: async () => "" }} onAddress={onAddress} onShow={onShow} />,
+    <YourServer
+      bridge={{ onChange, tryNow, ask, view: async () => "", start: async () => "" }}
+      {...{ onAddress, onShow, isAt: true, isSearched: false, onTop: () => undefined }}
+    />,
   );
   return { onAddress, ask, onShow, tryNow, is: (next: ServerState | null) => act(() => tell(next)) };
 }

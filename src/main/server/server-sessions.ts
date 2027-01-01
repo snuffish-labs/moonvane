@@ -8,6 +8,7 @@ import type { Asked, ServerNews, ServerRepository, Standing } from "@moonvane/co
 import { type HostMsg, hostMsgOf, type MainMsg, poolHostMsgOf } from "@moonvane/core/protocol";
 import type { ServerAsk, ServerSession, StartPicks } from "@moonvane/core/server-control";
 import { fullName, type Place } from "../../shared/place.js";
+import type { ViewWord } from "../../shared/terminal.js";
 import { HostProcess, sessionChannel } from "../sessions/host-process.js";
 import type { SessionInfo } from "../sessions/sessions.js";
 
@@ -62,14 +63,20 @@ export type ServerEvents = {
 /** The host's name in an address for SSH: `sam@north.example.com` is `north`. */
 const nameIn = (address: string) => address.replace(/^.*@/, "").split(".")[0] || address;
 
+/** A line that is frozen counts as cut after 15 s. */
+const SSH = ["ConnectTimeout=15", "ServerAliveInterval=5", "ServerAliveCountMax=3"].flatMap((one) => ["-o", one]);
+/** In full: SSH runs it without your shell's own settings, where the PATH may be shorter. */
+const COMMAND = "/usr/local/bin/moonvane --remote-control";
+
 /** The line to `address`, as `ssh` in a terminal would go there, with the same keys and settings. It asks nothing. */
-export function dialServer(address: string): ChildProcessWithoutNullStreams {
-  // A line that is frozen counts as cut after 15 s.
-  const settings = ["BatchMode=yes", "ConnectTimeout=15", "ServerAliveInterval=5", "ServerAliveCountMax=3"];
-  const options = settings.flatMap((one) => ["-o", one]);
-  // In full: SSH runs it without your shell's own settings, where the PATH may be shorter.
-  return spawn("ssh", ["-T", ...options, "--", address, "/usr/local/bin/moonvane --remote-control line"]);
-}
+export const dialServer = (address: string): ChildProcessWithoutNullStreams =>
+  spawn("ssh", ["-T", "-o", "BatchMode=yes", ...SSH, "--", address, `${COMMAND} line`]);
+
+/** What shows the server's own view in a terminal, opened on `word`. SSH can ask you there. */
+export const viewOf = (address: string, word: ViewWord | null) => ({
+  shell: "ssh",
+  args: ["-t", ...SSH, "--", address, word === null ? COMMAND : `${COMMAND} view ${word}`],
+});
 
 /** The answer to what a session asks that only a session here can have; null for any other message. */
 function refusal(msg: HostMsg): MainMsg | null {

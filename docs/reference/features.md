@@ -229,6 +229,7 @@ claims.
 | --- | --- | --- | --- | --- |
 | Sessions on your own server | Runs sessions on a Linux server of your own, so they go on with this computer closed. They stand among yours, and you read, write and answer as in the others. | Settings › Your server, with the address you use after ssh. Then Where it runs on New session, and Run on your server (4). | | A server set up with moonvane --remote-control, that you reach over SSH with a key. |
 | Look after your server | Shows how your server is, also in Settings' list: its sessions, its accounts, its repositories and its version. You can pause it, sign it out and delete a repository there, once you have read what only the server has of it. | Settings › Your server. | | A server of your own that MoonVane reaches. |
+| Your server's own view | Shows in Settings what moonvane --remote-control shows in a terminal on the server. Sign in, Clone, Read them and Update open it on that, so you needn't go to the server for them. | ⇥ on Your server in Settings' list, or Its view at the top of its page. | | A server of your own that MoonVane reaches. |
 
 ## Pull requests
 

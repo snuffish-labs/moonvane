@@ -9,6 +9,13 @@ export interface Terminal {
   ended: string | null;
 }
 
+/** What your server's view stands under, in place of a session (plan SV8). */
+export const SERVER_VIEW = "your-server";
+
+/** What that view can open on: the words of `moonvane --remote-control` that Settings has a button for. */
+export const VIEW_WORDS = ["clone", "logs", "update", "sign-in claude", "sign-in github", "sign-in azure"] as const;
+export type ViewWord = (typeof VIEW_WORDS)[number];
+
 /** How many characters fit in it. */
 export interface TerminalSize {
   cols: number;

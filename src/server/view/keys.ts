@@ -53,7 +53,7 @@ export const isEnter = ({ name }: Key) => name === "return" || name === "enter";
 /** The place `by` further in a list of `length`, which ends at both ends. */
 const moved = (at: number, by: number, length: number) => Math.max(0, Math.min(at + by, length - 1));
 
-const commanding = (state: State, text: string): State => ({ ...state, command: { ...typing(text), pick: 0 } });
+export const commanding = (state: State, text: string): State => ({ ...state, command: { ...typing(text), pick: 0 } });
 
 /** ↵ on the command line: it runs what is there, or completes it with the suggestion it is at. */
 function entered(state: State, text: string, picked: string | undefined): Pressed {

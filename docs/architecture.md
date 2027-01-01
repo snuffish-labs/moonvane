@@ -247,6 +247,13 @@ is signed in as, its newest version and how often systemd started it again take 
 asked when the page opens. A host that doesn't say since when it runs is too old for that, and is asked nothing: it would take
 an ask that it can't read for a broken line.
 
+**The server's own view.** The same page shows what `moonvane --remote-control` shows in a terminal on the server
+([decision NNNN](decisions/NNNN-settings-shows-the-servers-own-view.md)). It is one more of `Terminals`, under `SERVER_VIEW`
+in a session's place, and runs `ssh -t` to the server's address (`viewOf` in `server-sessions.ts`). The page names a word
+that Settings has a button for (`own-server:view`, `VIEW_WORDS`), and main makes the command. There is one at a time: a button
+ends the one before, but never one that updates the server. The view draws in ten of the 256 colours over SSH, and
+`serverTheme` in `src/renderer/terminal/screen.ts` gives those numbers the theme's own, so it follows light and dark.
+
 A server has one MoonVane at a time, so the host tells the one it lets go that another came (`taken` in `host-line.ts`). That
 one doesn't come back by itself, or the two would take the server from each other for ever; it does when you go to its window
 or the computer wakes.

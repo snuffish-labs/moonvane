@@ -121,7 +121,7 @@
   color: var(--fg);
 }
 /* Unfolded, the group you are in is marked in its place. */
-.kd-settings-section:has(+ .kd-settings-in) {
+.kd-settings-section:has(+ .kd-settings-in > [aria-current]) {
   background: none;
 }
 .kd-settings-in {
@@ -153,6 +153,37 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Your server's page: its settings, or the server's own view in their place, which fills the page. */
+.kd-server-halves {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+}
+.kd-server-settings,
+.kd-server-its {
+  display: contents;
+}
+.kd-server-settings[data-behind],
+.kd-server-its[hidden] {
+  display: none;
+}
+.kd-settings-page:has(.kd-server-its:not([hidden])) {
+  height: 100%;
+}
+.kd-settings-page:has(.kd-server-its:not([hidden])) > .kd-settings-part {
+  flex: 1;
+  min-height: 0;
+}
+.kd-server-view {
+  background: var(--surface-raised);
+}
+.kd-server-over {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
 }
 /* What a server would lose with a repository, a line each. */
 .kd-settings-loses {

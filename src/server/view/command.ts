@@ -2,9 +2,9 @@
 
 import { REMOTE_WORDS } from "../remote-words.js";
 
-/** `serve` is systemd's alone, and the view itself is what `status` says. */
+/** `serve` is systemd's alone, `view` is already open, and the view itself is what `status` says. */
 const WORDS = [
-  ...REMOTE_WORDS.filter(([typed]) => typed !== "serve" && typed !== "status"),
+  ...REMOTE_WORDS.filter(([typed]) => typed !== "serve" && typed !== "view <word>" && typed !== "status"),
   ...REMOTE_WORDS.filter(([typed]) => typed === "status"),
 ];
 

@@ -23,5 +23,14 @@ export const OWN_SERVER: FeatureGroup = {
       place: "settings:server",
       noDemonstration: "It takes a server of your own, and the example has none.",
     },
+    {
+      id: "your-servers-view",
+      name: "Your server's own view",
+      does: "Shows in Settings what moonvane --remote-control shows in a terminal on the server. Sign in, Clone, Read them and Update open it on that, so you needn't go to the server for them.",
+      wayIn: "⇥ on Your server in Settings' list, or Its view at the top of its page.",
+      needs: "A server of your own that MoonVane reaches.",
+      place: "settings:server",
+      noDemonstration: "It takes a server of your own, and the example has none.",
+    },
   ],
 };

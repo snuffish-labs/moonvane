@@ -698,6 +698,7 @@ Lists that share a view with what is picked in them, in percent of that view, wh
 - **Head.** A tab for each terminal, drawn as the [stage's](#surfaces) and `--tab-max` wide at most, then a secondary + with only its icon. At the right, secondary Give to Claude and Fold with its key chip.
 - **Screen.** A `--rule` `--line` edge (`--focus` while the keyboard is in it), `--radius-1`, inset `--space-3`. Text is mono `--text-base` in rows of 1.2 of its own height. A program's sixteen colours are roles: red `--error`, green `--done`, yellow `--waiting`, blue `--working`, magenta `--primary-mauve`, cyan `--info`, white `--fg-2`, bright white `--fg`, black `--line-control` and bright black `--fg-3`. A colour that would be under 4.5:1 is moved until it isn't.
 - Something that went wrong stands between the two, as the stage's alerts do.
+- **Your server's view** (board `SV-view`, `src/renderer/settings/ServerView.tsx`) is the same screen on `--surface-raised`, in place of the rows of Settings › Your server and down to the page's foot. Its ground, bars, text and states are the roles too: `--surface-raised`, `--surface-high`, `--fg` and `--fg-2`, `--waiting`, `--working`, `--done` and `--error`. Over the page a [segmented control](#settings-row), *Settings* and *Its view*, with the key chip that turns it after it, `--space-3` apart.
 
 ### On the side
 

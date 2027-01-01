@@ -726,4 +726,4 @@ the build as it was on 2026-12-31, and follows `CL-new`, which draws the same fo
 server's own terminal view. They are drawn over the build in Mocha and Latte on 2026-12-31 and 2027-01-01 for
 [#2864](https://github.com/snuffish-labs/moonvane/issues/2864). `SV-server` and `SV-view` follow *F · Settings' menu says how it is*, a mix
 of three directions that Snuffish picked on 2026-12-31. `SV-server` is 1440px tall, so all its groups show. Its *Limits* come
-with SV11, and its switch and the buttons *Sign in*, *Clone*, *Read them* and *Update* with `SV-view`.
+with SV11, and so do those in `SV-view`.

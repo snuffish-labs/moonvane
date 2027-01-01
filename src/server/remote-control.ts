@@ -82,13 +82,17 @@ const LOOKS_AFTER: Record<
   left: [[0], left],
 };
 
-/** The setup until the server can work, and then the view. */
-async function inFullScreen(): Promise<void> {
+/** The setup until the server can work, and then the view, opened on `words`. */
+async function inFullScreen(words: readonly string[]): Promise<never> {
   const { mayBeUnfinished, setUpHere } = await import("./view/set-up.js");
-  if ((await mayBeUnfinished(COMMAND_SOCKET)) && !(await setUpHere(COMMAND_SOCKET, remoteControl))) return;
-  const { view } = await import("./view/view.js");
-  await view(COMMAND_SOCKET, remoteControl);
+  const isReady = !(await mayBeUnfinished(COMMAND_SOCKET)) || (await setUpHere(COMMAND_SOCKET, remoteControl));
+  if (isReady) await (await import("./view/view.js")).view(COMMAND_SOCKET, remoteControl, undefined, words);
+  // It may still wait for what a tool says of its sign-in.
+  process.exit();
 }
+
+/** Only a terminal can show it, and only a computer that can be a server has one to show. */
+const hasView = () => process.stdin.isTTY && process.stdout.isTTY && canServe();
 
 export async function remoteControl(words: readonly string[]): Promise<void> {
   if (words.length === 1 && words[0] === "serve") {
@@ -97,15 +101,15 @@ export async function remoteControl(words: readonly string[]): Promise<void> {
   }
   if (words.length === 0) {
     // A script gets the words, and so does a computer that can't be a server.
-    if (process.stdin.isTTY && process.stdout.isTTY && canServe()) {
-      await inFullScreen();
-      // It may still wait for what a tool says of its sign-in.
-      process.exit();
-    }
+    if (hasView()) await inFullScreen([]);
     process.stdout.write(`${REMOTE_USAGE}\n`);
     return;
   }
   const [word = "", ...given] = words;
+  if (word === "view" && given.length > 0) {
+    if (!hasView()) throw new Error("The view needs a terminal, on a Linux server.");
+    await inFullScreen(given);
+  }
   const [takes, does] = (Object.hasOwn(LOOKS_AFTER, word) && LOOKS_AFTER[word]) || [];
   if (does && takes?.includes(given.length)) {
     await does(given);
