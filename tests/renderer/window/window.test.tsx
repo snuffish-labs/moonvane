@@ -606,6 +606,36 @@ describe("the window", () => {
     expect(go.mock.calls).toEqual([[review], [review], [chat], [chat]]);
   });
 
+  it("brings a session on your server home from its place's menu, by its key or its row's menu", () => {
+    const actions = rowActions();
+    const show = (its: SessionEntry) => win(true, [its], ...USUAL, { rowActions: actions });
+    const there = { ...entry("a", "Fix the cart"), path: "north · acme/shop-web", server: "north" };
+    show({ ...there, brings: "the chat and 2 commits" });
+    const open = () => fireEvent.click(screen.getByRole("button", { name: /^Where it runs: north/ }));
+    open();
+    const rows = () => screen.getAllByRole("menuitem").map((row) => row.textContent);
+    expect(rows()).toEqual(["On north ✓it goes on with this Mac closed1", "On this Macbrings the chat and 2 commits2"]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "1" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(actions.bringHome).not.toHaveBeenCalled();
+    open();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "2" });
+    expect(actions.bringHome).toHaveBeenCalledExactlyOnceWith("a");
+    const rightClick = () =>
+      fireEvent.contextMenu(screen.getByRole("button", { name: /^Fix the cart/ }), { button: 2 });
+    rightClick();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Bring home" }));
+    expect(actions.bringHome).toHaveBeenCalledTimes(2);
+    cleanup();
+    // Out of reach, there is nothing to choose.
+    show(there);
+    rightClick();
+    expect(rows().at(-1)).toBe("Stop on north⌘⌫");
+    expect(screen.queryByRole("menuitem", { name: "Bring home" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Where it runs/ })).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toContain("north · acme/shop-web");
+  });
+
   it("opens your pull request from its session's breadcrumb, where ⇧⌘R is the pull request's own", () => {
     const go = vi.fn();
     const own: SessionEntry[] = [{ ...entry("a", "!1507 Retry status"), own: true }];

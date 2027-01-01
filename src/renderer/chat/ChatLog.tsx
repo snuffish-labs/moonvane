@@ -26,6 +26,7 @@ import { Folded } from "../find/unfold.js";
 import type { Land } from "../window/route.js";
 import { AgentsContext } from "./agents.js";
 import { useArrival } from "./arrival.js";
+import { CameHome } from "./CameHome.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
 import { Compacting, CompactRow } from "./CompactRow.js";
 import { EndedEarly, endedEarly } from "./EndedEarly.js";
@@ -53,6 +54,7 @@ import {
   betweenTurns,
   elapsed,
   groupTurns,
+  homeOf,
   idOf,
   isCompacting,
   isRemoved,
@@ -484,17 +486,17 @@ export function ChatLog(props: ChatLogProps) {
     );
   };
 
-  /** The compacts and the removed turn before the turn `next`, or after the newest one. */
+  /** The compacts, the removed turn and the coming home before the turn `next`, or after the newest one. */
   const rowsBefore = (next: string | null) =>
-    between
-      .get(next)
-      ?.map((m) =>
-        isRemoved(m) ? (
-          <RemovedRow key={m.id} onPutBack={putBack} />
-        ) : (
-          <CompactRow key={m.id} message={m} open={folding.stands(m.id)} today={today} onToggle={folding.toggle} />
-        ),
+    between.get(next)?.map((m) => {
+      const home = homeOf(m);
+      if (home) return <CameHome key={m.id} {...home} today={today} />;
+      return isRemoved(m) ? (
+        <RemovedRow key={m.id} onPutBack={putBack} />
+      ) : (
+        <CompactRow key={m.id} message={m} open={folding.stands(m.id)} today={today} onToggle={folding.toggle} />
       );
+    });
 
   /** An older turn has its row, folded or not; the newest, one that still runs and a trimmed log's first have none. */
   const folds = (t: Turn): t is Turn & { user: UIMessage } => t.user !== null && !must.includes(keyOf(t));

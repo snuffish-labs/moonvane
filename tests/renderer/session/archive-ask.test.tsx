@@ -247,6 +247,19 @@ describe("archiving a session at work", () => {
     expect(onTo.mock.calls).toEqual([[]]);
   });
 
+  it("asks before it comes home from your server, with its own words and no key for now", () => {
+    const { onGo, now } = ask("asks", { to: "home", info: { ...its, server: { name: "north" } } });
+    expect(words()).toMatch(/Bring it home anyway\? Claude goes on here\.$/);
+    const named = () => screen.getAllByRole("button").map((b) => b.textContent);
+    expect(named()).toEqual(["Stop and bring home↵", "Bring home when its turn endsE", "Leave it thereEsc"]);
+    now({ when: "later" });
+    expect(words()).toMatch(/^Comes home when this turn ends\./);
+    expect(named()).toEqual(["Bring home now", "Leave it there"]);
+    now({ when: "later", busy: false });
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(onGo).toHaveBeenCalledOnce();
+  });
+
   describe("on in a terminal", () => {
     const to = "terminal" as const;
 

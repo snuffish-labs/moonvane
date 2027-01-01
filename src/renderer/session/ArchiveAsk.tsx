@@ -62,6 +62,20 @@ const WORDS = {
     not: "Stay here",
     key: "session.terminal",
   },
+  home: {
+    label: "Bring home while Claude works",
+    anyway: "Bring it home anyway? Claude goes on here.",
+    over: "Bring it home?",
+    stop: "Stop and bring home",
+    go: "Bring home",
+    later: "Bring home when",
+    stay: "Leave it there",
+    waits: "Comes home when",
+    rest: "",
+    now: "Bring home now",
+    not: "Leave it there",
+    key: null,
+  },
 } as const;
 
 interface ArchiveAskProps {
@@ -203,7 +217,7 @@ function Later({ onTo, to, info, busy, queued, agents, failed, onGo }: ArchiveAs
         Claude goes on until then. {say.rest}If it asks you something, the session stays open.
       </p>
       <div className="kd-archive-ask-actions">
-        <Button variant="secondary" kbd={chips(say.key)} onClick={onGo}>
+        <Button variant="secondary" {...(say.key && { kbd: chips(say.key) })} onClick={onGo}>
           {say.now}
         </Button>
         <Button variant="quiet" onClick={() => onTo()}>

@@ -4,6 +4,8 @@
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { Duplex } from "node:stream";
+import { promisify } from "node:util";
+import { gunzip } from "node:zlib";
 import type { Asked, ServerNews, ServerRepository, Standing } from "@moonvane/core/host-line";
 import { type AnswersCall, type HostMsg, hostMsgOf, type MainMsg, poolHostMsgOf } from "@moonvane/core/protocol";
 import type { ServerAsk, ServerLimits, ServerSession, StartPicks } from "@moonvane/core/server-control";
@@ -13,6 +15,8 @@ import type { ViewWord } from "../../shared/terminal.js";
 import { HostProcess, sessionChannel } from "../sessions/host-process.js";
 import type { SessionInfo } from "../sessions/sessions.js";
 import { reviewsThere } from "./server-reviews.js";
+
+const unzip = promisify(gunzip);
 
 /** SSH's own handshake, and a server that has to start its host first. */
 const ANSWERS_MS = 30_000;
@@ -106,6 +110,8 @@ export class ServerSessions {
   private readonly says = new Map<string, Pick<SessionInfo, "asked" | "background">>();
   /** What you asked for changes with, by `keyOf`: it stays while the line is cut. */
   private readonly comments = new Map<string, SentComment[]>();
+  /** What those that went home are kept by here: between the two lists too, nothing of theirs is anyone's to clear. */
+  private readonly moving = new Set<string>();
   /** Those that run, and whose repository the server hasn't said yet. */
   private readonly unplaced = new Set<string>();
   /** The server has said which sessions it has, since the line was there. */
@@ -121,6 +127,8 @@ export class ServerSessions {
   private trusted: readonly string[] = [];
   /** The server can be asked what its sessions changed. */
   private canReview = false;
+  /** Its sessions can come home. */
+  private letsGo = false;
   private cut: ReturnType<typeof setTimeout> | undefined;
   private again: ReturnType<typeof setTimeout> | undefined;
   private tries = 0;
@@ -166,7 +174,7 @@ export class ServerSessions {
     this.since = null;
     this.limits = null;
     this.trusted = [];
-    this.canReview = false;
+    this.canReview = this.letsGo = false;
     this.lost = null;
     this.tries = 0;
     this.said = "";
@@ -181,7 +189,7 @@ export class ServerSessions {
 
   list(): SessionInfo[] {
     const { name, lost } = this;
-    return this.rows.map(({ id, name: title, folder, place, since, repository, held }) => ({
+    return this.rows.map(({ id, name: title, folder, place, since, repository, held, onlyHere }) => ({
       ...{ id: this.idOf(id), cwd: folder, title, state: "running" as const, startedAt: since, activeAt: since },
       ...{ repository: place, place },
       ...this.says.get(this.idOf(id)),
@@ -193,6 +201,8 @@ export class ServerSessions {
         ...(repository !== null && { repository }),
         ...(held && { held }),
         ...(lost && { lostAt: lost.since }),
+        ...(onlyHere && { onlyHere }),
+        ...(this.letsGo && { comesHome: true as const }),
       },
     }));
   }
@@ -204,7 +214,7 @@ export class ServerSessions {
     return (await this.hostFor(this.canReview).asks({ word: "review", session, call, given })).review;
   });
 
-  private commentsOf(id: string): Pick<SessionInfo, "comments"> {
+  commentsOf(id: string): Pick<SessionInfo, "comments"> {
     const comments = this.comments.get(this.keyOf(id) ?? "");
     return comments ? { comments } : {};
   }
@@ -278,7 +288,12 @@ export class ServerSessions {
   /** Whether `key` is of a session that may still be there, or on another server, which goes on without this one. */
   mayHave(key: string): boolean {
     if (!key.startsWith("server ")) return false;
-    return !this.known || !key.startsWith(this.keys) || this.rows.some((row) => key === this.keyOf(this.idOf(row.id)));
+    return (
+      this.moving.has(key) ||
+      !this.known ||
+      !key.startsWith(this.keys) ||
+      this.rows.some((row) => key === this.keyOf(this.idOf(row.id)))
+    );
   }
 
   private get keys(): string {
@@ -318,6 +333,47 @@ export class ServerSessions {
     const { started: id } = await host.asks({ word: "start", repository: there, task, ...picks });
     if (id === null) throw new Error(`${name} didn't say which session it started.`);
     return this.idOf(id);
+  }
+
+  /** What is known of session `id`, which is to come home. Throws when it can't now. */
+  goingHome(id: string): { name: string; title: string; repository: Place; link: string } {
+    const row = this.rowOf(id);
+    const link = this.keyOf(id);
+    this.hostFor(this.letsGo);
+    if (!row || link === undefined) throw new Error(`${this.name} doesn't have that session any more.`);
+    this.moving.add(link);
+    return { name: this.name, title: row.name, repository: row.place, link };
+  }
+
+  /** What comes home with session `id`. Claude is stopped for it, and the session stays until it `leaves`. */
+  async packed(id: string): Promise<unknown> {
+    const parts: Buffer[] = [];
+    let at = 0;
+    for (let size = 1; at < size; ) {
+      const { home } = await this.asksOf(id, (session) => ({ word: "home", session, at }));
+      const part = Buffer.from(home?.part ?? "", "base64");
+      if (!home || part.length === 0) throw new Error(`${this.name} didn't send all of it.`);
+      parts.push(part);
+      at += part.length;
+      size = home.size;
+    }
+    return JSON.parse((await unzip(Buffer.concat(parts))).toString());
+  }
+
+  /** All of session `id` is here, so it ends there. Rejects when it went on meanwhile, and then it stays. */
+  async leaves(id: string): Promise<void> {
+    await this.asksOf(id, (session) => ({ word: "left", session }));
+  }
+
+  /** The session that was `packed` last couldn't come after all, so it goes on there. */
+  async stays(): Promise<void> {
+    await this.hostFor(this.letsGo).asks({ word: "stays" });
+  }
+
+  private asksOf(id: string, ask: (session: string) => ServerAsk): Promise<Asked> {
+    const session = this.rowOf(id)?.id;
+    if (session === undefined) throw new Error(`MoonVane can't reach ${this.name} now.`);
+    return this.hostFor(this.letsGo).asks(ask(session));
   }
 
   /** Has the server do what Settings asks, or say it. */
@@ -456,13 +512,14 @@ export class ServerSessions {
     this.events.changed();
   }
 
-  private hears({ name, since, paused, sessions, repositories, reviews, limits, trusted }: ServerNews): void {
+  private hears({ name, since, paused, sessions, repositories, reviews, homes, limits, trusted }: ServerNews): void {
     this.name = name;
     this.paused = paused;
     this.since = since ?? null;
     this.limits = limits ?? null;
     this.trusted = trusted ?? [];
     this.canReview = reviews === true;
+    this.letsGo = homes === true;
     this.repositories = repositories ?? null;
     this.reached = true;
     this.rows = sessions;

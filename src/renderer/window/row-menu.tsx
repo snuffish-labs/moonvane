@@ -129,6 +129,9 @@ const cloudMenu = (s: SessionEntry, { chips, actions }: MenuContext): MenuAction
   ],
 ];
 
+const homeOf = (s: SessionEntry, { actions }: MenuContext): MenuAction[][] =>
+  s.brings === undefined ? [] : [[{ label: "Bring home", onSelect: () => actions.bringHome(s.id) }]];
+
 /** The groups of board B1 for one session: start, the session's own actions, place, archive. */
 export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | MenuSubmenu)[][] {
   const { chips, vimKeys, actions } = c;
@@ -173,7 +176,7 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
     [{ label: endsAs(s), keys: chips("session.archive"), destructive: true, onSelect: () => actions.archive(s.id) }],
   ];
   // Its folder is on another computer, which also keeps its name and its past.
-  if (s.server !== undefined) return end;
+  if (s.server !== undefined) return [...homeOf(s, c), ...end];
   // A review can't be renamed, and the rest would open a teammate's code in a session that writes.
   if (s.pull) return [[done], ...end];
   return [

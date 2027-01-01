@@ -35,7 +35,7 @@ function sendFirstTo(session: Session, { text, images }: First, behind: boolean)
 }
 
 /** What a session at work does once you archive it, or go on with it in a terminal, which archives it here too. */
-export type Archiving = { when: "asks" | "later"; to: "archive" | "terminal" };
+export type Archiving = { when: "asks" | "later"; to: "archive" | "terminal" | "home" };
 
 /** What the sidebar shows of one session, and since when its status reads as it does. */
 export interface SessionSnapshot extends SessionStatus {

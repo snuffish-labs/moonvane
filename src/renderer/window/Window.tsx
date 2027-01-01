@@ -48,6 +48,7 @@ import { useLeader } from "./leader.js";
 import { MoreMenu } from "./MoreMenu.js";
 import { uncoverChat } from "./maximize.js";
 import { MessagesList, type News, type StatusMessage, useMessagesList } from "./messages.js";
+import { PlaceMenu } from "./PlaceMenu.js";
 import { type PaneIntent, paneKeys, placeKey } from "./pane-keys.js";
 import { useRailWords } from "./rail-words.js";
 import {
@@ -143,6 +144,8 @@ export interface SessionEntry {
   queued?: boolean;
   /** It is on your own server, by its name: what acts on a folder or a terminal of this computer is off. */
   server?: string;
+  /** What comes along when it is brought home from there: `the chat and 2 commits`. Absent while it can't be. */
+  brings?: string;
   /** The work item it was started from. */
   item?: WorkItemKey;
   /** A review session (RS2): its row starts with the pull request's icon, and it isn't renamed or handed off. */
@@ -1141,12 +1144,26 @@ function CrumbTabs({ mac, shown, over, onOver }: Omit<OnShown, "session"> & { ma
   );
 }
 
+/** The menu of a session that can come home from your server. */
+function placeMenu(
+  shown: SessionEntry | undefined,
+  place: string,
+  mac: boolean,
+  onHome: (id: string) => void,
+): ReactNode {
+  const { id, server, brings } = shown ?? {};
+  if (id === undefined || server === undefined || brings === undefined) return undefined;
+  return <PlaceMenu {...{ server, place, brings, mac }} onHome={() => onHome(id)} />;
+}
+
 /** Where it is, before its name. The place switch says "all projects" itself, so beside that it is hidden. */
-const CrumbPath = ({ place, own, folder }: { place: string; own: boolean; folder: string | undefined }) => (
-  <span className="kd-crumb-path" data-all={place === ALL || undefined}>
-    <span className="kd-crumb-place" data-own={own || undefined} title={folder}>
-      {place}
-    </span>
+const CrumbPath = (props: { place: string; own: boolean; folder: string | undefined; menu: ReactNode }) => (
+  <span className="kd-crumb-path" data-all={props.place === ALL || undefined}>
+    {props.menu ?? (
+      <span className="kd-crumb-place" data-own={props.own || undefined} title={props.folder}>
+        {props.place}
+      </span>
+    )}
     <span aria-hidden="true">/</span>
   </span>
 );
@@ -1174,9 +1191,10 @@ function Breadcrumb(
     /** The part of Settings or the Tour that shows. */
     part: string;
     places: WindowProps["places"];
+    onHome: (id: string) => void;
   },
 ) {
-  const { mac, view, shown, waiting, over, onOver } = props;
+  const { mac, view, shown, waiting, over, onOver, onHome } = props;
   const own = isCover(view) ? props.part : ownView(view, props.pull, props.item);
   if (!shown && own === null) return <div className="kd-crumb" />;
   if (shown && props.zen)
@@ -1190,12 +1208,20 @@ function Breadcrumb(
       </nav>
     );
   const placed = !(view === "pulls" && props.fromBoth && props.pull === null);
+  const place = placeOf(view, shown, props.host);
   return (
     <nav className="kd-crumb" aria-label="Where you are">
       <PlaceSwitch places={props.places} mac={mac} />
       {shown && <StatusRing state={shown.ring} size={14} />}
       {view === "needs-you" && <StatusRing state={waiting > 0 ? "waiting" : "done"} size={14} />}
-      {placed && <CrumbPath place={placeOf(view, shown, props.host)} own={own !== null} folder={shown?.folder} />}
+      {placed && (
+        <CrumbPath
+          {...{ place }}
+          own={own !== null}
+          folder={shown?.folder}
+          menu={placeMenu(shown, place, mac, onHome)}
+        />
+      )}
       {over && !shown?.own ? (
         <button type="button" className="kd-crumb-back" onClick={() => onOver(null)}>
           {shown?.name}
@@ -1591,6 +1617,7 @@ export function Window(props: WindowProps) {
           zen={props.zenCrumb}
           part={partShown(props)}
           places={props.places}
+          onHome={rowActions.bringHome}
         />
         <button type="button" className="kd-titlebar-search" onClick={onPalette}>
           <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">

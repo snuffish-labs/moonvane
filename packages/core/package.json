@@ -13,6 +13,10 @@
       "@moonvane/source": "./src/conversation/asked-lines.ts",
       "default": "./dist/conversation/asked-lines.js"
     },
+    "./carried": {
+      "@moonvane/source": "./src/conversation/carried.ts",
+      "default": "./dist/conversation/carried.js"
+    },
     "./chat-question": {
       "@moonvane/source": "./src/conversation/chat-question.ts",
       "default": "./dist/conversation/chat-question.js"

@@ -15,6 +15,7 @@ import { serveSessions } from "../../packages/core/src/runtime/session-server.js
 import { whereIs } from "../../src/main/sessions/repository.js";
 import { workLeftIn } from "../../src/main/sessions/work-left.js";
 import { cloneInto, deleteFrom } from "../../src/server/clones.js";
+import { packed } from "../../src/server/home.js";
 import { placedIn, placeFor, placesIn } from "../../src/server/repositories.js";
 import { reviewsIn } from "../../src/server/reviews.js";
 import { wordText } from "../../src/server/words.js";
@@ -89,6 +90,7 @@ export function server(before?: object, folder = stateFolder(), phones = noPhone
         const control = new ServerControl(sessions, {
           kept,
           onlyHere: workLeftIn,
+          pack: packed,
           placeOf: (folder) => whereIs(folder).repository,
           placeFor: (repository, task) => placeFor(repository, task, places),
           accounts: async () => ({ ...accounts, ...signedOut }),

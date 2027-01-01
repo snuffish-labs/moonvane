@@ -34,6 +34,8 @@ const SHOTS = {
   "worktree-latte.png": "compare/build/WT-on-latte.png",
   "your-server.png": "compare/build/SV-add-mocha.png",
   "your-server-latte.png": "compare/build/SV-add-latte.png",
+  "bring-home-from-your-server.png": "compare/build/SV-bring-mocha.png",
+  "bring-home-from-your-server-latte.png": "compare/build/SV-bring-latte.png",
   "server-phone-list.png": "compare/build/SV-phone-list-mocha.png",
   "server-phone-list-latte.png": "compare/build/SV-phone-list-latte.png",
   "server-phone-card.png": "compare/build/SV-phone-card-mocha.png",

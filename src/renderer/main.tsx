@@ -77,6 +77,7 @@ import type { OpenPlan, PlanView } from "../main/plans/plans.js";
 import type { ServerState } from "../main/server/server-sessions.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
+import { broughtWords } from "../shared/brought.js";
 import {
   buildsTrouble,
   type Counted,
@@ -1041,6 +1042,26 @@ const openCloudWith = (onError: (message: string) => void) => (id: string) =>
     .cloud.show(id)
     .catch((err: unknown) => onError(`Couldn't open claude.ai: ${errorText(err)}`));
 
+/** Has a session of your own server go on here, and shows it. */
+function fromServer(
+  info: SessionInfo,
+  show: (id: string) => void,
+  notice: (said: string | { over: string }) => void,
+): void {
+  const name = nameOf(info);
+  const coming = `Bringing ${name} home from ${info.server?.name}…`;
+  notice(coming);
+  bridge()
+    .settings.ownServer.home(info.id)
+    .then(
+      (id) => {
+        notice({ over: coming });
+        show(id);
+      },
+      (err: unknown) => notice(`Couldn't bring ${name} home: ${errorText(err)}`),
+    );
+}
+
 /** What a cloud session's view asks you before it does something. */
 type CloudAsked = { id: string; asks: HomeAsk | "remove" };
 
@@ -1244,9 +1265,21 @@ function useVisited(session: string | null): readonly string[] {
 const ageIn = ({ info, since }: SessionSnapshot, now: number) =>
   info.server?.lostAt ? `from ${clockTime(info.server.lostAt, now)}` : ageOf(Math.max(0, now - since));
 
+const onServerAs = ({ name, lostAt, onlyHere, comesHome }: NonNullable<SessionInfo["server"]>) => {
+  const work = onlyHere && broughtWords(onlyHere);
+  const isBoth = onlyHere && onlyHere.commits > 0 && onlyHere.files > 0;
+  const brings = `the chat${isBoth ? "," : " and"} ${work || "its branch"}`;
+  return { server: name, ...(comesHome && lostAt === undefined && { brings }) };
+};
+
 /** Its folder, where the row says something else, and the name of your server when the folder is there. */
-const folderOf = ({ server, worktreeOf, branch, cwd }: SessionInfo): Pick<SessionEntry, "folder" | "server"> =>
-  server ? { server: server.name } : (worktreeOf ?? branch) !== undefined ? { folder: shortPath(cwd) } : {};
+const folderOf = ({
+  server,
+  worktreeOf,
+  branch,
+  cwd,
+}: SessionInfo): Pick<SessionEntry, "folder" | "server" | "brings"> =>
+  server ? onServerAs(server) : (worktreeOf ?? branch) !== undefined ? { folder: shortPath(cwd) } : {};
 
 /** The sidebar's rows: a session each, and one per plan for its phases' sessions, saying which one it stands under. */
 function useRows(
@@ -3109,7 +3142,12 @@ function App({ views }: { views: SessionViews }) {
     },
     clear: (id) => setClearing({ under: id }),
     openCloud: openCloudWith(setNotice),
-    bringHome: (id) => void bringHome(id, null),
+    bringHome: (id) => {
+      const info = infoOf(id);
+      if (!info?.server) return void bringHome(id, null);
+      if (views.asksToArchive(id, "home")) return showQuestion(id);
+      fromServer(info, goToSession, setNotice);
+    },
     landOn,
     pickTarget: (id, branch) => setLanding({ id, branch }),
     putIn: (id, group) => void groups.put(id, group),
@@ -3157,6 +3195,10 @@ function App({ views }: { views: SessionViews }) {
     archiveNow: (id) => {
       const info = infoOf(id);
       if (info) archive(info, setNotice);
+    },
+    homeNow: (id) => {
+      const info = infoOf(id);
+      if (info) fromServer(info, goToSession, setNotice);
     },
     terminalNow: (id) => {
       const info = infoOf(id);

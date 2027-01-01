@@ -743,6 +743,10 @@ are drawn over the build in Mocha and Latte on 2026-12-31, after direction *A ·
 day for [#2862](https://github.com/snuffish-labs/moonvane/issues/2862). `SV-run` is home with *Run on north* picked in their menu. It is
 the build as it was on 2026-12-31, and follows `CL-new`, which draws the same for the cloud.
 
+`SV-bring` and `SV-came` are a session on north with the menu of where it runs open, and the same session once it came home. They
+are drawn over the build in Mocha and Latte on 2027-01-01, after direction *A · Pick where it runs*, which Snuffish picked that day
+for [#2865](https://github.com/snuffish-labs/moonvane/issues/2865).
+
 `SV-add` and `SV-server` are Settings › Your server before and after you connect one, and `SV-view` is the page's other half, the
 server's own terminal view. They are drawn over the build in Mocha and Latte on 2026-12-31 and 2027-01-01 for
 [#2864](https://github.com/snuffish-labs/moonvane/issues/2864). `SV-server` and `SV-view` follow *F · Settings' menu says how it is*, a mix
