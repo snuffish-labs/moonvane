@@ -46,4 +46,4 @@ the OS gives, and some need to say which session or file they act on, which no n
 
 - One menu component in the renderer, with three tops; DESIGN.md's *Menu* says how it looks and `--menu` is a new
   token.
-- Plan steps CM1 to CM4 build it, in order ([plan](../design/plan.md#cm--right-click-menus)).
+- Plan steps CM1 to CM4 build it, in order ([plan](../design/plan-done.md#cm--right-click-menus)).
