@@ -71,7 +71,7 @@ function whereItRuns(spawn: Kept, folderOf: (id: string) => string): Kept {
 }
 
 export class KeptSessions {
-  private readonly sessions: Map<string, Kept>;
+  private sessions: Map<string, Kept>;
   /** While all are paused: those that Claude was stopped in, and that go on after. */
   paused: readonly string[] | null;
   /** They are paused since nobody looked for as long as you said, and go on once you do. */
@@ -181,9 +181,10 @@ export class KeptSessions {
 
   /**
    * You took the trust in `place` back. So its sessions no longer go by the yes you gave in them either. Throws when that
-   * can't be written, since a restart would then bring the trust back.
+   * can't be written, since a restart would then bring the trust back: it still holds then, so you can try again.
    */
   forget(place: string): void {
+    const before = { trusted: this.trusted, sessions: new Map(this.sessions) };
     const { [place]: _, ...trusted } = this.trusted;
     this.trusted = trusted;
     for (const [id, spawn] of this.sessions) {
@@ -195,7 +196,8 @@ export class KeptSessions {
     try {
       this.write();
     } catch (err) {
-      throw new Error(`The trust is still on the disk, so a restart brings it back: ${(err as Error).message}`);
+      Object.assign(this, before);
+      throw new Error(`The trust can't be taken back now, as the disk still has it: ${(err as Error).message}`);
     }
   }
 

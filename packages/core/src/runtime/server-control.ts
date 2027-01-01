@@ -436,11 +436,8 @@ export class ServerControl implements HostControl {
   private forgetTrust(repository: string): void {
     const places = Object.keys(this.opts.kept.trusted).filter((place) => nameOf(place) === repository);
     if (places.length === 0) return;
-    try {
-      for (const place of places) this.opts.kept.forget(place);
-    } finally {
-      this.tellTrusted();
-    }
+    for (const place of places) this.opts.kept.forget(place);
+    this.tellTrusted();
   }
 
   private forgets(id: string): void {
@@ -549,7 +546,12 @@ export class ServerControl implements HostControl {
         ask,
         working.map(({ cwd }) => cwd),
       );
-      if (deletes.done) this.forgetTrust(deletes.repository);
+      try {
+        if (deletes.done) this.forgetTrust(deletes.repository);
+      } catch (err) {
+        // What is gone with it still has to be said. `trusted` goes on listing it, and `forget` takes it.
+        process.stderr.write(`moonvane: ${deletes.repository} is deleted, but: ${(err as Error).message}\n`);
+      }
       return deletes;
     });
   }

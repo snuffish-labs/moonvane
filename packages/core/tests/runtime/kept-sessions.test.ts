@@ -123,5 +123,8 @@ it("says so when it can't write that you took a trust back", () => {
   const kept = new KeptSessions(file);
   kept.trust("/repo", "f");
   rmSync(dirname(file), { recursive: true });
-  expect(() => kept.forget("/repo")).toThrow("The trust is still on the disk, so a restart brings it back");
+  expect(() => kept.forget("/repo")).toThrow("The trust can't be taken back now");
+  mkdirSync(dirname(file));
+  kept.forget("/repo");
+  expect(new KeptSessions(file).trusted).toEqual({});
 });
