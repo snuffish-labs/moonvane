@@ -553,4 +553,126 @@ describe("the view for making a template", () => {
     fireEvent.click(button(/^Allow(?! ·)/));
     expect(send).toHaveBeenCalledWith({ type: "answer", id: "c1", answer: expect.anything() });
   });
+
+  const emptySnaps: SessionSnapshot[] = [];
+
+  it("begins a new draft from a surface in a live session, previewing it on the right without running code", async () => {
+    const live = [
+      {
+        sessionId: "s1",
+        sessionTitle: "How orders ship",
+        cwd: FOLDER,
+        surfaceId: "ships",
+        title: "How an order ships",
+        dsl: 'surface "ships" title="How an order ships" {\n  text "Packed, then sent."\n}\n',
+        openedAt: 20,
+      },
+      {
+        sessionId: "s1",
+        sessionTitle: "How orders ship",
+        cwd: FOLDER,
+        surfaceId: "map",
+        title: "Store map",
+        dsl: 'surface "map" title="Store map" {\n  sandbox "<script>parent.ran = true</script>" label="A map"\n}\n',
+        openedAt: 10,
+      },
+    ];
+    const views = {
+      subscribe: () => () => undefined,
+      getSnapshot: () => emptySnaps,
+      liveSurfaces: () => live,
+    } as unknown as SessionViews;
+    const drafts = await open({ at: { making: { draft: null } }, views });
+    fireEvent.click(button("Start from a surface"));
+    const search = await screen.findByRole("searchbox", { name: "Search surfaces and templates" });
+    // First item previews live in the right panel.
+    expect(await within(picture()).findByText("Packed, then sent.")).toBeTruthy();
+    // Moving to a drawing with code previews safely without creating an iframe.
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(await within(picture()).findByText(/Previewing “Store map”/)).toBeTruthy();
+    expect(document.querySelector("iframe")).toBeNull();
+    // Moving back up and pressing Enter creates a draft from that surface.
+    fireEvent.keyDown(search, { key: "ArrowUp" });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(await screen.findByText("Packed, then sent.")).toBeTruthy();
+    expect(within(picture()).getByText("Packed, then sent.")).toBeTruthy();
+    const list = await drafts.list();
+    expect(list[0]).toMatchObject({ title: "How an order ships", drawn: true });
+  });
+
+  it("replaces an existing draft's drawing from a picked surface and restores it with Put mine back", async () => {
+    const live = [
+      {
+        sessionId: "s1",
+        sessionTitle: "How orders ship",
+        cwd: FOLDER,
+        surfaceId: "dispatch",
+        title: "Weekly dispatch flow",
+        dsl: 'surface "dispatch" title="Weekly dispatch flow" {\n  text "Packed, then sent."\n}\n',
+        openedAt: 20,
+      },
+    ];
+    const views = {
+      subscribe: () => () => undefined,
+      getSnapshot: () => emptySnaps,
+      liveSurfaces: () => live,
+    } as unknown as SessionViews;
+    await bench(views);
+    expect(await within(picture()).findByText("Wednesday stands out: the van came two hours late.")).toBeTruthy();
+    fireEvent.click(button("Start from a surface"));
+    const option = await screen.findByRole("option", { name: /Weekly dispatch flow/ });
+    fireEvent.click(option);
+    expect(await within(picture()).findByText("Packed, then sent.")).toBeTruthy();
+    expect(within(screen.getByRole("status")).getByText("Started from “Weekly dispatch flow”.")).toBeTruthy();
+    fireEvent.click(button("Put mine back"));
+    expect(await within(picture()).findByText("Wednesday stands out: the van came two hours late.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Put mine back" })).toBeNull();
+  });
+
+  it("never offers or reads templates from an untrusted project folder", async () => {
+    const base = libraryShelves(NOW);
+    const untrusted = {
+      folder: "/Users/me/Projects/untrusted-app",
+      trusted: false,
+      templates: [
+        {
+          file: "secret.kdl",
+          name: "Untrusted template",
+          when: "Should never show",
+          told: true,
+          changed: NOW,
+          used: null,
+          problem: null,
+        },
+      ],
+      macros: [],
+      tokens: [],
+      problems: [],
+    };
+    installBridge({
+      ...nothing,
+      templates: {
+        shelves: { ...base.shelves, projects: [...base.shelves.projects, untrusted] },
+        sources: { ...base.sources, "secret.kdl": 'surface "s" title="Secret" { text "nope" }' },
+      },
+      templateDrafts: shopDrafts(NOW),
+    });
+    const { templates } = window.moonvane;
+    const read = vi.spyOn(templates, "read");
+    const views = {
+      subscribe: () => () => undefined,
+      getSnapshot: () => emptySnaps,
+      liveSurfaces: () => [],
+    } as unknown as SessionViews;
+    renderInApp(<Library from={{ ...LIBRARY_START, shelf: "drafts", making: { draft: null } }} views={views} />, {
+      settings: withCodeDrawings(true),
+      templates,
+    });
+    await waitFor(() => expect(screen.queryByText("Reading your templates…")).toBeNull());
+    fireEvent.click(button("Start from a surface"));
+    const listbox = await screen.findByRole("listbox", { name: "Surfaces and templates" });
+    expect(within(listbox).getByRole("option", { name: /Late orders by week/ })).toBeTruthy();
+    expect(within(listbox).queryByRole("option", { name: /Untrusted template/ })).toBeNull();
+    expect(read).not.toHaveBeenCalledWith(expect.objectContaining({ file: "secret.kdl" }), expect.anything());
+  });
 });
