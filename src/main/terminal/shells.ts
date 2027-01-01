@@ -95,7 +95,7 @@ type Pty = IPty & { readonly fd: number; on(event: "end", listener: () => void):
 
 /**
  * What the programs of a terminal wrote last. Once they have all ended, Node takes the first piece it reads for the
- * last one, whatever the system still holds (#2924).
+ * last one, whatever the system still holds. A letter cut in two between them shows as �.
  */
 function leftIn(fd: number): string {
   const pieces: Buffer[] = [];
