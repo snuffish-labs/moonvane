@@ -187,6 +187,11 @@ export class ServerAlertWatcher {
     return GONE;
   }
 
+  /** Waits until any queued write to the alert file has finished. */
+  flush(): Promise<void> {
+    return this.saving;
+  }
+
   private async checkOnce(
     server: string,
     activeFolders: readonly string[],
@@ -221,7 +226,10 @@ export class ServerAlertWatcher {
         opened.push(notice);
       }
     }
-    if (JSON.stringify(this.kept) !== before) this.save();
+    if (JSON.stringify(this.kept) !== before) {
+      this.save();
+      await this.saving;
+    }
     const shown = JSON.stringify(active);
     const changed = shown !== this.lastShown;
     this.lastShown = shown;

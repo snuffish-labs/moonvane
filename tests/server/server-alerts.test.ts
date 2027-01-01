@@ -6,12 +6,14 @@ import { afterEach, expect, it } from "vitest";
 import { endedWorktreesIn, ServerAlertWatcher } from "../../src/server/server-alerts.js";
 
 const dirs: string[] = [];
+const watchers: ServerAlertWatcher[] = [];
 const tempDir = () => {
   const dir = mkdtempSync(join(tmpdir(), "moonvane-alerts-"));
   dirs.push(dir);
   return dir;
 };
-afterEach(() => {
+afterEach(async () => {
+  await Promise.all(watchers.splice(0).map((w) => w.flush()));
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -38,8 +40,8 @@ it("keeps dismissed restarts and disk notices across a reload, and resets when p
   const file = join(state, "phone-alerts.json");
   let restarts = 1;
   let disk = { free: 3e9, total: 80e9 };
-  const make = () =>
-    new ServerAlertWatcher(
+  const make = () => {
+    const watcher = new ServerAlertWatcher(
       file,
       {
         disk: () => disk,
@@ -49,14 +51,16 @@ it("keeps dismissed restarts and disk notices across a reload, and resets when p
       },
       () => undefined,
     );
+    watchers.push(watcher);
+    return watcher;
+  };
 
   const first = make();
   const { opened } = await first.check("north", []);
   expect(opened.map((n) => n.id)).toEqual(["server-disk", "server-restart"]);
   expect(first.dismiss("server-restart")).toBeNull();
   expect(first.dismiss("server-disk")).toBeNull();
-  // Let atomic writes settle.
-  await new Promise((r) => setTimeout(r, 30));
+  await first.flush();
 
   const second = make();
   await second.load();
