@@ -13,6 +13,7 @@ import {
   readTemplate,
   renameTemplate,
   saveTemplate,
+  writeTemplate,
 } from "../../src/surfaces/kit.js";
 
 const dirs: string[] = [];
@@ -482,6 +483,42 @@ describe("changing a template", () => {
     expect(text(own, "late-orders.kdl")).toBe(`# template: Late orders by week\n${body}`);
     describeTemplate(own, "untitled.kdl", "For the Monday meeting.");
     expect(text(own, "untitled.kdl")).toBe(`# when: For the Monday meeting.\n${body}`);
+  });
+
+  it("writes new source over it only once what it held is kept, and never over a change it wasn't told of", async () => {
+    const own = library({ "late-orders.kdl": late });
+    const kept: string[] = [];
+    const keep = async (held: string) => {
+      // What it held is kept before the file changes.
+      expect(text(own, "late-orders.kdl")).toBe(held);
+      kept.push(held);
+    };
+    const next = late.replace('text "Hi"', 'text "Late on Wednesday"');
+    await writeTemplate(own, "late-orders.kdl", { was: late, text: next }, keep);
+    expect(text(own, "late-orders.kdl")).toBe(next);
+    expect(kept).toEqual([late]);
+    // Source with a mistake is written too: the file is the user's text.
+    await writeTemplate(own, "late-orders.kdl", { was: next, text: 'surface "late" {' }, keep);
+    expect(listOwn(own).templates[0]?.problem).not.toBeNull();
+    // Someone changed the file since it was read.
+    writeFileSync(join(own, "late-orders.kdl"), "theirs");
+    await expect(writeTemplate(own, "late-orders.kdl", { was: next, text: "mine" }, keep)).rejects.toThrow(
+      "`late-orders.kdl` changed since it was opened, so it is left as it is now",
+    );
+    expect(text(own, "late-orders.kdl")).toBe("theirs");
+    // The same text again writes nothing and keeps nothing.
+    await writeTemplate(own, "late-orders.kdl", { was: "theirs", text: "theirs" }, keep);
+    expect(kept).toHaveLength(2);
+    // A copy that can't be kept leaves the file as it is.
+    const refuse = async () => Promise.reject(new Error("The trash is full"));
+    await expect(writeTemplate(own, "late-orders.kdl", { was: "theirs", text: "mine" }, refuse)).rejects.toThrow(
+      "The trash is full",
+    );
+    expect(text(own, "late-orders.kdl")).toBe("theirs");
+    await expect(writeTemplate(own, "gone.kdl", { was: "", text: "mine" }, keep)).rejects.toThrow(
+      "There is no template `gone.kdl`",
+    );
+    expect(readdirSync(own)).toEqual(["late-orders.kdl"]);
   });
 
   it("copies it under another name, and leaves the first as it was", () => {

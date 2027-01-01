@@ -438,6 +438,25 @@ export function describeTemplate(dir: string, file: string, when: string | null)
   rewrite(path, withSaid(text, { template: saidOf(text).template, when: oneLine(when ?? "") || undefined }));
 }
 
+/**
+ * Puts `text` in place of what the template `file` on the shelf `dir` holds, once `keep` has taken what it held: the
+ * way back from the one change that writes over a template's source. Refuses a file that no longer holds `was`, which
+ * someone changed since the caller read it.
+ */
+export async function writeTemplate(
+  dir: string,
+  file: string,
+  change: { was: string; text: string },
+  keep: (held: string) => Promise<void>,
+): Promise<void> {
+  const path = templatePath(dir, file);
+  const held = readFileSync(path, "utf8");
+  if (held !== change.was) throw new Error(`\`${file}\` changed since it was opened, so it is left as it is now`);
+  if (change.text === held) return;
+  await keep(held);
+  rewrite(path, change.text);
+}
+
 /** Copies the template `file` on the shelf `dir` to a new one there called `name`, and returns that one's file name. */
 export function duplicateTemplate(dir: string, file: string, name: string): string {
   const text = readTemplate(dir, file);
