@@ -1882,7 +1882,7 @@ const terminals: Terminals = new Terminals({
     win?.webContents.send(TERMINALS_CHANGED, session, terminals.list(session));
     noteRunsBeside(session);
   },
-  onWrote: (id, text) => win?.webContents.send(TERMINAL_WROTE, id, text),
+  onWrote: (id, text, turn) => win?.webContents.send(TERMINAL_WROTE, id, text, turn),
 });
 
 /** Notes on a session whether something of yours runs there that would end with it. */

@@ -130,21 +130,29 @@ const bridge: MoonVaneBridge = {
       }),
     start: (session, size) => ipcRenderer.invoke("terminal:start", session, size),
     show: (id, fn, onError) => {
-      let [shown, left] = [false, false];
-      // Until it is shown here, what comes is for a page before this one, and in what `terminal:show` answers.
-      const listener = (_e: unknown, its: string, text: string) => shown && its === id && fn(text, text.length);
+      let [turn, left]: [number | null, boolean] = [null, false];
+      const held: [text: string, of: number][] = [];
+      // `terminal:wrote` arrives on a separate IPC pipe from `terminal:show`'s reply, so hold pieces until `show` answers
+      // and replay only those tagged with this show's turn (discarding older ones already in the snapshot).
+      const listener = (_e: unknown, its: string, text: string, of: number) => {
+        if (its !== id) return;
+        if (turn === null) held.push([text, of]);
+        else if (of === turn) fn(text, text.length);
+      };
       ipcRenderer.on("terminal:wrote", listener);
       ipcRenderer.invoke("terminal:show", id).then(
-        (text: string) => {
+        ({ text, turn: now }: { text: string; turn: number }) => {
           if (left) return;
-          shown = true;
+          turn = now;
           fn(text, 0);
+          for (const [piece, of] of held.splice(0)) if (of === now) fn(piece, piece.length);
         },
         (err) => left || onError(err),
       );
       return () => {
         left = true;
-        ipcRenderer.removeListener("terminal:wrote", listener);
+        held.length = 0;
+        ipcRenderer.off("terminal:wrote", listener);
         void ipcRenderer.invoke("terminal:leave", id);
       };
     },

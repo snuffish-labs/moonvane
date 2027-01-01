@@ -30,6 +30,8 @@ interface Open extends Terminal {
   modes: Map<string, string>;
   /** Sent to the window and not drawn there yet; null while no page shows it. */
   owed: number | null;
+  /** Incremented each time a page shows it, so the preload keeps writes for this show and drops older ones. */
+  shown: number;
 }
 
 export class Terminals {
@@ -42,7 +44,7 @@ export class Terminals {
       shell: string;
       /** A session's terminals changed. */
       onChange: (session: string) => void;
-      onWrote: (id: string, text: string) => void;
+      onWrote: (id: string, text: string, turn: number) => void;
     },
   ) {}
 
@@ -79,6 +81,7 @@ export class Terminals {
       text: "",
       modes: new Map(),
       owed: null,
+      shown: 0,
     });
     this.host.postMessage({ type: "start", id, ...program, cwd, size });
     this.deps.onChange(session);
@@ -86,11 +89,13 @@ export class Terminals {
   }
 
   /** What a terminal wrote last, for a page that shows it from now on. What comes later goes to `onWrote`. */
-  show(id: string): string {
+  show(id: string): { text: string; turn: number } {
     const its = this.its(id);
     this.leave(id);
     its.owed = 0;
-    return [...its.modes].map(([mode, turn]) => `${ESC}[?${mode}${turn}`).join("") + its.text;
+    its.shown += 1;
+    const text = [...its.modes].map(([mode, turn]) => `${ESC}[?${mode}${turn}`).join("") + its.text;
+    return { text, turn: its.shown };
   }
 
   /** No page shows it any more, so nothing waits for one to draw it. */
@@ -187,7 +192,7 @@ export class Terminals {
       return;
     }
     its.owed += text.length;
-    this.deps.onWrote(its.id, text);
+    this.deps.onWrote(its.id, text, its.shown);
   }
 
   /** Lets go of the oldest, up to where a line or a code begins, so that none is cut in two. */

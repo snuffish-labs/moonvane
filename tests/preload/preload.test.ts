@@ -667,4 +667,36 @@ describe("preload settings.onOpen and errors.dismiss", () => {
       args: ["s1", { title: "Fix", description: "Details" }],
     });
   });
+
+  it("holds terminal:wrote pieces arriving before terminal:show answers and drops older turns", async () => {
+    const got: [string, number][] = [];
+    const onError = vi.fn();
+    const stop = env.bridge.terminal.show("t1", (text, owed) => got.push([text, owed]), onError);
+    // An older show's piece, a piece for another terminal, and a piece for this show all arrive before invoke resolves.
+    env.emit("terminal:wrote", "t1", "stale", 1);
+    env.emit("terminal:wrote", "t2", "other", 2);
+    env.emit("terminal:wrote", "t1", "$ ", 2);
+    expect(got).toEqual([]);
+
+    env.nextInvoke("terminal:show").resolve({ text: "stale", turn: 2 });
+    await flush();
+    expect(got).toEqual([
+      ["stale", 0],
+      ["$ ", 2],
+    ]);
+
+    env.emit("terminal:wrote", "t1", "old-late", 1);
+    env.emit("terminal:wrote", "t1", "ls", 2);
+    expect(got).toEqual([
+      ["stale", 0],
+      ["$ ", 2],
+      ["ls", 2],
+    ]);
+
+    stop();
+    env.emit("terminal:wrote", "t1", "after", 2);
+    expect(got).toHaveLength(3);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "terminal:leave", args: ["t1"] });
+    expect(onError).not.toHaveBeenCalled();
+  });
 });
