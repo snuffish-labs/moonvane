@@ -1,6 +1,6 @@
 # 0056. The app's code is split by process, then by domain
 
-- **Status:** Accepted
+- **Status:** Accepted; its long-term direction for view code superseded by [1873](1873-views-stay-behind-boundaries.md)
 - **Date:** 2026-12-22
 - **Superseded in part by:** [1873](1873-views-stay-behind-boundaries.md) (every feature as a package, for view code)
 

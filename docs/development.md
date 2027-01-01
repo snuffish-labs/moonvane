@@ -455,7 +455,9 @@ and `scripts/check-docs.ts`. It runs in the docs job on every pull request, pros
 - Markdown that breaks the [style](style.md) rules.
 - A relative link or `#heading` that doesn't exist.
 - An `npm run` script no `package.json` defines.
-- A page under `docs/` its folder's `README.md` doesn't link.
+- A page under `docs/` its folder's `README.md` doesn't link, other than a decision record.
+- Two decision records with one number, one that doesn't start with its number, title, Status and Date, or a table in
+  `decisions/README.md` that lists one ([decision 2489](decisions/2489-a-record-is-listed-nowhere-else.md)).
 - An em-dash, or a filler word the style guide rules out.
 - A PNG file that can't be read: one that doesn't start as a PNG does, stops before its end, or has a chunk that
   doesn't match its checksum. It reads every PNG in the repository, the boards too.
