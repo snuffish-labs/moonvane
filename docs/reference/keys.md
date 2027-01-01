@@ -99,9 +99,10 @@ more than one press.
 | ⇧⌘Y | Show the Library, where your surface templates are; from the session that makes a template, that draft's view there | `window.library` |
 | V | Show the templates as a list or as pictures, in the Library | `library.view` |
 | / | Go to the search field, in the Library | `library.find` |
+| E | Change the picked template, in the Library | `library.edit` |
 | F2 | Rename the picked template, in the Library | `library.rename` |
 | ⌘⌫ | Move the picked template or draft to the trash, in the Library | `library.delete` |
-| ⌘S | Name and save the picked draft, or the template you are making, in the Library or in its session | `library.save` |
+| ⌘S | Name and save the picked draft, or the template you are making or changing, in the Library or in its session | `library.save` |
 | ↵ | Use the picked template in a new session, or open the picked draft as a view, in the Library | |
 | ⌘↵ | Use the picked template in the last session, or open the picked draft as a session, in the Library; ask Claude while you make one | |
 | H / L | Go to the picture before or after, or from the list into the template's panel and back, in the Library; ← and → too | |

@@ -42,8 +42,8 @@ function served(
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   const changed = vi.fn();
   // Which session it is, and in which folder, is main-sessions' own too: here it answers with what it was asked for.
-  const talk = async (id: string, begin: () => string | null, past: unknown, cwd: unknown) =>
-    JSON.stringify([id, past ?? begin(), cwd]);
+  const talk = async (id: string, begin: (folder: string) => string | null, past: unknown, cwd: unknown) =>
+    JSON.stringify([id, past ?? begin(String(cwd)), cwd]);
   const edited = vi.fn();
   const { keep, left } = serveTemplateDrafts({
     handle: (channel, answer) => void handlers.set(channel, answer),
@@ -55,13 +55,19 @@ function served(
     talk,
     // None of these drafts changes a template: change-a-template.test.ts has those, with the real shelves.
     shelves: { library, dirOf: () => library, hand: () => undefined, changed: () => undefined },
+    sourceFor: (_cwd, dsl) => dsl,
     gone: () => undefined,
     edited,
   });
   const ask = async (channel: string, ...args: unknown[]) => handlers.get(channel)?.(...args);
   const list = async () => (await ask("template-drafts:list")) as TemplateDraft[];
   const start = async (asked: string) => String(await ask("template-drafts:start", asked));
-  return { root, dir, trash, library, changed, edited, ask, list, start, keep, left, again: () => served(root, save) };
+  return {
+    ...{ root, dir, trash, library, changed, edited, ask, list, start, left },
+    keep: (id: string, part: Parameters<typeof keep>[1]) => keep(id, part, root),
+    yours: (id: string) => yourSource(dir, id, (dsl) => dsl),
+    again: () => served(root, save),
+  };
 }
 
 it("keeps a draft from the first sentence, with no name and no shelf, and has it after a restart", async () => {
@@ -76,18 +82,30 @@ it("keeps a draft from the first sentence, with no name and no shelf, and has it
       drawn: false,
       changed: expect.any(Number),
       of: null,
+      untouched: false,
       problem: null,
+      macros: null,
       folder: null,
     },
   ]);
-  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: "", shown: null, others: [], mine: false });
+  expect(await s.ask("template-drafts:read", id)).toEqual({
+    dsl: "",
+    shown: null,
+    others: [],
+    mine: false,
+  });
   expect(readdirSync(s.dir)).toEqual([`${id}.json`]);
 
   await s.ask("template-drafts:write", id, LATE);
-  expect(s.edited.mock.calls).toEqual([[id, LATE]]);
+  expect(s.edited.mock.calls).toEqual([[id]]);
   const after = s.again();
   expect(await after.list()).toMatchObject([{ id, title: "Late orders by week", drawn: true, problem: null }]);
-  expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, shown: null, others: [], mine: true });
+  expect(await after.ask("template-drafts:read", id)).toEqual({
+    dsl: LATE,
+    shown: null,
+    others: [],
+    mine: true,
+  });
 });
 
 it("keeps what you say first in a blank draft's session, and drops one that is still blank when that goes", async () => {
@@ -125,21 +143,16 @@ it("knows the source you wrote yourself until its session draws, also after a re
   const s = served();
   const id = await s.start("Which weeks did orders run late?");
   await s.keep(id, { dsl: LATE });
-  expect(yourSource(s.dir, id)).toBeNull();
+  expect(s.yours(id)).toBeNull();
   const mine = LATE.replace("Week 12", "Week 13");
   await s.ask("template-drafts:write", id, mine);
   const after = s.again();
   // What its session says once it has yours is no drawing.
   await after.keep(id, { dsl: mine });
-  expect(yourSource(after.dir, id)).toBe(mine);
+  expect(after.yours(id)).toBe(mine);
   await after.keep(id, { dsl: LATE });
-  expect(yourSource(after.dir, id)).toBeNull();
-  expect(
-    yourSource(
-      after.dir,
-      id.replace(/^./, (c) => (c === "0" ? "1" : "0")),
-    ),
-  ).toBeNull();
+  expect(after.yours(id)).toBeNull();
+  expect(after.yours(id.replace(/^./, (c) => (c === "0" ? "1" : "0")))).toBeNull();
 });
 
 it("keeps what is drawn as the talk goes, also when it can't be shown yet, and says what is wrong with it", async () => {
@@ -255,7 +268,12 @@ it("keeps what its session says of a draft, in place of what it had of that, and
   );
   // The data the draft shows is in its source, before and after Claude names it.
   await s.keep(id, { dsl: LATE });
-  expect(await s.ask("template-drafts:read", id)).toEqual({ dsl: LATE, shown: null, others: [], mine: false });
+  expect(await s.ask("template-drafts:read", id)).toEqual({
+    dsl: LATE,
+    shown: null,
+    others: [],
+    mine: false,
+  });
   await s.keep(id, sets);
   await s.keep(id, { talk });
   expect(s.changed).toHaveBeenCalledTimes(4);

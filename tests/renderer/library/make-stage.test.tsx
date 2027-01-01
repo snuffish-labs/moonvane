@@ -30,7 +30,17 @@ const nothing: BridgeData = { past: [], sessions: [], waiting: [], inbox: { stat
 type Drafts = NonNullable<BridgeData["templateDrafts"]>;
 const BLANK = "2a1d3e4f-5b6c-4d7e-8f90-1a2b3c4d5e6f";
 const blank = (): Drafts[number] => ({
-  ...{ id: BLANK, asked: "", of: null, folder: null, title: null, drawn: false, problem: null, changed: NOW },
+  ...{
+    id: BLANK,
+    asked: "",
+    of: null,
+    untouched: false,
+    folder: null,
+    title: null,
+    drawn: false,
+    problem: null,
+    changed: NOW,
+  },
   ...{ dsl: "", shown: null, others: [], mine: false },
 });
 
@@ -48,8 +58,8 @@ beforeEach(() => void Object.values(acts).map((fn) => fn.mockClear()));
 const QUESTION = 'surface "which" title="Which weeks" { text "Pick one" }';
 
 /** The session that makes the draft `makes`, with the surface `draws` on its stage and a message box for its chat. */
-async function open(given: { makes?: string; drafts?: Drafts; draws?: string; title?: string } = {}) {
-  const { makes = LATE_ID, drafts = shopDrafts(NOW), draws, title = "New template" } = given;
+async function open(given: { makes?: string; drafts?: Drafts; draws?: string; title?: string; tab?: string } = {}) {
+  const { makes = LATE_ID, drafts = shopDrafts(NOW), draws, title = "New template", tab = "New template" } = given;
   installBridge({ ...nothing, templates: libraryShelves(NOW), templateDrafts: drafts });
   const { templates, templateDrafts } = window.moonvane;
   const session = running();
@@ -100,7 +110,7 @@ async function open(given: { makes?: string; drafts?: Drafts; draws?: string; ti
   );
   const view = renderInApp(ui(makes), { settings: withCodeDrawings(true), templates });
   if (draws) shows(draws);
-  await screen.findByRole("tab", { name: "New template" });
+  await screen.findByRole("tab", { name: tab });
   return { drafts: templateDrafts, session, shows, closes, send, goesOn: () => view.rerender(ui(undefined)) };
 }
 
@@ -308,5 +318,46 @@ describe("the stage of a session that makes a template", () => {
     await open({ drafts: [{ ...late, title: "Stock", dsl: code, others: [] }] });
     await waitFor(() => expect(stage().querySelector(".kd-make-blank .kd-surf")).toBeTruthy());
     expect(document.querySelector("iframe, webview")).toBeNull();
+  });
+
+  describe("of a template you have", () => {
+    const AT = { shelf: "project", folder: FOLDER, file: "late-orders-by-week.kdl" } as const;
+    /** The session on a change to the example's first template, which `held` when the change began. */
+    async function change(held?: string) {
+      const [late] = shopDrafts(NOW);
+      const was = held ?? libraryShelves(NOW).sources[AT.file];
+      if (!late || was === undefined) throw new Error("The example has no such template");
+      return open({ drafts: [{ ...late, of: AT, was }], draws: LATE_DRAFT, tab: "Edit template" });
+    }
+
+    it("says which template it changes, has no steps, and saves in its place with its key", async () => {
+      const { drafts } = await change();
+      expect(stage().textContent).toContain(".moonvane/surfaces/late-orders-by-week.kdl · changed, kept as a draft");
+      expect(document.querySelector(".kd-make-steps")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Start over" })).toBeNull();
+      act(() => pressKey("Mod+S", box(), { mac: false }));
+      const said = "Saved “Late orders by week”. What it held before is in the system's trash.";
+      await waitFor(() => expect(acts.notice).toHaveBeenCalledWith(said));
+      expect(await window.moonvane.templates.read(AT)).toBe(LATE_DRAFT);
+      expect(await drafts.list()).toEqual([]);
+    });
+
+    it("lets go of the change, and leaves the template", async () => {
+      const { drafts } = await change();
+      const was = await window.moonvane.templates.read(AT);
+      fireEvent.click(button("Discard the change"));
+      await waitFor(async () => expect(await drafts.list()).toEqual([]));
+      expect(acts.notice).toHaveBeenCalledWith(expect.stringContaining("Discarded the change"));
+      expect(await window.moonvane.templates.read(AT)).toBe(was);
+    });
+
+    it("writes nothing over one that was changed outside, and has Save as a new template", async () => {
+      await change("What it held once");
+      const was = await window.moonvane.templates.read(AT);
+      fireEvent.click(button(/^Save/));
+      expect((await screen.findByRole("alert")).textContent).toContain("outside MoonVane since you began");
+      expect(button("Save as a new template")).toBeTruthy();
+      expect(await window.moonvane.templates.read(AT)).toBe(was);
+    });
   });
 });

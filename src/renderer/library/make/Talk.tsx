@@ -78,6 +78,8 @@ export function Talk(props: {
   box: Ref<HTMLTextAreaElement>;
   words: string;
   onWords: (words: string) => void;
+  /** It is about a template you have: Ask is then second to Save, and the box asks for a change. */
+  changes: boolean;
   /** Messages that stand ready to be asked: to fix the line with a mistake. */
   offers: readonly { label: string; message: string }[];
   onAsk: (message: string) => void;
@@ -89,7 +91,8 @@ export function Talk(props: {
   mac: boolean;
   onSession: () => void;
 }) {
-  const { maker, asked, box, words, onWords, offers, onAsk, begins, asking, error, mac, onSession } = props;
+  const { maker, asked, box, words, onWords, changes, offers, onAsk, begins, asking, error, mac, onSession } = props;
+  const says = changes ? "Say what to change" : "Say what it should show, or what to change";
   return (
     <section className="kd-make-talk" aria-label="Claude">
       <header className="kd-make-talk-head">
@@ -114,8 +117,8 @@ export function Talk(props: {
         ref={box}
         className="kd-make-box"
         rows={2}
-        aria-label="Say what it should show, or what to change"
-        placeholder="Say what it should show, or what to change"
+        aria-label={says}
+        placeholder={says}
         value={words}
         onChange={(e) => onWords(e.target.value)}
       />
@@ -132,7 +135,7 @@ export function Talk(props: {
         ))}
         <span className="kd-library-actions-gap" />
         <Button
-          variant="primary"
+          variant={changes ? "secondary" : "primary"}
           kbd={modKey(mac, "↵")}
           disabled={asking || (words.trim() === "" && !begins)}
           onClick={() => onAsk(words)}

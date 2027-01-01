@@ -1398,7 +1398,7 @@ draft and nothing starts from one. The window starts, lists, reads, writes and d
 link. A draft's source is text to main: listing parses it for its title and its first error, and nothing in it runs, a
 `sandbox` included. `template-drafts:save` hands the source to the same function that answers `surface:save-template`,
 with a name and a shelf, and removes the draft's file only after the template is written. Main sends
-`template-drafts:changed` after each of these; it doesn't watch the folder. The Library's Drafts shelf lists them
+`template-drafts:changed` after each of these, and after a shelf's files changed; it doesn't watch the drafts' folder. The Library's Drafts shelf lists them
 (`src/renderer/library/Drafts.tsx`), and the view for making a template shows one (`src/renderer/library/make/`).
 The session that makes a draft shows it on its stage: `WindowSession` gives the `SessionView` a `MakeStage` for it
 (`src/renderer/library/make/MakeStage.tsx`), which has the same bench as the view.
@@ -1410,8 +1410,12 @@ one draft of a template, which holds the template's whole file, and keeps the fi
 file held in the trash through a copy in the profile, writes the file and removes the draft; a file that no longer holds
 what the draft was made from stays, and the window gets what it holds. Trust is `serveTemplates`' to check, each time
 (`dirOf`). The first message of such a draft's talk has the template's source in it (`beginTalk`), and what Claude draws
-keeps the draft's `# template:` and `# when:` lines (`keepDrawn`), which the host doesn't print. No view asks for these
-yet: the view for making a template does (plan LB11).
+keeps the draft's `# template:` and `# when:` lines (`keepDrawn`), which the host doesn't print. *Edit* in
+the Library and on the stage's Templates tab opens the view for making a template on that draft
+(`src/renderer/library/make/change.tsx`), which draws it with its kit's macros (`macros` of `template-drafts:list`). A
+draft in which nothing was changed yet (`untouched`) is on no shelf. A session reads a surface with the macros of its own
+folder, so one in another folder than the template's project gets the source with its macros turned into primitives
+(`sourceIn`). Once Claude draws there, the draft has no macros either.
 
 A draft is made in a session ([decision 2890](decisions/2890-a-session-that-makes-a-template-draws-its-draft.md)).
 `template-drafts:talk` answers with the session that makes a draft: the open one, else one that goes on with the

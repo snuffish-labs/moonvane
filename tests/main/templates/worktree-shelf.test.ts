@@ -120,6 +120,7 @@ beforeEach(() => {
     trash: toTrash,
     save: async () => "",
     talk: async () => "",
+    sourceFor: (_cwd, dsl) => dsl,
     gone: () => undefined,
     edited: () => undefined,
     shelves: { library: join(root, "library"), dirOf, hand: () => undefined, changed },

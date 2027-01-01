@@ -12,7 +12,7 @@ import { problemText } from "./shelves.js";
 /** What a draft without a surface is called: as much of what you asked for as names it. */
 const MOST = 60;
 
-/** A draft's title is its surface's, and before it has one the first line of what you asked for. */
+/** A draft's title is its surface's, or its template's for a change, and before it has one the first line of what you asked for. */
 export function draftTitle({ title, asked }: Pick<TemplateDraft, "title" | "asked">): string {
   if (title !== null && title.trim() !== "") return title;
   const first = asked.trim().split("\n")[0] ?? "";
@@ -20,14 +20,15 @@ export function draftTitle({ title, asked }: Pick<TemplateDraft, "title" | "aske
   return first.length > MOST ? `${first.slice(0, MOST - 1).trimEnd()}…` : first;
 }
 
-/** Nothing was said or drawn in it yet, so there is nothing to come back to: its session is all there is of it. */
-export const isBlank = ({ asked, drawn, of, problem }: TemplateDraft): boolean =>
+/** There is nothing of yours in it to come back to: nothing was said or drawn yet, or a template is as it was. */
+export const isBlank = ({ asked, drawn, of, untouched, problem }: TemplateDraft): boolean =>
   // One whose file can't be read lists with nothing in it too, and is there for you to delete.
-  asked === "" && !drawn && of === null && problem === null;
+  untouched || (asked === "" && !drawn && of === null && problem === null);
 
 /** How far a draft has come, as its row and its card say it. */
-export function draftSays({ drawn, problem }: TemplateDraft): string {
+export function draftSays({ drawn, of, problem }: TemplateDraft): string {
   if (problem) return problemText(problem);
+  if (of) return "A change, not saved yet";
   return drawn ? "Drawn · no shelf yet" : "Described, nothing drawn yet";
 }
 

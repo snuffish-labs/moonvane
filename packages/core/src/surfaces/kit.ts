@@ -318,9 +318,24 @@ export function withoutMacros(cwd: string, text: string): string {
 
 /** The macros of the kit in `cwd`, a folder the user trusts; none without a kit, and with null. */
 function macrosFor(cwd: string | null): MacroSet {
-  if (cwd === null || !kitFiles(cwd).names.includes(MACROS_FILE)) return NO_MACROS;
-  // With a mistake in its `macros.kdl` a kit has no macros, and its list says what is wrong there.
-  return reader(join(cwd, KIT_DIR), "", [])(MACROS_FILE, readMacros) ?? NO_MACROS;
+  const text = cwd === null ? null : macrosText(cwd);
+  return text === null ? NO_MACROS : readMacros(text);
+}
+
+/**
+ * The text of `macros.kdl` in the kit of `cwd`, a folder the user trusts. Null without one, and for one with a mistake:
+ * the kit has no macros then, and its list says what is wrong there.
+ */
+export function macrosText(cwd: string): string | null {
+  if (!kitFiles(cwd).names.includes(MACROS_FILE)) return null;
+  return reader(
+    join(cwd, KIT_DIR),
+    "",
+    [],
+  )(MACROS_FILE, (text) => {
+    readMacros(text);
+    return text;
+  });
 }
 
 /** What the window lists of one file on a shelf; null for one that went away since the folder was read. */

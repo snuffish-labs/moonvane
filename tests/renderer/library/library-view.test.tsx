@@ -432,7 +432,7 @@ describe("the Library", () => {
     await open();
     const menu = await rightClick(row("Open questions"), /Open questions/);
     expect(menu.rows).toEqual([
-      ...["Use in a new session↵", "RenameF2", "Duplicate", "Move to shop-web"],
+      ...["Use in a new session↵", "EditE", "RenameF2", "Duplicate", "Move to shop-web"],
       ...["Don't tell Claude of it", "DeleteCtrl⌫"],
     ]);
     menu.pick(/Move to shop-web/);
@@ -523,11 +523,17 @@ describe("the Library", () => {
   });
 
   it("answers to its keys' new keys alone when they are changed", async () => {
-    bindKeys({ "library.view": "%", "library.find": "Mod+Shift+U", "library.rename": "F6", "library.delete": "F7" });
+    bindKeys({
+      "library.view": "%",
+      "library.find": "Mod+Shift+U",
+      "library.rename": "F6",
+      "library.delete": "F7",
+      "library.edit": "F9",
+    });
     await open();
     const first = () => act(() => row("Late orders by week").focus());
     first();
-    for (const old of ["V", "/", "F2", "Mod+Backspace"]) key(old);
+    for (const old of ["V", "/", "E", "F2", "Mod+Backspace"]) key(old);
     expect(document.querySelectorAll(".kd-library-card")).toHaveLength(0);
     expect(document.activeElement).toBe(row("Late orders by week"));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -541,6 +547,10 @@ describe("the Library", () => {
     fireEvent.keyDown(await screen.findByRole("dialog", { name: "Rename the template" }), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     first();
+    key("F9");
+    expect(await screen.findByRole("textbox", { name: "Source of Late orders by week" })).toBeTruthy();
+    key("Escape");
+    await waitFor(() => expect(document.activeElement).toBe(row("Late orders by week")));
     key("F7");
     await waitFor(() => expect(titles()).not.toContain("Late orders by week"));
     key("%");

@@ -1,7 +1,7 @@
 // The Library's Drafts shelf (plan LB11; boards LB-drafts and LB-drafts-pictures): the templates you are still making,
 // with how far each has come.
 
-import { type JsonObject, NO_MACROS, parseAndValidateSurface, printedData } from "@moonvane/dsl";
+import { type JsonObject, parseAndValidateSurface, printedData } from "@moonvane/dsl";
 import { BookmarkPlus, TriangleAlert } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import type { TemplateDraft } from "../../shared/templates.js";
@@ -16,34 +16,45 @@ import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.
 import { NameAndSave } from "../surface/SaveTemplateButton.js";
 import { Drawn } from "./Drawn.js";
 import { NothingDrawn } from "./make/bench.js";
+import { discardChange, saveChange } from "./make/change.js";
 import type { Maker } from "./make/MakeView.js";
 import { Card, CardShelf, CardShelves } from "./Pictures.js";
 import { changedAgo, changedCell, type Drew, draftSays, draftTitle } from "./read-drafts.js";
-import { problemText } from "./shelves.js";
+import { fileOf, macrosOf, problemText } from "./shelves.js";
 
 /** What can be done to a draft, from its panel, its menu and the keys. */
 export type DraftActs = {
   asView: () => void;
-  asSession: () => void;
-  /** Opens Name and save; null while nothing in it can be saved. */
+  /** Null for a change to a template in which nothing was asked: its talk begins with that. */
+  asSession: (() => void) | null;
+  /** Opens Name and save, or saves a change in its template's place; null while nothing in it can be saved. */
   save: (() => void) | null;
   remove: () => void;
 };
 
-const menuOf = (act: DraftActs, chips: Chips, mac: boolean): readonly (readonly MenuAction[])[] => [
+/** What saving a draft, and being rid of it, are called: for a change to a template, and for a new one. */
+const wordsFor = ({ of }: TemplateDraft) =>
+  of ? { save: "Save", remove: "Discard the change" } : { save: "Name and save", remove: "Delete" };
+
+const menuOf = (
+  draft: TemplateDraft,
+  act: DraftActs,
+  chips: Chips,
+  mac: boolean,
+): readonly (readonly MenuAction[])[] => [
   [
     { label: "Open as a view", keys: "↵", onSelect: act.asView },
-    { label: "Open as a session", keys: modKey(mac, "↵"), onSelect: act.asSession },
+    ...(act.asSession ? [{ label: "Open as a session", keys: modKey(mac, "↵"), onSelect: act.asSession }] : []),
   ],
   [
     {
-      label: "Name and save",
+      label: wordsFor(draft).save,
       keys: chips("library.save"),
       disabled: act.save === null,
       onSelect: () => act.save?.(),
     },
   ],
-  [{ label: "Delete", keys: chips("library.delete"), destructive: true, onSelect: act.remove }],
+  [{ label: wordsFor(draft).remove, keys: chips("library.delete"), destructive: true, onSelect: act.remove }],
 ];
 
 /** Their names aren't written over them: each says what it is. */
@@ -53,10 +64,10 @@ const COLUMNS: readonly Column[] = [
 ];
 
 /** The picture on a draft's card, or words that say why there is none. */
-function pictureOf({ drawn, problem }: TemplateDraft, drew: Drew | undefined): ReactNode {
+function pictureOf({ drawn, problem, macros }: TemplateDraft, drew: Drew | undefined): ReactNode {
   if (problem) return <span className="kd-library-picture-none">Has a mistake</span>;
   if (!drawn) return <span className="kd-make-nothing">Nothing drawn yet</span>;
-  return drew && "dsl" in drew && <Drawn source={drew.dsl} macros={NO_MACROS} />;
+  return drew && "dsl" in drew && <Drawn source={drew.dsl} macros={macrosOf(macros)} />;
 }
 
 /** Your drafts, as a list or as pictures. */
@@ -90,7 +101,7 @@ export function DraftShelf(props: {
                 picked={draft.id === shown?.id}
                 onPick={() => onPick(draft)}
                 onOpen={act.asView}
-                menu={menuOf(act, chips, mac)}
+                menu={menuOf(draft, act, chips, mac)}
               />
             );
           })}
@@ -118,7 +129,7 @@ export function DraftShelf(props: {
               onOpen={act.asView}
               columns={COLUMNS}
               cells={[draftSays(draft), changedCell(draft, now)]}
-              menu={{ top: { kind: "none", label: title }, groups: menuOf(act, chips, mac) }}
+              menu={{ top: { kind: "none", label: title }, groups: menuOf(draft, act, chips, mac) }}
             />
           );
         })}
@@ -130,6 +141,7 @@ export function DraftShelf(props: {
 /** What Name and save takes of a draft's source: its surface and the example data in it; null for one with a mistake. */
 function toSave(draft: TemplateDraft, drew: Drew | undefined) {
   const dsl = drew && "dsl" in drew && !draft.problem ? drew.dsl : "";
+  // A change to a template isn't saved with a name, so no macros of a kit are in it.
   const { surface } = parseAndValidateSurface(dsl);
   let data: JsonObject = {};
   try {
@@ -158,29 +170,41 @@ export function DraftPanel(props: {
   return (
     <aside className="kd-library-panel" aria-label="Draft">
       <h2 className="kd-library-panel-title">{draftTitle(draft)}</h2>
-      <p className="kd-library-panel-meta">A draft · {changedAgo(draft, now)} · no shelf yet</p>
+      <p className="kd-library-panel-meta">
+        {draft.of
+          ? `A change to ${fileOf(draft.of)} · ${changedAgo(draft, now)}`
+          : `A draft · ${changedAgo(draft, now)} · no shelf yet`}
+      </p>
       <div className="kd-library-acts">
         <div className="kd-library-actions">
           <Button variant="primary" kbd="↵" onClick={act.asView}>
             Open as a view
           </Button>
-          <Button variant="secondary" kbd={modKey(mac, "↵")} onClick={act.asSession}>
-            Open as a session
-          </Button>
+          {act.asSession && (
+            <Button variant="secondary" kbd={modKey(mac, "↵")} onClick={act.asSession}>
+              Open as a session
+            </Button>
+          )}
         </div>
         <div className="kd-library-actions">
-          <NameAndSave
-            {...{ cwd, surface, data, onSaved }}
-            save={(as) => maker.drafts.save(draft.id, cwd, as)}
-            open={saving === draft.id}
-            onOpen={(open) => setSaving(open ? draft.id : null)}
-            variant="quiet"
-            align="start"
-            kbd={chips("library.save")}
-          />
+          {draft.of ? (
+            <Button variant="quiet" kbd={chips("library.save")} disabled={!act.save} onClick={() => act.save?.()}>
+              {wordsFor(draft).save}
+            </Button>
+          ) : (
+            <NameAndSave
+              {...{ cwd, surface, data, onSaved }}
+              save={(as) => maker.drafts.save(draft.id, cwd, as)}
+              open={saving === draft.id}
+              onOpen={(open) => setSaving(open ? draft.id : null)}
+              variant="quiet"
+              align="start"
+              kbd={chips("library.save")}
+            />
+          )}
           <span className="kd-library-actions-gap" />
           <Button variant="quiet" kbd={chips("library.delete")} onClick={act.remove}>
-            Delete
+            {wordsFor(draft).remove}
           </Button>
         </div>
       </div>
@@ -217,7 +241,7 @@ function SoFar({ draft, drew }: { draft: TemplateDraft; drew: Drew | undefined }
   return (
     <>
       <h3 className="kd-library-panel-head">How it looks so far{drew.shown && `, with “${drew.shown}”`}</h3>
-      <Drawn source={drew.dsl} macros={NO_MACROS} />
+      <Drawn source={drew.dsl} macros={macrosOf(draft.macros)} />
     </>
   );
 }
@@ -249,26 +273,34 @@ export function useDraftActs(given: {
         busy.current = false;
       });
   };
+  const asSession = (draft: TemplateDraft) => () =>
+    run("open the draft as a session", async () => {
+      const cwd = draft.folder ?? maker.folder ?? (await maker.pickFolder());
+      if (cwd !== null) maker.onSession(await maker.drafts.talk(draft.id, cwd));
+      return null;
+    });
+  /** A change goes in its template's place, which needs no name; where that can't be, the view has what else can. */
+  const save = (draft: TemplateDraft) => {
+    if (draft.of)
+      return run("save the change", () =>
+        saveChange(maker.drafts, draft).catch((err: unknown) => {
+          throw new Error(`${errorText(err)} Open the change to save it as a new template.`);
+        }),
+      );
+    onPick(draft);
+    setSaving(draft.id);
+  };
   const actsOf = (draft: TemplateDraft): DraftActs => ({
     asView: () => onView(draft),
-    asSession: () =>
-      run("open the draft as a session", async () => {
-        const cwd = draft.folder ?? maker.folder ?? (await maker.pickFolder());
-        if (cwd !== null) maker.onSession(await maker.drafts.talk(draft.id, cwd));
-        return null;
-      }),
-    save:
-      draft.drawn && !draft.problem
-        ? () => {
-            onPick(draft);
-            setSaving(draft.id);
-          }
-        : null,
+    asSession: draft.of && draft.folder === null ? null : asSession(draft),
+    save: draft.drawn && !draft.problem ? () => save(draft) : null,
     remove: () =>
-      run("delete the draft", async () => {
-        await maker.drafts.remove(draft.id);
-        return `Moved “${draftTitle(draft)}” to the trash. Put it back from there to have it again.`;
-      }),
+      draft.of
+        ? run("discard the change", () => discardChange(maker.drafts, draft))
+        : run("delete the draft", async () => {
+            await maker.drafts.remove(draft.id);
+            return `Moved “${draftTitle(draft)}” to the trash. Put it back from there to have it again.`;
+          }),
   });
   const onSaved = (text: string) => {
     setSaid({ text, failed: false });

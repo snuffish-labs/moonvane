@@ -14,8 +14,9 @@ import { trustFingerprint } from "@moonvane/core/folder-settings";
 import { saveTemplate } from "@moonvane/core/surface-kit";
 import { afterEach, expect, it, vi } from "vitest";
 import { KnownFolders } from "../../../src/main/app/shell.js";
-import { serveTemplateDrafts } from "../../../src/main/templates/serve-template-drafts.js";
+import { serveTemplateDrafts, sourceIn } from "../../../src/main/templates/serve-template-drafts.js";
 import { serveTemplates } from "../../../src/main/templates/serve-templates.js";
+import { yourSource } from "../../../src/main/templates/template-drafts.js";
 import { TemplateUses } from "../../../src/main/templates/template-uses.js";
 import type { Shelves, TemplateDraft, TemplateRef } from "../../../src/shared/templates.js";
 
@@ -77,6 +78,7 @@ function served(
     },
   });
   ending.unshift(shelves.close);
+  const sentTo = (cwd: string, dsl: string, of: string | null) => sourceIn(library, trusts, cwd, dsl, of);
   const { keep } = serveTemplateDrafts({
     handle,
     dir,
@@ -84,7 +86,8 @@ function served(
     save: async (_cwd, dsl, as) => saveTemplate(library, dsl, as as Parameters<typeof saveTemplate>[2]),
     trash: toTrash,
     changed,
-    talk: async (_id, begin) => String(begin()),
+    talk: async (_id, begin, _talk, cwd) => String(begin(String(cwd))),
+    sourceFor: sentTo,
     shelves: { library, dirOf: shelves.dirOf, hand, changed: shelvesChanged },
     gone,
     edited: () => undefined,
@@ -96,7 +99,10 @@ function served(
   const list = async () => (await ask("template-drafts:list")) as TemplateDraft[];
   const dslOf = async (id: string) => ((await ask("template-drafts:read", id)) as { dsl: string }).dsl;
   return {
-    ...{ root, library, shop, kit, trash, trusts, toTrash, changed, shelvesChanged, gone, keep, ask, own, project },
+    ...{ root, library, shop, kit, trash, trusts, toTrash, changed, shelvesChanged, gone, ask, own, project },
+    /** What the draft's session in `cwd` drew. */
+    keep: (id: string, dsl: string, cwd = shop) => keep(id, { dsl }, cwd),
+    yours: (id: string, cwd: string) => yourSource(dir, id, (dsl, of) => sentTo(cwd, dsl, of)),
     ...{ edit, list, dslOf },
     write: (id: string, dsl: string) => ask("template-drafts:write", id, dsl),
     saveOver: (id: string) => ask("template-drafts:save-over", id),
@@ -112,7 +118,7 @@ it("makes a draft from a template with its example data, and has one draft for e
   const s = served();
   const id = await s.edit(s.own("late-orders.kdl"));
   expect(await s.list()).toMatchObject([
-    { id, asked: "", title: "Late", drawn: true, of: s.own("late-orders.kdl"), problem: null },
+    { id, asked: "", title: "Late orders by week", drawn: true, of: s.own("late-orders.kdl"), problem: null },
   ]);
   expect(await s.dslOf(id)).toBe(LATE);
 
@@ -130,6 +136,72 @@ it("makes a draft from a template with its example data, and has one draft for e
   await expect(s.edit(s.own("gone.kdl"))).rejects.toThrow("There is no template `gone.kdl`");
   // The template is as it was until the draft is saved.
   expect(s.text(s.library, "late-orders.kdl")).toBe(LATE);
+});
+
+it("tells a draft in which nothing was changed or asked yet from a change", async () => {
+  const s = served();
+  const id = await s.edit(s.own("late-orders.kdl"));
+  const untouched = async () => (await s.list())[0]?.untouched;
+  expect(await untouched()).toBe(true);
+  await s.write(id, LATE.replace("late.", "late, and why."));
+  expect(await untouched()).toBe(false);
+  await s.write(id, LATE);
+  expect(await untouched()).toBe(true);
+  await s.ask("template-drafts:talk", id, s.shop, "Mark the worst week");
+  expect(await untouched()).toBe(false);
+});
+
+it("gives the window the macros a change may use, and none of a kit that isn't read", async () => {
+  const s = served();
+  const macrosOf = async (id: string) => (await s.list()).find((d) => d.id === id)?.macros;
+  expect(await macrosOf(await s.edit(s.own("late-orders.kdl")))).toBeNull();
+  await s.shelvesNow();
+  const rows = await s.edit(s.project("rows.kdl"));
+  expect(await macrosOf(rows)).toBe(MACROS);
+  writeFileSync(join(s.kit, "macros.kdl"), "define {");
+  expect(await macrosOf(rows)).toBeNull();
+  writeFileSync(join(s.kit, "macros.kdl"), MACROS);
+  delete s.trusts[s.shop];
+  expect(await macrosOf(rows)).toBeNull();
+});
+
+it("has the drafts listed again when a kit's macros change", async () => {
+  const s = served();
+  await s.shelvesNow();
+  const id = await s.edit(s.project("rows.kdl"));
+  await vi.waitFor(() => expect(s.changed).toHaveBeenCalled());
+  s.changed.mockClear();
+  writeFileSync(join(s.kit, "macros.kdl"), MACROS.replace("order-row", "other-row"));
+  await vi.waitFor(() => expect(s.changed).toHaveBeenCalled());
+  expect(await s.list()).toMatchObject([{ id, problem: { message: "Unknown primitive 'order-row'" } }]);
+});
+
+it("gives a session in another folder the source without its kit's macros, and keeps them until Claude draws", async () => {
+  const s = served();
+  await s.shelvesNow();
+  const elsewhere = join(s.root, "shop-api");
+  const id = await s.edit(s.project("rows.kdl"));
+  const inMessage = async (cwd: string) => String(await s.ask("template-drafts:talk", id, cwd, "Show the day"));
+  expect(await inMessage(s.shop)).toContain(ROWS);
+  const first = await inMessage(elsewhere);
+  expect(first).not.toContain("order-row no=");
+  expect(first).toContain('text "1042"');
+
+  const mine = ROWS.replace("1042", "1043");
+  await s.write(id, mine);
+  expect(s.yours(id, s.shop)).toBe(mine);
+  const sent = String(s.yours(id, elsewhere));
+  expect(sent).toContain('text "1043"');
+  // What it says once it has yours is no drawing.
+  await s.keep(id, sent, elsewhere);
+  expect(await s.dslOf(id)).toBe(mine);
+  const drawn = sent.replace("1043", "1044");
+  await s.keep(id, drawn, elsewhere);
+  expect(await s.dslOf(id)).toBe(drawn);
+  // A kit that isn't read gives no macros.
+  await s.write(id, mine);
+  delete s.trusts[s.shop];
+  expect(s.yours(id, elsewhere)).toBe(mine);
 });
 
 it("has a change and the template it is of after a quit, and saves it then", async () => {
@@ -330,7 +402,7 @@ it("begins its talk with the template and what you ask for, and keeps its name w
 
   // The session gives back the surface and its data, and no other comment line.
   const drawn = `${DATA}\nsurface "late" title="Late" {\n  text $data.note\n  text "Why"\n}\n`;
-  await s.keep(id, { dsl: drawn });
+  await s.keep(id, drawn);
   expect(await s.dslOf(id)).toBe(`# template: Late orders by week\n# when: To see which weeks ran late.\n${drawn}`);
 
   // A new one's first talk is what you asked for, and has the source along once something is drawn.

@@ -506,8 +506,11 @@ export type SessionEvents = {
    * nothing for a folder that MoonVane didn't make.
    */
   makeAgain?(id: string, cwd: string, branch: string): Promise<void>;
-  /** The source you wrote in the template draft `makes` since its session last drew it; null when there is none. */
-  yourSource?(makes: string): string | null;
+  /**
+   * The source you wrote in the template draft `makes` since its session in `cwd` last drew it, as that one can read
+   * it; null when there is none.
+   */
+  yourSource?(makes: string, cwd: string): string | null;
   /** What a session gets to know right before its brief; null for nothing. */
   beforeBrief?(id: string): string | null;
   /**
@@ -2275,12 +2278,14 @@ export class Sessions {
   }
 
   /**
-   * You changed the source of the template draft `makes` to `dsl`: its session draws that, and Claude goes on from it. One
-   * that doesn't run gets it with its next start.
+   * You changed the source of the template draft `makes`: its session draws that, and Claude goes on from it. One that
+   * doesn't run gets it with its next start.
    */
-  draftEdited(makes: string, dsl: string): void {
+  draftEdited(makes: string): void {
     const entry = this.maker(makes);
-    if (entry?.info.state === "running") this.tellDraft(entry, dsl);
+    if (entry?.info.state !== "running") return;
+    const source = this.events.yourSource?.(makes, entry.info.cwd) ?? null;
+    if (source !== null) this.tellDraft(entry, source);
   }
 
   /** From here on, what the session says it drew before it has this is older than what you wrote, and not kept. */
@@ -2363,8 +2368,8 @@ export class Sessions {
   }
 
   private tellAtStart(entry: Entry): void {
-    const { makes } = entry.info;
-    const source = makes === undefined ? null : this.events.yourSource?.(makes);
+    const { makes, cwd } = entry.info;
+    const source = makes === undefined ? null : this.events.yourSource?.(makes, cwd);
     // You may have changed it while no session ran, and its stage is as Claude left it. A talk begins with it anyway.
     if (source && !entry.firstMessage?.includes(source.trimEnd())) this.tellDraft(entry, source);
     this.tellStart(entry);

@@ -1,11 +1,11 @@
 // A template's draft on the stage of the session that makes it (plan LB11, board LB-make-session): the same draft and the
 // same talk as in the Library's view, with the talk large and the bench on the stage.
 
-import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
+import { extractSurfaceSummary, type MacroSet, parseAndValidateSurface } from "@moonvane/dsl";
 import { BookmarkPlus } from "lucide-react";
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useState } from "react";
 import type { TemplateDraftsBridge } from "../../../shared/ipc.js";
-import type { TemplateDraft } from "../../../shared/templates.js";
+import type { SaveAs, TemplateDraft } from "../../../shared/templates.js";
 import { Button } from "../../../ui/components/Button.js";
 import { layerOpen } from "../../../ui/sheet-open.js";
 import { isKey, useKeys } from "../../bound-keys.js";
@@ -13,7 +13,9 @@ import { errorText } from "../../error-text.js";
 import type { MakingSlot } from "../../session/SessionView.js";
 import { NameAndSave } from "../../surface/SaveTemplateButton.js";
 import { type Drew, draftTitle, isBlank, useDrafts, useDrawn } from "../read-drafts.js";
+import { fileOf } from "../shelves.js";
 import { BeforeMistake, type Bench, BenchSide, fixOf, Picture, type Side, SourceSays, useBench } from "./bench.js";
+import { type Change, ChangeFailed, useChange } from "./change.js";
 import { StepStrip } from "./Steps.js";
 import { Segments, TryWith, triedWith } from "./TryWith.js";
 import { asksWords } from "./words.js";
@@ -92,6 +94,40 @@ function useSaveKey(visible: boolean, save: () => void) {
   }, [visible]);
 }
 
+/** What is done with the draft: a change is saved in its template's place or let go, and a new one named or started over. */
+function Ends(props: {
+  change: Change;
+  of: TemplateDraft["of"];
+  named: ReactNode;
+  fix: ReactNode;
+  kbd: string;
+  over: { disabled: boolean; press: () => void };
+}) {
+  const { change, of, named, fix, kbd, over } = props;
+  const { save, discard } = change;
+  if (!of)
+    return (
+      <>
+        {named}
+        {fix}
+        <Button variant="quiet" disabled={over.disabled} onClick={over.press}>
+          Start over
+        </Button>
+      </>
+    );
+  return (
+    <>
+      <Button variant="primary" kbd={kbd} disabled={!save} onClick={() => save?.()}>
+        Save
+      </Button>
+      {fix}
+      <Button variant="quiet" disabled={!discard} onClick={() => discard?.()}>
+        Discard the change
+      </Button>
+    </>
+  );
+}
+
 /** What stands under the draft on the stage, whichever of its sides shows. */
 function Foot(props: {
   drafts: TemplateDraftsBridge;
@@ -112,7 +148,12 @@ function Foot(props: {
   const from = blank ? overFrom.get(draft.id) : undefined;
   const [mistake] = mistakes;
   const fix = mistake && onAsk ? fixOf(mistake, source.text) : null;
-  useSaveKey(visible, () => surface && onSaving(true));
+  const change = useChange(drafts, bench, acts.notice, acts.notice);
+  useSaveKey(visible, () => (draft.of ? change.save?.() : surface && onSaving(true)));
+  const saveAs = async (as: SaveAs) => {
+    await source.flush();
+    return drafts.save(draft.id, acts.cwd, as);
+  };
   return (
     <div className="kd-make-foot">
       {side === "picture" && drawn && !empty && <TryWith drawn={drawn} set={set} onSet={setSet} />}
@@ -125,28 +166,33 @@ function Foot(props: {
           {over.error}
         </p>
       )}
+      <ChangeFailed {...{ change, bench }} cwd={acts.cwd} save={saveAs} onSaved={acts.notice} />
       <div className="kd-library-actions">
-        <NameAndSave
-          {...{ cwd: acts.cwd, surface, data }}
-          save={async (as) => {
-            await source.flush();
-            return drafts.save(draft.id, acts.cwd, as);
-          }}
-          onSaved={acts.notice}
-          open={saving}
-          onOpen={onSaving}
-          variant="primary"
-          align="start"
+        <Ends
+          change={change}
+          of={draft.of}
           kbd={chips("library.save")}
+          named={
+            <NameAndSave
+              {...{ cwd: acts.cwd, surface, data }}
+              save={saveAs}
+              onSaved={acts.notice}
+              open={saving}
+              onOpen={onSaving}
+              variant="primary"
+              align="start"
+              kbd={chips("library.save")}
+            />
+          }
+          fix={
+            fix && (
+              <Button variant="secondary" onClick={() => onAsk?.(fix.message)}>
+                {fix.label}
+              </Button>
+            )
+          }
+          over={{ disabled: blank || over.busy, press: over.press }}
         />
-        {fix && (
-          <Button variant="secondary" onClick={() => onAsk?.(fix.message)}>
-            {fix.label}
-          </Button>
-        )}
-        <Button variant="quiet" disabled={blank || over.busy} onClick={over.press}>
-          Start over
-        </Button>
         <span className="kd-library-actions-gap" />
         <Button variant="secondary" kbd={chips("window.library")} onClick={acts.onView}>
           Show as a view
@@ -169,20 +215,32 @@ function Foot(props: {
   );
 }
 
-/** The id of the surface a source draws; null for one that draws none. */
-function surfaceOf(source: string | null): string | null {
-  const { surface } = parseAndValidateSurface(source ?? "");
+/** The id of the surface a source draws, which may use `macros`; null for one that draws none. */
+function surfaceOf(source: string | null, macros: MacroSet): string | null {
+  const { surface } = parseAndValidateSurface(source ?? "", macros);
   return surface ? extractSurfaceSummary(surface).id : null;
 }
 
 /** The id of the draft's surface among those on the stage; null while it isn't one. */
-function useOnStage(good: string | null, surfaces: ReadonlySet<string>): string | null {
+function useOnStage({ good, macros }: Bench, surfaces: ReadonlySet<string>): string | null {
   // With another id in the source it has the one from before until the session has the change.
   const [before, setBefore] = useState<string | null>(null);
-  const typed = useMemo(() => surfaceOf(good), [good]);
+  const typed = useMemo(() => surfaceOf(good, macros), [good, macros]);
   const on = [typed, before].find((id) => id !== null && surfaces.has(id)) ?? null;
   if (on !== null && on !== before) setBefore(on);
   return on;
+}
+
+/** What the draft's tab is called, and what stands under its title. */
+const calledBy = ({ of }: TemplateDraft) =>
+  of
+    ? { name: "Edit template", meta: `${fileOf(of)} · changed, kept as a draft` }
+    : { name: "New template", meta: "A draft, not saved yet" };
+
+/** Where you are in making a new template. A change has no steps to go through: the template is there. */
+function stripOf(draft: TemplateDraft, empty: boolean, saving: boolean): ReactNode {
+  if (draft.of) return null;
+  return <StepStrip steps={STEPS} at={saving ? 3 : empty ? (isBlank(draft) ? 0 : 1) : 2} />;
 }
 
 function DraftStage(props: {
@@ -197,10 +255,11 @@ function DraftStage(props: {
   const bench = useBench(drafts, draft, drew, acts.notice);
   const [side, setSide] = useState<Side>("picture");
   const [saving, setSaving] = useState(false);
-  const { drawn, empty, good, set } = bench;
-  const surface = useOnStage(good, its.surfaces);
-  const tab = { name: "New template", icon: <BookmarkPlus className="kd-surf-icon" aria-hidden="true" /> };
-  const strip = <StepStrip steps={STEPS} at={saving ? 3 : empty ? (isBlank(draft) ? 0 : 1) : 2} />;
+  const { drawn, empty, set } = bench;
+  const surface = useOnStage(bench, its.surfaces);
+  const { name, meta } = calledBy(draft);
+  const tab = { name, icon: <BookmarkPlus className="kd-surf-icon" aria-hidden="true" /> };
+  const strip = stripOf(draft, empty, saving);
   const show = (
     <>
       <div className="kd-make-try">
@@ -212,7 +271,13 @@ function DraftStage(props: {
   );
   const picture = <Picture bench={bench} />;
   const other = side !== "picture" && (
-    <BenchSide {...{ side, bench }} strip={false} onChange={its.write} onName={() => setSaving(true)} />
+    <BenchSide
+      {...{ side, bench }}
+      strip={false}
+      onChange={its.write}
+      onName={() => setSaving(true)}
+      onSource={() => setSide("source")}
+    />
   );
   const foot = (
     <Foot
@@ -222,7 +287,6 @@ function DraftStage(props: {
       onSaving={setSaving}
     />
   );
-  const meta = "A draft, not saved yet";
   if (surface !== null)
     return its.stage({
       draft: {
@@ -238,7 +302,7 @@ function DraftStage(props: {
       draw: () => (
         <div className="kd-make-blank">
           {strip}
-          <h2 className="kd-library-panel-title">{empty ? "New template" : draftTitle(draft)}</h2>
+          <h2 className="kd-library-panel-title">{empty ? name : draftTitle(draft)}</h2>
           <p className="kd-library-note">{meta}</p>
           {show}
           {other || picture}

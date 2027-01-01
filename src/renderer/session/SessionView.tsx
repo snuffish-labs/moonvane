@@ -267,6 +267,7 @@ function useTemplatesTab(
     live: boolean;
     send: (text: string, images: [], answered: boolean) => void;
     startNew: ((message: string) => Promise<void>) | undefined;
+    onEdit: ComponentProps<typeof StageTemplates>["onEdit"];
     onLibrary: (() => void) | undefined;
   },
 ): StageView[] {
@@ -274,12 +275,12 @@ function useTemplatesTab(
     beside.some((view) => view.front),
     its,
   );
-  const { templates, cwd, startNew, onLibrary } = its;
+  const { templates, cwd, startNew, onEdit, onLibrary } = its;
   if (!templates || cwd === undefined) return beside;
   const send = its.live ? (message: string) => its.send(message, [], false) : undefined;
   const draw = () => (
     <Suspense>
-      <StageTemplates {...{ templates, cwd, send, startNew, onLibrary }} onUsed={at.onOther} />
+      <StageTemplates {...{ templates, cwd, send, startNew, onEdit, onLibrary }} onUsed={at.onOther} />
     </Suspense>
   );
   const tab: StageView = {
@@ -432,6 +433,7 @@ export function SessionView({
   cwd,
   onReopenSurface,
   templates,
+  onEdit,
   onLibrary,
   onAppPage,
   onOtherApp,
@@ -453,6 +455,8 @@ export function SessionView({
   onReopenSurface?: (message: string) => Promise<void>;
   /** Your shelves of templates, for the stage's Templates tab; left out where no template can be used. */
   templates?: ComponentProps<typeof StageTemplates>["templates"];
+  /** Opens a template to change it, from the Templates tab. */
+  onEdit?: ComponentProps<typeof StageTemplates>["onEdit"];
   /** Shows the Library, from the Templates tab. */
   onLibrary?: () => void;
   /** Tells of the page of the session's app, now and after each change. */
@@ -672,7 +676,7 @@ export function SessionView({
   ].filter((view) => view !== null);
   const itsSurfaces: Surfaces = { session: sessionId, waiting: surfaceSnap.waiting, stage: stagePaneRef };
   const stageViews = useTemplatesTab(besideSurfaces, {
-    ...{ templates, cwd, live, send: sendChat, startNew: onReopenSurface, onLibrary, ...itsSurfaces },
+    ...{ templates, cwd, live, send: sendChat, startNew: onReopenSurface, onEdit, onLibrary, ...itsSurfaces },
   });
   const draftTab = useDraftTab(besideSurfaces, surfaceSnap, itsSurfaces);
 

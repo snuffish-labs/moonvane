@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { extractSurfaceSummary, parseAndValidateSurface, printedData } from "@moonvane/dsl";
 import axe from "axe-core";
+import type { Page } from "playwright-core";
 import { expect, it } from "vitest";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import { FOLDER, hello, start, waiting } from "../../src/renderer/example/demo-data.js";
@@ -103,7 +104,7 @@ const inSession: BridgeData = {
 };
 /** The same once you started over: a draft with nothing said in it yet. */
 const BLANK = "2a1d3e4f-5b6c-4d7e-8f90-1a2b3c4d5e6f";
-const nothing = { asked: "", of: null, folder: null, title: null, drawn: false, problem: null };
+const nothing = { asked: "", of: null, untouched: false, folder: null, title: null, drawn: false, problem: null };
 const startedOver: BridgeData = {
   ...inSession,
   templateDrafts: [
@@ -116,6 +117,28 @@ const startedOver: BridgeData = {
 
 const DRAFTS = "Meta+Shift+y";
 const drafts = ".kd-library-shelves .kd-tab";
+
+/** The Library with no draft yet, for a template that is changed. */
+const shelves: BridgeData = { ...data, templateDrafts: [] };
+/** Changes the first template: a line more at its end, called `kind`. */
+async function changes(page: Page, kind: "text" | "txt") {
+  await page.getByText("Wednesday stands out").last().waitFor();
+  await page.getByRole("button", { name: "Late orders by week" }).focus();
+  await page.keyboard.press("e");
+  const line = page.locator(".kd-make-line", { hasText: "Wednesday stands out" }).last();
+  await line.click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type('  text "28 orders were late in all, 11 of them on Wednesday."');
+  await page.getByRole("complementary", { name: "Picture" }).getByText("28 orders were late").waitFor();
+  await page.mouse.move(0, 0);
+  // The draft is written once you stop typing for a moment.
+  await page.locator(drafts, { hasText: "Drafts · 1" }).waitFor();
+  if (kind === "text") return;
+  await page.keyboard.press("Home");
+  for (const key of [...Array<string>(3).fill("ArrowRight"), "Delete", "End"]) await page.keyboard.press(key);
+  await page.getByText("Unknown primitive").waitFor();
+}
 
 writesBesideBoards([
   {
@@ -143,6 +166,22 @@ writesBesideBoards([
       await page.keyboard.press("Enter");
       await page.getByText("What should the line under the bars say?").waitFor();
       await page.getByText("Wednesday stands out").last().waitFor();
+    },
+  },
+  {
+    ...{ board: "LB-edit", keys: [DRAFTS], data: shelves },
+    open: (page) => changes(page, "text"),
+  },
+  {
+    ...{ board: "LB-edit-mistake", keys: [DRAFTS], data: shelves },
+    open: (page) => changes(page, "txt"),
+  },
+  {
+    ...{ board: "LB-edit-leaving", keys: [DRAFTS], data: shelves },
+    open: async (page) => {
+      await changes(page, "text");
+      await page.keyboard.press("Escape");
+      await page.getByText("A change waits in Drafts").waitFor();
     },
   },
   {
@@ -207,5 +246,23 @@ it.each(["dark", "light"] as const)("reads well and has a name for each part, in
   await page.getByText("Nothing is drawn yet").waitFor();
   await reads("new");
   await page.screenshot({ path: resolve(out, "build", `LB-make-new-${colorScheme}.png`) });
+  await page.keyboard.press("Escape");
+  await page.locator(drafts, { hasText: "All" }).click();
+  await page.getByRole("button", { name: "Late orders by week" }).focus();
+  await page.keyboard.press("e");
+  await page.getByText("nothing changed yet").waitFor();
+  await reads("a change");
+  // The template's file is changed by someone else meanwhile.
+  await page.keyboard.type("# Checked by hand");
+  await page.keyboard.press("Enter");
+  await page.evaluate(
+    "window.moonvane.templates.list().then(({ projects: [shop] }) => window.moonvane.templates.save({ shelf: 'project', folder: shop.folder, file: 'late-orders-by-week.kdl' }, 'surface \"late\" title=\"Theirs\" { }'))",
+  );
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await page.getByRole("button", { name: "Save as a new template" }).waitFor();
+  await reads("changed outside");
+  await page.screenshot({ path: resolve(out, "build", `LB-edit-outside-${colorScheme}.png`) });
+  await page.locator(".kd-segment", { hasText: "Steps" }).click();
+  await page.screenshot({ path: resolve(out, "build", `LB-edit-steps-${colorScheme}.png`) });
   await page.close();
 });
