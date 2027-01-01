@@ -341,7 +341,9 @@ export async function readRuns(
       const records = await recordsOf(run, auth, get);
       const jobs = jobsOf(records);
       if (run.state === "running") return { ...run, jobs: jobsDone(jobs) };
-      const its: Told = { failedIn: failedName(jobs), waited: waitedIn(records, run) };
+      // A job may fail in a build that passes.
+      const failedIn = run.state === "failed" ? failedName(jobs) : null;
+      const its: Told = { failedIn, waited: waitedIn(records, run) };
       known.ended.set(ending(run), its);
       return { ...run, ...its };
     } catch (err) {

@@ -197,6 +197,11 @@ it("leaves out how long a build stood still for an approval, as its checkpoints 
   expect(asked.filter((path) => path.endsWith("/timeline"))).toEqual([]);
 });
 
+it("names no failed step for a build that passed though a job of it failed", async () => {
+  const { get } = azure({ "/build/builds": builds(() => [build(5, { result: "partiallySucceeded" })]) });
+  expect((await reading(get)).runs).toMatchObject([{ state: "passed", failedIn: null }]);
+});
+
 it("asks for the waits of 50 builds that passed at a time", async () => {
   const many = Array.from({ length: 60 }, (_, i) => build(1, { id: i, definition: { id: i, name: `ci-${i}` } }));
   const { asked, get } = azure({ "/build/builds": builds(() => many) });
