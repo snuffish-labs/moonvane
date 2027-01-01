@@ -14,6 +14,7 @@ import {
   renameTemplate,
   saveTemplate,
   templateProblem,
+  withoutMacros,
   writeTemplate,
 } from "../../src/surfaces/kit.js";
 
@@ -545,6 +546,26 @@ describe("changing a template", () => {
     expect(templateProblem(cwd, "# template: Orders")).toMatchObject({ message: expect.any(String) });
     // A project without a kit has none either.
     expect(templateProblem(library({}), late)).toBeNull();
+  });
+
+  it("gives its source to a session without the kit, with the macros it uses turned into primitives", () => {
+    const row = 'define "order-row" params=["no"] { card title=$param.no { text $data.note } }';
+    const cwd = project({ "macros.kdl": row, "tokens.kdl": 'tokens { --brand "#0a7" }' });
+    const begins = '# template: Orders\n\n# when: To see the orders.\n# $data: {"note":"Two late"}\n';
+    const uses = `${begins}surface "s" title="Orders" wait=true {\n  tokens { --brand "#c30" }\n  order-row no="1042"\n}\n`;
+    expect(templateProblem(null, uses)).not.toBeNull();
+    const alone = withoutMacros(cwd, uses);
+    expect(templateProblem(null, alone)).toBeNull();
+    expect(alone.startsWith(`${begins}surface "s" title="Orders" wait=#true {`)).toBe(true);
+    expect(alone).toMatch(/card title="?1042"? \{\s*text \$data\.note/);
+    // Its own tokens go along. The kit's are only for Claude to copy from, so they aren't added.
+    expect(alone).toContain("#c30");
+    expect(alone).not.toContain("#0a7");
+
+    // One without a macro, or with a mistake, is as its file has it.
+    expect(withoutMacros(cwd, late)).toBe(late);
+    const wrong = 'surface "s" title="Orders" {\n  order-row no="1042"\n  nonsense "y"\n}';
+    expect(withoutMacros(cwd, wrong)).toBe(wrong);
   });
 
   it("copies it under another name, and leaves the first as it was", () => {

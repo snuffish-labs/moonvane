@@ -2955,7 +2955,10 @@ app.whenReady().then(async () => {
         drafts: {
           dir: templateDraftsDir(),
           trash: (path) => shell.trashItem(path),
-          changed: templateDraftsChanged,
+          changed: () => {
+            templateDraftsChanged();
+            shelves.draftsChanged();
+          },
         },
         dirOf: (at) => shelves.dirOf(at),
       },

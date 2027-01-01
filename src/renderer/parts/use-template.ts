@@ -47,7 +47,8 @@ export async function templateMessage(
   if (template.shelf === "project" && template.folder === cwd)
     return message([`Its source is the file \`${KIT}/${file}\` in this folder: read it.`]);
   const { name: _, ...at } = template;
-  const whole = message(inMessage(await read(at)));
+  // The session hasn't the macros of the template's kit.
+  const whole = message(inMessage(await read(at, true)));
   if (whole.length <= MESSAGE_CHARS) return whole;
   if (template.shelf === "own") {
     return message([

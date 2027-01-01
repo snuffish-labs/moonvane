@@ -367,9 +367,10 @@ export type TemplatesBridge = {
   /**
    * One template's source. This and every change below reject for a file that isn't a template there (a kit's
    * `tokens.kdl` and `macros.kdl` are none), or is gone, for a folder main didn't hand out, and for a project's shelf
-   * that isn't read.
+   * that isn't read. With `alone`, a project's template comes with its kit's macros turned into primitives, for a
+   * session or a picture that hasn't the kit.
    */
-  read(at: TemplateRef): Promise<string>;
+  read(at: TemplateRef, alone?: boolean): Promise<string>;
   /**
    * Gives a template another name: in the line its file begins with, and as its file's name. Resolves with the file's
    * name now. A taken file name gets a number.

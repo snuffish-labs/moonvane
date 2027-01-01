@@ -86,8 +86,9 @@ function unreadIn(shelves: Shelves | null, worktree: WorktreeShelf | null, folde
   ];
 }
 
-/** Whether the Library has anything to show: a template, a macro, a token, or why a shelf isn't read. */
-const libraryHasAny = ({ own, ownProblem, projects }: Shelves) =>
+/** Whether the Library has anything to show: a template, a draft, a macro, a token, or why a shelf isn't read. */
+const libraryHasAny = ({ own, ownProblem, projects, hasDrafts }: Shelves) =>
+  hasDrafts === true ||
   own.length > 0 ||
   ownProblem !== null ||
   projects.some((p) => !p.trusted || [p.templates, p.macros, p.tokens, p.problems].some((kept) => kept.length > 0));

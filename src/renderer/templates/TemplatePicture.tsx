@@ -50,7 +50,7 @@ export function TemplatePicture(props: {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `changed` is when the file last changed, which is when to read it again.
   useEffect(() => {
     let shown = true;
-    read(folder === null ? { shelf: "own", file } : { shelf: "project", folder, file }).then(
+    read(folder === null ? { shelf: "own", file } : { shelf: "project", folder, file }, true).then(
       (text) => shown && setSource(text),
       (err: unknown) => shown && setSource(new Error(errorText(err))),
     );
