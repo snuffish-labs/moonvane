@@ -1,9 +1,9 @@
 # Use it from your iPhone
 
 See your sessions, answer Needs you and write to a session from your iPhone. The sessions stay on your computer, and
-MoonVane there answers the phone. The page is a web app on the Home Screen, not one from the App Store. It gets there over
-[Tailscale](https://tailscale.com), a private network between your own devices. With a Mac you can also
-[install an app of its own](install-the-iphone-app.md), which holds several computers but sends no notifications. Sessions on
+MoonVane there answers the phone. The page is a web app on the Home Screen, not one from the App Store. It gets there
+over [Tailscale](https://tailscale.com), a private network between your own devices. With a Mac you can also [install
+an app of its own](install-the-iphone-app.md), which holds several computers but sends no notifications. Sessions on
 your own server reach the phone [from the server](run-sessions-on-your-own-server.md#use-it-from-your-iphone).
 
 You need:
