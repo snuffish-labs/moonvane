@@ -162,6 +162,14 @@ function useListed(host: SurfaceHost, cwd: string | null, onError: (why: string)
   return shelves;
 }
 
+/** A template's name, and when to use it. */
+type Said = Pick<SaveAs, "name" | "when">;
+/** What the sheet begins with: the name it was saved by before, else what it says of itself, else its title. */
+const beginsAs = (before: string | undefined, from: Said | undefined, title: string): Said => ({
+  name: before ?? from?.name ?? title,
+  when: from?.when ?? null,
+});
+
 function SaveSheet(props: {
   /** The folder whose project shelf it offers; null where there is none, as for a draft no talk began on. */
   cwd: string | null;
@@ -171,18 +179,21 @@ function SaveSheet(props: {
   save: (host: SurfaceHost, dsl: string, as: SaveAs) => Promise<string>;
   /** A template's draft: it keeps its data, which is an example, for the Library to show the template with. */
   isDraft: boolean;
+  /** What a draft says of itself already, which the sheet begins with. */
+  from?: Said | undefined;
   /** Saved: what to say beside the button. */
   onSaved: (said: string) => void;
   onClose: () => void;
 }) {
-  const { cwd, surface, data, save: write, isDraft, onSaved, onClose } = props;
+  const { cwd, surface, data, save: write, isDraft, from, onSaved, onClose } = props;
   const host = useSurfaceHost();
   const { id, title } = extractSurfaceSummary(surface);
   const saved = savedIn(host, isDraft);
   const before = saved.get(`${cwd}\n${id}`);
-  const [name, setName] = useState(before?.name ?? title);
+  const begins = beginsAs(before?.name, from, title);
+  const [name, setName] = useState(begins.name);
   // Null until you write one: then it is what the template of that name says already, so an update keeps it.
-  const [written, setWritten] = useState<string | null>(null);
+  const [written, setWritten] = useState<string | null>(begins.when);
   const [shelf, setShelf] = useState<Shelf>(before?.shelf ?? (cwd === null ? "own" : "project"));
   const [bare, setBare] = useState(true);
   const [picked, setPicked] = useState<"update" | "both" | null>(null);
@@ -398,9 +409,10 @@ export function NameAndSave(props: {
   align: "start" | "end";
   /** What the button says, for a draft that has a template already. */
   name?: string;
+  from?: Said;
   kbd?: string;
 }) {
-  const { cwd, surface, data, save, onSaved, open, onOpen, variant, align, name = "Name and save", kbd } = props;
+  const { cwd, surface, data, save, onSaved, open, onOpen, variant, align, name = "Name and save", from, kbd } = props;
   if (!surface)
     return (
       <Button variant={variant} {...(kbd && { kbd })} disabled>
@@ -416,7 +428,7 @@ export function NameAndSave(props: {
           {kbd && <Kbd keys={kbd} />}
         </>
       }
-      sheet={{ cwd, surface, data, save: (_host, _dsl, as) => save(as), isDraft: true, onSaved }}
+      sheet={{ cwd, surface, data, save: (_host, _dsl, as) => save(as), isDraft: true, from, onSaved }}
     />
   );
 }

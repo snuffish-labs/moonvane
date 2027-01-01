@@ -146,7 +146,7 @@ import type { ScheduleAsk, Schedules, TrustAsk } from "./schedule.js";
 import type { SentComment } from "./sent-comments.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
-import type { DraftRead, SaveAs, ShelfRef, Shelves, TemplateDraft, TemplateRef } from "./templates.js";
+import type { DraftDrawn, SaveAs, ShelfRef, Shelves, TemplateDraft, TemplateRef } from "./templates.js";
 import type { Terminal, TerminalSize, ViewWord } from "./terminal.js";
 import type { TourMarks } from "./tour-marks.js";
 import type { Group, Target, Workspace } from "./workspaces.js";
@@ -327,8 +327,8 @@ export type TemplateDraftsBridge = {
    * `templates.read` does.
    */
   edit(at: TemplateRef): Promise<string>;
-  /** What is drawn so far, the data to try it with, and the macros it may use. */
-  read(id: string): Promise<DraftRead>;
+  /** What is drawn so far, and the data to try it with. */
+  read(id: string): Promise<DraftDrawn>;
   /**
    * Keeps `dsl` as what is drawn in the draft, in place of what was. It needn't be a surface that can be shown: the
    * list then says what is wrong with it.

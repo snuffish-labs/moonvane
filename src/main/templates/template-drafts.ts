@@ -190,10 +190,13 @@ function draftOrNull(dir: string, id: string): Kept | null {
   }
 }
 
-/** The source you wrote yourself in the draft `id` since its session last drew it; null when there is none. */
-export function yourSource(dir: string, id: string): string | null {
+/** Gives a draft's source as its session can read it, for one that changes the template at a path or none. */
+type Sent = (dsl: string, of: string | null) => string;
+
+/** The source you wrote yourself in the draft `id` since its session last drew it, as `sent` gives it; null for none. */
+export function yourSource(dir: string, id: string, sent: Sent): string | null {
   const kept = draftOrNull(dir, id);
-  return kept?.mine ? kept.dsl : null;
+  return kept?.mine ? sent(kept.dsl, kept.of?.path ?? null) : null;
 }
 
 /**
@@ -233,11 +236,14 @@ export const draftOfTalk = (dir: string, session: string): string | null =>
 
 /**
  * Keeps what the session of the draft `id` drew. Claude draws a surface alone, so the lines in which the draft says its
- * template's name and what it is for stay. What it says again is no drawing: your own source is still yours then.
+ * template's name and what it is for stay. What it says again is no drawing, as the draft has it or as the session got it
+ * from `sent`: your own source is still yours then.
  */
-export function keepDrawn(dir: string, id: string, dsl: string): void {
-  const now = readDraft(dir, id).dsl;
-  if (dsl !== now) writeDraft(dir, id, { dsl: withSaid(dsl, saidOf(now)), mine: false });
+export function keepDrawn(dir: string, id: string, dsl: string, sent: Sent): void {
+  const { dsl: now, of } = readDraft(dir, id);
+  const drew = withSaid(dsl, saidOf(now));
+  if (![now, sent(now, of?.path ?? null)].some((had) => had === dsl || had === drew))
+    writeDraft(dir, id, { dsl: drew, mine: false });
 }
 
 /** A template's file: where it is, and what it holds. */
@@ -279,9 +285,9 @@ function inMessage(source: string): string[] {
  * Begins the talk of the draft `id`: with `words`, in place of what you asked for before, or with null with that.
  * Returns your first message, which has what is drawn already for Claude to go on from, and says so when it changes a
  * template you have. Null for a draft in which nothing was asked: its session waits for what you say there, with the
- * source you may have written yourself on its stage.
+ * source you may have written yourself on its stage. The source is as `sent` gives it.
  */
-export function beginTalk(dir: string, id: string, words: string | null): string | null {
+export function beginTalk(dir: string, id: string, words: string | null, sent: Sent): string | null {
   const path = draftPath(dir, id);
   const kept = keptIn(path);
   if (words === null && kept.asked === "" && kept.of === null) return null;
@@ -296,7 +302,7 @@ export function beginTalk(dir: string, id: string, words: string | null): string
             : `This is a template I have already, “${saidOf(dsl).template ?? basename(of.path)}”, as a draft to change. Saving it puts it in that template's place, so keep what it is for, and don't ask me for a name.`,
           "First open it as it is with `surface_open`, under the `id` it has, with wait=false, and with what its `# $data:` line holds as `data`. That surface is the draft. Then change it as I ask below.",
           "",
-          ...inMessage(dsl),
+          ...inMessage(sent(dsl, of?.path ?? null)),
           "",
           asked,
         ].join("\n");
@@ -320,8 +326,8 @@ function drawnIn({ dsl, of }: Kept): Pick<TemplateDraft, "title" | "drawn"> {
   return { title: of ? (saidOf(dsl).template ?? title ?? basename(of.path)) : title, drawn };
 }
 
-/** Which template a draft changes, by its file's path or null for a new one, and what is wrong with its source. */
-type Looked = (path: string | null, dsl: string) => Pick<TemplateDraft, "of" | "problem">;
+/** Which template a draft changes, by its file's path or null for a new one, its macros, and what is wrong with its source. */
+type Looked = (path: string | null, dsl: string) => Pick<TemplateDraft, "of" | "problem" | "macros">;
 
 /** What the window lists of the draft `id`; null for one that went away since the folder was read. */
 function draftIn(dir: string, id: string, look: Looked): TemplateDraft | null {
@@ -341,7 +347,8 @@ function draftIn(dir: string, id: string, look: Looked): TemplateDraft | null {
     // It lists all the same, so that you can delete it.
     const message = err instanceof Error ? err.message : String(err);
     const problem = { message, line: null, col: null };
-    return { id, asked: "", folder: null, title: null, drawn: false, changed, of: null, untouched: false, problem };
+    const nothing = { asked: "", folder: null, title: null, drawn: false, of: null, untouched: false, macros: null };
+    return { id, changed, ...nothing, problem };
   }
 }
 

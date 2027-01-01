@@ -108,6 +108,8 @@ export function serveTemplates(deps: {
     gathering ??= setTimeout(() => {
       gathering = null;
       changed();
+      // A change to a project's template is drawn and checked with the macros of its kit.
+      deps.drafts.changed();
     }, GATHER_MS);
   };
   /**

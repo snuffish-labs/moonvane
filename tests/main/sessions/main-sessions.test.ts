@@ -2000,7 +2000,7 @@ describe("serveSessions History channels", () => {
     // With nothing drawn there is no surface to save, and with no name and shelf no way to save it.
     await expect(h.invoke("template-drafts:save", id, null, as)).rejects.toThrow(/Nothing is drawn in this draft yet/);
     await h.invoke("template-drafts:write", id, dsl);
-    expect(h.sessions.draftEdited).toHaveBeenCalledExactlyOnceWith(id, dsl);
+    expect(h.sessions.draftEdited).toHaveBeenCalledExactlyOnceWith(id);
     await expect(h.invoke("template-drafts:save", id, null)).rejects.toThrow(/saved with a name/);
     await expect(h.invoke("template-drafts:save", id, h.repoB, { ...as, shelf: "project" })).rejects.toThrow(
       /isn't a folder you picked/,

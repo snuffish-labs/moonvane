@@ -122,6 +122,42 @@ describe("changing a template", () => {
     expect(picture().textContent).toContain("Yours · open-questions.kdl");
   });
 
+  it("shows no source to write in before it has read the draft", async () => {
+    const { templates, drafts } = await open();
+    const was = await templates.read(LATE);
+    const id = await drafts.edit(LATE);
+    await act(() => drafts.write(id, `${was}\n`));
+    const read = drafts.read;
+    let answer: () => void = () => undefined;
+    vi.spyOn(drafts, "read").mockImplementation((of) => new Promise((done) => void (answer = () => done(read(of)))));
+    key("e");
+    await screen.findByText("Edit template · changed, kept as a draft");
+    expect(screen.queryByRole("textbox", { name: /^Source of/ })).toBeNull();
+    act(() => answer());
+    const field = await source();
+    expect(field.textContent).toContain("# template: Late orders by week");
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("draws with the kit's macros as they are now, when those change", async () => {
+    const uses = '# template: Late orders by week\nsurface "late" title="Late" {\n  total n="28"\n}\n';
+    const { shelves, sources } = libraryShelves(NOW);
+    installBridge({ ...nothing, templates: { shelves, sources: { ...sources, [LATE.file]: uses } } });
+    const { templates, templateDrafts: drafts } = window.moonvane;
+    const list = drafts.list;
+    let macros: string | null = null;
+    vi.spyOn(drafts, "list").mockImplementation(async () => (await list()).map((d) => ({ ...d, macros })));
+    renderInApp(<Library from={LIBRARY_START} />, { settings: withCodeDrawings(true), templates });
+    await waitFor(() => expect(row("Late orders by week")).toBeTruthy());
+    key("e");
+    expect(await screen.findByText(/^Save waits until line 3 is right/)).toBeTruthy();
+    macros = 'define "total" params=["n"] {\n  text $param.n\n}\n';
+    // Main has the window list the drafts again, and the draft itself is as it was.
+    await act(() => templates.tell({ shelf: "own", file: "open-questions.kdl" }, true));
+    expect(await within(picture()).findByText("28")).toBeTruthy();
+    expect(screen.queryByText(/^Save waits/)).toBeNull();
+  });
+
   it("shows the change in the picture and saves it in the template's place", async () => {
     const { templates, drafts, text } = await changed();
     expect(head()).toBe("Edit template · changed, kept as a draft");
@@ -192,6 +228,10 @@ describe("changing a template", () => {
     const save = vi.spyOn(drafts, "save");
     fireEvent.click(button("Save as a new template"));
     const sheet = await screen.findByRole("dialog", { name: "Save as template" });
+    // It begins with what the draft says of itself, and not with the surface's title alone.
+    const says = (name: string) => within(sheet).getByRole<HTMLInputElement>("textbox", { name }).value;
+    expect(says("Name")).toBe("Late orders by week");
+    expect(says("When to use it")).toBe("Shipped and late orders a day as bars, and the day that stands out.");
     fireEvent.change(within(sheet).getByRole("textbox", { name: "Name" }), { target: { value: "Late, with a total" } });
     fireEvent.click(within(sheet).getByRole("button", { name: /^Save/ }));
     await waitFor(() => expect(save.mock.calls[0]?.[2]).toMatchObject({ name: "Late, with a total" }));

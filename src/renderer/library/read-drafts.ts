@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TemplateDraftsBridge } from "../../shared/ipc.js";
-import type { DraftRead, TemplateDraft } from "../../shared/templates.js";
+import type { DraftDrawn, TemplateDraft } from "../../shared/templates.js";
 import { agoOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { fuzzyMatches } from "../fuzzy.js";
@@ -70,7 +70,7 @@ export function useDrafts(bridge: TemplateDraftsBridge) {
 }
 
 /** What a draft has drawn, or why that couldn't be read. */
-export type Drew = DraftRead | { error: string };
+export type Drew = DraftDrawn | { error: string };
 
 /**
  * What each of `drafts` has drawn, by its id, read again once it changed: until then it is what was drawn before, so

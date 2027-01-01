@@ -78,7 +78,7 @@ import type { SavedPlans } from "../plans/saved-plans.js";
 import type { SkillReviews } from "../pulls/review-skills.js";
 import type { ServerSessions } from "../server/server-sessions.js";
 import { readProjectModelSettings } from "../settings/claude-settings.js";
-import { serveTemplateDrafts } from "../templates/serve-template-drafts.js";
+import { serveTemplateDrafts, sourceIn } from "../templates/serve-template-drafts.js";
 import { draftOfTalk, talkTitle } from "../templates/template-drafts.js";
 import { type HeldTrust, keepingTrust, kitOf, remembersTrust } from "../templates/templates.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
@@ -1489,7 +1489,7 @@ export function serveSessions<
     const from = talk?.session ? { resume: (await pastSession(talk.session)).sessionId } : null;
     // Saved or deleted meanwhile, it gets no session. Looked at and started in one go, so its end finds the session.
     const title = talkTitle(templates.drafts.dir, id);
-    return sessions.startMaking(folder, id, title, from ?? { asked: begin() });
+    return sessions.startMaking(folder, id, title, from ?? { asked: begin(folder) });
   };
   const templateDrafts = serveTemplateDrafts({
     handle,
@@ -1511,8 +1511,9 @@ export function serveSessions<
       hand: (folders) => knownFolders.hand(folders),
       changed: templates.changed,
     },
+    sourceFor: (...of) => sourceIn(templates.library, templates.trusted(), ...of),
     gone: (id) => sessions.draftGone(id),
-    edited: (id, dsl) => sessions.draftEdited(id, dsl),
+    edited: (id) => sessions.draftEdited(id),
   });
   /**
    * Keeps in a template draft what the session that makes it says of it: what Claude drew, the data to try it with,
@@ -1524,7 +1525,7 @@ export function serveSessions<
     const session = part && sessions.list().find((s) => s.id === id);
     if (!part || session?.makes === undefined) return;
     const talk = "session" in part ? { talk: { cwd: session.cwd, session: part.session } } : part;
-    templateDrafts.keep(session.makes, talk).catch((err: unknown) => {
+    templateDrafts.keep(session.makes, talk, session.cwd).catch((err: unknown) => {
       // Too large, or its file was changed or removed by hand: the draft stays as it was.
       const why = err instanceof Error ? err.message : String(err);
       log.warn(`couldn't keep what session ${id} drew in its template draft: ${why}`);

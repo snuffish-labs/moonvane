@@ -9,6 +9,7 @@ import { NameAndSave } from "../../surface/SaveTemplateButton.js";
 import { draftTitle } from "../read-drafts.js";
 import type { Bench } from "./bench.js";
 import { useGone } from "./use-gone.js";
+import { whenIn } from "./words.js";
 
 /** Puts a change in its template's place, and resolves with what to say. Rejects with why nothing was saved. */
 export async function saveChange(drafts: TemplateDraftsBridge, draft: TemplateDraft): Promise<string> {
@@ -101,6 +102,7 @@ export function ChangeFailed(props: {
           data={bench.data}
           onOpen={setOpen}
           name="Save as a new template"
+          from={{ name: draftTitle(bench.draft), when: whenIn(bench.source.text) }}
           variant="quiet"
           align="end"
         />

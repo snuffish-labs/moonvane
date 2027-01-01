@@ -98,7 +98,7 @@ import type { ExampleApp } from "./app-data.js";
 import type { ExampleShell } from "./shell-data.js";
 
 /** A draft as main's file has it: `was` is what the template it changes held, left out for a new one. */
-type KeptDraft = TemplateDraft & DraftDrawn & { was?: string };
+type KeptDraft = Omit<TemplateDraft, "macros"> & DraftDrawn & { was?: string };
 
 /**
  * What the stub bridge shows: past sessions for History, running sessions, the cards that wait, the PR inbox, and
@@ -669,6 +669,10 @@ export function installBridge(data: BridgeData): void {
   function templateDraftsBridge(given: KeptDraft[], shelves: ReturnType<typeof templatesBridge>): TemplateDraftsBridge {
     let drafts = given;
     const heard = new Set<() => void>();
+    // A change to a project's template is drawn with the macros of its kit, which may have changed.
+    shelves.onChange(() => {
+      for (const fn of heard) fn();
+    });
     const find = (id: string) => {
       const draft = drafts.find((d) => d.id === id);
       if (!draft) throw new Error("There is no such draft");
@@ -695,7 +699,11 @@ export function installBridge(data: BridgeData): void {
     (window as unknown as { draws: (id: string, dsl: string) => void }).draws = (id, dsl) =>
       alter(id, { ...drawn(find(id), dsl), mine: false });
     return {
-      list: async () => drafts.map(({ dsl: _, shown: _s, others: _o, mine: _m, was: _w, ...draft }) => draft),
+      list: async () =>
+        drafts.map(({ dsl: _, shown: _s, others: _o, mine: _m, was: _w, ...draft }) => ({
+          ...draft,
+          macros: draft.of && shelves.macros(draft.of),
+        })),
       start: async (asked) => {
         const draft = fresh(asked);
         put([draft, ...drafts]);
@@ -721,8 +729,8 @@ export function installBridge(data: BridgeData): void {
         return null;
       },
       read: async (id) => {
-        const { dsl, shown, others, mine, of } = find(id);
-        return { dsl, shown, others, mine, macros: of && shelves.macros(of) };
+        const { dsl, shown, others, mine } = find(id);
+        return { dsl, shown, others, mine };
       },
       write: async (id, dsl) => alter(id, { ...drawn(find(id), dsl), mine: true }),
       remove: async (id) => without(id),

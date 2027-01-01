@@ -105,6 +105,11 @@ export type TemplateDraft = {
    * file can't be read; null for one that is fine, and for one with nothing drawn.
    */
   problem: Template["problem"];
+  /**
+   * The text of its kit's `macros.kdl`, which a change to a project's template may use. Null for any other draft,
+   * without macros, and for a kit that isn't read.
+   */
+  macros: string | null;
 };
 
 /**
@@ -114,9 +119,3 @@ export type TemplateDraft = {
  * wrote the source yourself since Claude last drew.
  */
 export type DraftDrawn = { dsl: string; shown: string | null; others: TemplateExample[]; mine: boolean };
-
-/**
- * What the window reads of a draft: what is drawn, and the text of its kit's `macros.kdl`, which a change to a project's
- * template may use. Null for any other draft, without macros, and for a kit that isn't read.
- */
-export type DraftRead = DraftDrawn & { macros: string | null };

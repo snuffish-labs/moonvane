@@ -2271,7 +2271,9 @@ describe("starting from a handoff", () => {
       resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
     });
     // Before it runs there is nothing to tell: its start reads the draft.
-    sessions.draftEdited(draft, 'surface "late" { text "One" }');
+    drafts.set(draft, 'surface "late" { text "One" }');
+    sessions.draftEdited(draft);
+    drafts.delete(draft);
     last().ready();
     await started;
     expect(last().posted).toEqual([]);
@@ -2279,7 +2281,8 @@ describe("starting from a handoff", () => {
     last().emit("message", drew);
     expect(messages.at(-1)).toEqual(["1", drew]);
 
-    sessions.draftEdited(draft, 'surface "late" { text "Two" }');
+    drafts.set(draft, 'surface "late" { text "Two" }');
+    sessions.draftEdited(draft);
     const { msg } = last().posted[0] as { msg: { edit: string } };
     expect(msg).toEqual({ type: "template-draft-edited", dsl: 'surface "late" { text "Two" }', edit: msg.edit });
     const before = messages.length;

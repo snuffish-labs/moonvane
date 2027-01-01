@@ -230,6 +230,7 @@ import { serveServers } from "./settings/serve-servers.js";
 import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
+import { sourceIn } from "./templates/serve-template-drafts.js";
 import { serveTemplates } from "./templates/serve-templates.js";
 import { draftArgs, yourSource } from "./templates/template-drafts.js";
 import { TemplateUses } from "./templates/template-uses.js";
@@ -1043,7 +1044,10 @@ function sessionsFor(host: string, extra: string[]) {
         const file = saved !== undefined && existsSync(saved) ? saved : await savedPlans.saveIn(cwd, draft);
         return { file, message: await plans.begin(id, file, cwd, commits) };
       },
-      yourSource: (makes) => yourSource(templateDraftsDir(), makes),
+      yourSource: (makes, cwd) =>
+        yourSource(templateDraftsDir(), makes, (dsl, of) =>
+          sourceIn(libraryDir(), settingsStore.current.trustedFolders, cwd, dsl, of),
+        ),
       beforeBrief(id) {
         try {
           return coordinators.notesFor(id);

@@ -140,7 +140,9 @@ export function StageTemplates(props: {
   };
   const edit = ({ at, template }: Shelved) => {
     setFailed(null);
-    onEdit?.(at).catch((err: unknown) => setFailed(`Couldn't open ${template.name} to change it: ${errorText(err)}`));
+    // What a worktree has as its repository does is the repository's to change.
+    const from = at.shelf === "project" && folder !== null ? { ...at, folder } : at;
+    onEdit?.(from).catch((err: unknown) => setFailed(`Couldn't open ${template.name} to change it: ${errorText(err)}`));
   };
   const actionsOf = (shelved: Shelved): MenuAction[] => [
     { label: "Use here", keys: "↵", disabled: !send, onSelect: () => send && use(shelved, send, true) },

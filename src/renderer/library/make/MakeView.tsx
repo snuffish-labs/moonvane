@@ -421,12 +421,15 @@ export function MakeTemplate(props: {
   const [side, setSide] = useState<(typeof SIDES)[number][0]>(of ? "source" : "steps");
   const [saving, setSaving] = useState(false);
   const view = useRef<HTMLDivElement>(null);
-  // A template you change is there already, so what you came for is its source.
+  const { source, surface, drawn, empty, mistakes, isRead } = bench;
+  // A template you change is there already, so what you came for is its source, once that is read.
   const begin = useRef(of !== null);
   useEffect(() => {
-    if (begin.current) view.current?.querySelector<HTMLElement>('[role="textbox"]')?.focus();
-  }, []);
-  const { source, surface, drawn, empty, mistakes } = bench;
+    if (!begin.current || !isRead) return;
+    begin.current = false;
+    const its = view.current;
+    if (!its?.contains(document.activeElement)) its?.querySelector<HTMLElement>('[role="textbox"]')?.focus();
+  }, [isRead]);
   const { words, asking, open } = talk;
   const cwd = draft.folder ?? folder.folder;
   useMakeKeys(view, {

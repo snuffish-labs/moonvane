@@ -64,10 +64,10 @@ const COLUMNS: readonly Column[] = [
 ];
 
 /** The picture on a draft's card, or words that say why there is none. */
-function pictureOf({ drawn, problem }: TemplateDraft, drew: Drew | undefined): ReactNode {
+function pictureOf({ drawn, problem, macros }: TemplateDraft, drew: Drew | undefined): ReactNode {
   if (problem) return <span className="kd-library-picture-none">Has a mistake</span>;
   if (!drawn) return <span className="kd-make-nothing">Nothing drawn yet</span>;
-  return drew && "dsl" in drew && <Drawn source={drew.dsl} macros={macrosOf(drew.macros)} />;
+  return drew && "dsl" in drew && <Drawn source={drew.dsl} macros={macrosOf(macros)} />;
 }
 
 /** Your drafts, as a list or as pictures. */
@@ -241,7 +241,7 @@ function SoFar({ draft, drew }: { draft: TemplateDraft; drew: Drew | undefined }
   return (
     <>
       <h3 className="kd-library-panel-head">How it looks so far{drew.shown && `, with “${drew.shown}”`}</h3>
-      <Drawn source={drew.dsl} macros={macrosOf(drew.macros)} />
+      <Drawn source={drew.dsl} macros={macrosOf(draft.macros)} />
     </>
   );
 }

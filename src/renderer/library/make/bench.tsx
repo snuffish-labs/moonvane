@@ -34,8 +34,7 @@ export function useBench(
   notice: (text: string) => void,
 ) {
   const drawn = drew && "dsl" in drew ? drew : null;
-  const kit = drawn?.macros;
-  const macros = useMemo(() => macrosOf(kit), [kit]);
+  const macros = useMemo(() => macrosOf(draft.macros), [draft.macros]);
   const isWhole = useCallback((text: string) => mistakesIn(text, macros).length === 0, [macros]);
   const source = useSource(drafts, draft.id, drawn?.dsl, drawn?.mine ?? false, isWhole, notice);
   const { text } = source;
@@ -46,9 +45,13 @@ export function useBench(
   if (!empty && mistakes.length === 0 && good !== text) setGood(text);
   const { surface, data } = useMemo(() => read(text, macros), [text, macros]);
   const [set, setSet] = useState<string | null>(null);
+  // Until the draft is read there is no source to write over.
+  const [isRead, setRead] = useState(false);
+  if (drawn && !isRead) setRead(true);
   const saves = surface !== null && mistakes.length === 0 && !empty;
   return {
     ...{ draft, drawn, macros, source, empty, mistakes, good, data, set, setSet },
+    isRead,
     failed: drew && "error" in drew ? drew.error : null,
     /** What Name and save takes; null while there is nothing to save, or a mistake in it. */
     surface: saves ? surface : null,
@@ -72,10 +75,10 @@ export function BenchSide(props: {
   onSource: () => void;
 }) {
   const { side, bench, strip, onChange, onName, onSource } = props;
-  const { draft, macros, source, mistakes, data, empty, surface } = bench;
+  const { draft, macros, source, mistakes, data, empty, surface, isRead } = bench;
   if (side === "asks") return <AsksFor data={data} drawn={!empty} />;
   if (side === "source")
-    return (
+    return !isRead ? null : (
       <SourceField
         label={`Source of ${draftTitle(draft)}`}
         text={source.text}

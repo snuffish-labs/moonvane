@@ -364,6 +364,15 @@ describe("the Templates tab of a session in a worktree", () => {
     expect(send).toHaveBeenLastCalledWith(expect.stringContaining('text "Packed, then sent"'));
   });
 
+  it("changes one that both have where the repository has it, and none that only the branch has", async () => {
+    const shelves = inTree({ here: [late, ships], theirs: [late], shared: [late.file] });
+    const { onEdit } = tab({ cwd: TREE, shelves });
+    (await rightClick(await card("Late orders by week"), /Late orders by week/)).pick(/^Edit/);
+    expect(onEdit).toHaveBeenCalledWith({ shelf: "project", folder: SHOP, file: late.file });
+    const menu = await rightClick(await card("How an order ships"), /How an order ships/);
+    expect(menu.rows).not.toContain("Edit");
+  });
+
   it("says which of the two isn't read, and reads nothing there", async () => {
     const { templates } = tab({ cwd: TREE, shelves: inTree({ here: [], theirs: [ships], trusted: false }) });
     await card("How an order ships");
