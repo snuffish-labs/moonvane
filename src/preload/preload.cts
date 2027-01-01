@@ -512,7 +512,7 @@ const bridge: MoonVaneBridge = {
   },
   saveTemplate: (cwd, dsl, as) => ipcRenderer.invoke("surface:save-template", cwd, dsl, as),
   templates: {
-    list: () => ipcRenderer.invoke("templates:list"),
+    list: (cwd) => ipcRenderer.invoke("templates:list", cwd),
     read: (at) => ipcRenderer.invoke("templates:read", at),
     rename: (at, name) => ipcRenderer.invoke("templates:rename", at, name),
     describe: (at, when) => ipcRenderer.invoke("templates:describe", at, when),

@@ -347,9 +347,9 @@ export type TemplatesBridge = {
   /**
    * Your own shelf, and the shelf of each project you worked in, newest first. Main hands those folders out, so a
    * template there can be named afterwards. A project whose kit you haven't trusted for good lists with `trusted: false`
-   * and nothing of it.
+   * and nothing of it. For a session in a worktree MoonVane made, `cwd` adds the worktree's own shelf.
    */
-  list(): Promise<Shelves>;
+  list(cwd?: string): Promise<Shelves>;
   /**
    * One template's source. This and every change below reject for a file that isn't a template there (a kit's
    * `tokens.kdl` and `macros.kdl` are none), or is gone, for a folder main didn't hand out, and for a project's shelf

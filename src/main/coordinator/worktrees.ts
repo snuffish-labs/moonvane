@@ -142,7 +142,7 @@ async function removedFrom(dir: string): Promise<Removed | null> {
 }
 
 /** Where git keeps what it knows of the worktree `tree`, which goes when the worktree does. */
-const gitDirOf = (tree: string): string | null => {
+export const gitDirOf = (tree: string): string | null => {
   const named = /^gitdir: (.+)$/m.exec(readFileSync(join(tree, ".git"), "utf8"))?.[1];
   return named ? resolve(tree, named) : null;
 };
