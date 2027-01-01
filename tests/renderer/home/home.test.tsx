@@ -1211,10 +1211,11 @@ describe("home", () => {
     fireEvent.click(button(/^Send/));
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(onStart).toHaveBeenCalledOnce();
-    // Nor can more be written, since the start clears the box.
+    // Nor can more be written, and the starters are gone since the message is already in the chat.
     expect(box().disabled).toBe(true);
-    fireEvent.click(button(/^Help me debug/));
-    expect(box().value).toBe("Go");
+    expect(box().value).toBe("");
+    expect(screen.queryByRole("button", { name: /^Help me debug/ })).toBeNull();
+    expect(document.querySelector(".kd-chat .kd-msg-user")?.textContent).toBe("Go");
   });
 
   describe("Run as phases", () => {
@@ -1445,6 +1446,24 @@ describe("home", () => {
 
       fireEvent.keyDown(document.body, { key: "l", ctrlKey: true });
       expect(document.activeElement).toBe(box());
+    });
+
+    it("draws your message in the chat at Enter while main starts the session, and restores it if starting fails", async () => {
+      let fail: ((err: Error) => void) | undefined;
+      const onStart = vi.fn(() => new Promise<void>((_resolve, reject) => void (fail = reject)));
+      await home({ onStart });
+      write("Fix the flaky build");
+      fireEvent.keyDown(box(), { key: "Enter" });
+      await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+      expect(document.querySelector(".kd-chat .kd-msg-user")?.textContent).toBe("Fix the flaky build");
+      expect(document.querySelector(".kd-turn-state")?.textContent).toContain("Working");
+      expect(document.querySelector(".kd-turn-now")?.textContent).toBe("Starting");
+      expect((box() as HTMLTextAreaElement).value).toBe("");
+
+      await act(async () => fail?.(new Error("Could not create worktree")));
+      expect(document.querySelector(".kd-chat")).toBeNull();
+      expect((box() as HTMLTextAreaElement).value).toBe("Fix the flaky build");
+      expect(screen.getByRole("alert").textContent).toBe("Could not create worktree");
     });
   });
 });

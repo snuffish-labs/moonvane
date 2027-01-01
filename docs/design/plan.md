@@ -158,6 +158,81 @@ SV4 and SV5, SV6 to SV9, and SV10 and SV11, each group as one pull request.
 - **SV11.** Limits, updates and the guide page, after a night on a real server
   ([#2867](https://github.com/snuffish-labs/moonvane/issues/2867)).
 
+## MX · Mix the answers to a question
+
+Where Claude asks you to choose on a question card, tick the answers you like and ask for new options that combine them
+instead of picking one (matching [decision 2907](../decisions/2907-a-pick-can-be-a-mix.md)). Promoted from Ideas by
+Snuffish on 2027-01-01; tracking issue [#2992](https://github.com/snuffish-labs/moonvane/issues/2992).
+
+- **MX1.** Draw three directions on Needs you's question card (`C-queue`), pick, and record the board.
+
+- **MX2.** Multi-pick mix UI and prompt formatting in `QuestionCard`, Needs you, session chat and phone.
+
+- **MX3.** Tour row, guide update and visual board comparison.
+
+## CD · Show what a command does on approval cards
+
+Surface Claude's plain-language description of a Bash command directly on approval cards in Needs you, session chat and
+phone, instead of showing it only among the session's steps. Promoted from Ideas by Snuffish on 2027-01-01; tracking
+issue [#2993](https://github.com/snuffish-labs/moonvane/issues/2993).
+
+- **CD1.** Draw three directions on Needs you's Bash approval card (`RN-commands`), pick, and record the board.
+
+- **CD2.** Thread Bash `description` through `@moonvane/core` `ApprovalCard` and show it in Needs you, chat and phone.
+
+- **CD3.** Guide update and visual board comparison.
+
+## IM · Draw your message at Enter
+
+When sending the first message from New session, draw your sent message in the chat column on Enter (one frame) instead
+of waiting 100 to 260 ms for `session:start` to answer, and put it back in the box with the error if starting fails.
+Promoted from Ideas by Snuffish on 2027-01-01; tracking issue [#2994](https://github.com/snuffish-labs/moonvane/issues/2994).
+
+- ✓ **IM1.** Optimistically draw the first user message in New session while `session:start` runs, restoring the draft on
+  failure ([#2994](https://github.com/snuffish-labs/moonvane/issues/2994)).
+
+## PA · Act on a pipeline
+
+Re-run a failed pipeline run, cancel an active run, and start a pipeline by hand with its inputs from Work › Pipelines,
+behind confirmation sheets so nothing leaves without you. Promoted from Ideas by Snuffish on 2027-01-01; tracking issue
+[#2995](https://github.com/snuffish-labs/moonvane/issues/2995).
+
+- **PA1.** Draw three directions on Work › Pipelines (`PI-runs`), pick, and record the board.
+
+- **PA2.** Re-run, cancel and manual-run operations in `@moonvane/azure-devops`, `@moonvane/github`, main IPC and preload.
+
+- **PA3.** Confirmation sheets, manual-run inputs sheet, right-click menu entries and shortcuts in Work › Pipelines.
+
+- **PA4.** Guide page, Tour row and visual board comparison.
+
+## WM · More for sessions in a worktree
+
+Follow-ups to [decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md): start from the latest
+`main` in place of the folder's HEAD, run a plan's phases in a worktree, and switch your folder to an archived session's
+branch in one press. Promoted from Ideas by Snuffish on 2027-01-01; tracking issue
+[#2996](https://github.com/snuffish-labs/moonvane/issues/2996).
+
+- **WM1.** Draw three directions on New session (`WT-on`) and History (`RN-kept`), pick, and record the boards.
+
+- **WM2.** Git and main plumbing for worktrees from the default branch, plan worktrees and safe branch checkout.
+
+- **WM3.** UI in New session, New plan sheet and History, with right-click option and shortcut.
+
+- **WM4.** Guide, Tour row and visual board comparison.
+
+## PG · End what a session left running and warn on high usage
+
+Kill runaway child processes from Performance and warn when a session's build hangs or memory keeps growing. Promoted
+from Ideas by Snuffish on 2027-01-01; tracking issue [#2997](https://github.com/snuffish-labs/moonvane/issues/2997).
+
+- **PG1.** Draw three directions on Performance (`PM-lanes`), pick, and record the board.
+
+- **PG2.** Main-side child-process termination (scoped strictly to session PIDs) and sustained CPU / growing memory detector.
+
+- **PG3.** Stop-process control and high-usage warning in Performance and the sidebar footer.
+
+- **PG4.** Guide, Tour row and visual board comparison.
+
 ## Ideas
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
@@ -167,9 +242,6 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 
 - **A shorter prompt for surfaces**, after FM8 and FM11: MoonVane adds 6 to 11 % to a request, read from the cache
   after a session's first, and the surfaces eval is at its floor, so not yet.
-
-- **Draw your message at Enter**, after FM: it shows once the main process has answered, 100 to 260 ms on a Mac. Drawn
-  in the window at once it is a frame.
 
 - **Start the session host as the launch begins**, after FM21: it starts with the first session, after the window, so
   Claude Code for the launch folder is asked for about 0.2 s later than when the host was a utility process.
@@ -183,13 +255,7 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **Time the tasks in a large repository**, after FM: every number is from a folder of five files, and git's reads grow
   with the repository.
 
-- **End what a session left running**, after PM: a process that uses much, from the view that shows it.
-
-- **Say when something uses too much**, after PM: a session's build that never ends, or memory that only grows.
-
 - **Claude looks at the readings by itself**, after PM: once a week, and files what it finds as an issue.
-
-- **Act on a pipeline**, after PI: run a failed run again, cancel one, and start one by hand with its inputs.
 
 - **How a pipeline has done over time**, after PI: its last runs on `main` as bars, and how long it usually takes.
 
@@ -199,9 +265,6 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 
 - **Claude's choices in History's Decisions**, after CK: beside what you decided on surfaces, and for a coordinator to
   read.
-
-- **An approval card says what its command does**, after OP: the words Claude gives with the command, such as "Merge #12
-  into main now", which show only among the session's steps today.
 
 - **Show me where**, after the Tour (TR): when a feature's button has taken you from the Tour to the real view, a ring
   points at the real control once. It was part of a direction Snuffish didn't pick, *Pointers on your own window*.
@@ -258,10 +321,6 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **A coordinator's sessions in the cloud:** it proposes where each session runs and lands their branches, after
   [#1333](https://github.com/snuffish-labs/moonvane/issues/1333).
 
-- **More for sessions in a worktree** ([decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)): start
-  from the latest `main` in place of the folder's HEAD, run a plan's phases in a worktree, and one press that switches
-  your folder to an archived session's branch.
-
 - **The Library's pictures over the whole width**, LB's direction H, not picked ([#2773](https://github.com/snuffish-labs/moonvane/issues/2773)): Pictures takes
   the view's whole width, where the switch that was picked keeps the panel at the right in both.
 
@@ -286,9 +345,6 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 
 - **More ready messages over Ask** in the view for making a template ([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)): what you often ask of a
   draft, such as another kind of chart, stands over the box beside *Fix line 7*, and a press sends it.
-
-- **Mix the answers to a question:** where Claude asks you to choose, tick the answers you like and ask for new ones that
-  combine them, in place of picking one. From Snuffish on 2026-12-31, who works that way with drawn directions.
 
 ## Open questions
 
