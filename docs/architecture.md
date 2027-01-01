@@ -232,7 +232,7 @@ look ends it: a MoonVane that connects, an ask on the command's socket, or a pho
 **An update of the server.** `update` (`src/server/look-after.ts`) gets the package first, and then waits until no session works.
 Meanwhile it asks the host every 3 seconds to `hold` what hasn't begun. Each ask holds for 10 seconds, so a wait that is
 stopped leaves nothing held. Root then puts the package in place and starts the service again
-([decision NNNN](decisions/NNNN-an-update-waits-for-the-sessions.md)).
+([decision 2927](decisions/2927-an-update-waits-for-the-sessions.md)).
 
 **The server's sessions here.** `ServerSessions` (`src/main/server/server-sessions.ts`) runs the system's `ssh` to the
 `serverAddress` setting and talks to the host there as to the one here (`HostProcess`). It keeps a list of its own beside

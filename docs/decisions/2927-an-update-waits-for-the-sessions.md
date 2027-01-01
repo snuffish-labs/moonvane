@@ -1,4 +1,4 @@
-# NNNN. An update of the server waits for the sessions that work
+# 2927. An update of the server waits for the sessions that work
 
 - **Status:** Accepted
 - **Date:** 2027-01-01
