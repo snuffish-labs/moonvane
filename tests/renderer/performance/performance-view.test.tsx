@@ -30,6 +30,12 @@ const bridge = (more: Partial<PerformanceBridge> = {}): PerformanceBridge => ({
     fn(hour);
     return () => undefined;
   },
+  warnings: (fn) => {
+    fn([]);
+    return () => undefined;
+  },
+  stopProcess: vi.fn(async () => undefined),
+  onOpen: () => () => undefined,
   ...more,
 });
 

@@ -1681,7 +1681,7 @@ describe("the cards' keys", () => {
       return foot();
     };
     expect(hints(compact)).toEqual(["⌘↵hand off", "↵open session"]);
-    expect(hints(asks("r", options))).toEqual(["1–9pick", "⇧Rpick recommended", "⌘↵answer", "↵open session"]);
+    expect(hints(asks("r", options))).toEqual(["1–9pick", "⇧Rpick recommended", "Mmix", "⌘↵answer", "↵open session"]);
     expect(hints(asks("n", options.slice(1)))).toEqual(["1–9pick", "⌘↵answer", "↵open session"]);
     // U only while an answer waits to be sent.
     expect(hints(approval, { sending: [trust] })).toEqual(["⌘↵allow", "↵open session", "Uundo"]);
@@ -1830,6 +1830,14 @@ describe("a changed key in Needs you", () => {
         return () => answer.mock.calls.length > 0;
       },
       ...(["Accept recommended", "accept recommended"] as const),
+    ],
+    [
+      "question.mix",
+      () => {
+        show([recommends]);
+        return () => screen.queryAllByRole("checkbox").length === 2;
+      },
+      ...(["Mix answers", "mix"] as const),
     ],
   ];
   const cases = ACTS.flatMap(([id, ...rest]) => NEW_KEYS.map((key) => [id, key, ...rest] as const));

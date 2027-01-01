@@ -1,5 +1,6 @@
 import type { ApprovalChange, Question } from "@moonvane/core/protocol";
 import { type ReactNode, useState } from "react";
+import { canMixQuestion, formatMixAnswer } from "../../shared/mix-answer.js";
 import type { PhoneAnswer, PhoneCard, PhoneShown } from "../../shared/phone.js";
 import { Button } from "../../ui/components/Button.js";
 import { Change } from "../../ui/components/Change.js";
@@ -206,15 +207,28 @@ function Option(props: {
   );
 }
 
+function questionButtonLabel(mixing: boolean, last: boolean, picks: number): string {
+  if (!last) return "Next";
+  if (!mixing) return "Answer";
+  return picks >= 2 ? `Ask for a mix (${picks})` : "Ask for a mix";
+}
+
+function questionAnswerText(mixing: boolean, picks: string[], own: string): string {
+  if (mixing) return picks.length >= 2 ? formatMixAnswer(picks, own) : "";
+  return own.trim() || picks.join(", ");
+}
+
 /** A card's questions one at a time, sent together after the last. Words of your own stand instead of the picks. */
 function Questions({ card, questions, busy, answer, frame }: Parts & { questions: Question[] }) {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [step, setStep] = useState(0);
   const [picks, setPicks] = useState<string[]>([]);
   const [own, setOwn] = useState("");
+  const [mixing, setMixing] = useState(false);
   const q = questions[step];
   if (!q) return frame(card.title, null);
-  const words = own.trim() || picks.join(", ");
+  const canMix = canMixQuestion(q.multiSelect, q.options.length);
+  const words = questionAnswerText(mixing, picks, own);
   const last = step + 1 === questions.length;
   const next = () => {
     const all = { ...answers, [q.question]: words };
@@ -223,11 +237,17 @@ function Questions({ card, questions, busy, answer, frame }: Parts & { questions
     setStep(step + 1);
     setPicks([]);
     setOwn("");
+    setMixing(false);
   };
   const pick = (label: string) => {
-    const without = picks.filter((l) => l !== label);
-    if (!q.multiSelect) setPicks([label]);
-    else setPicks(without.length < picks.length ? without : [...picks, label]);
+    if (!q.multiSelect && !mixing) return setPicks([label]);
+    setPicks((now) => (now.includes(label) ? now.filter((l) => l !== label) : [...now, label]));
+  };
+  const toggleMix = () => {
+    setMixing((was) => {
+      if (was) setPicks((now) => now.slice(0, 1));
+      return !was;
+    });
   };
   return frame(
     q.question,
@@ -237,14 +257,19 @@ function Questions({ card, questions, busy, answer, frame }: Parts & { questions
           Question {step + 1} of {questions.length}
         </p>
       )}
+      {canMix && (
+        <Button variant="quiet" className="kp-mix" aria-pressed={mixing} onClick={toggleMix}>
+          {mixing ? "Mixing answers" : "Mix answers"}
+        </Button>
+      )}
       {q.options.map((o) => (
         <Option
           key={o.label}
           title={o.label}
           line={o.description}
-          on={!own.trim() && picks.includes(o.label)}
+          on={(mixing || !own.trim()) && picks.includes(o.label)}
           onPick={() => {
-            setOwn("");
+            if (!mixing) setOwn("");
             pick(o.label);
           }}
         />
@@ -252,14 +277,14 @@ function Questions({ card, questions, busy, answer, frame }: Parts & { questions
       <textarea
         className="kp-field"
         rows={1}
-        aria-label="Your own answer"
-        placeholder="Or type your own answer"
+        aria-label={mixing ? "What to take from each" : "Your own answer"}
+        placeholder={mixing ? "What to take from each (optional)" : "Or type your own answer"}
         value={own}
         onChange={(e) => setOwn(e.target.value)}
       />
     </>,
     <Button variant="primary" disabled={busy || words === ""} onClick={next}>
-      {last ? "Answer" : "Next"}
+      {questionButtonLabel(mixing, last, picks.length)}
     </Button>,
   );
 }

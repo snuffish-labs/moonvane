@@ -59,7 +59,31 @@ export interface Used {
 export interface UsedBy {
   parts: Record<string, Used>;
   sessions: Record<string, Used>;
-  processes: (Used & { of: string; name: string })[];
+  processes: (Used & {
+    of: string;
+    name: string;
+    /** Live process id, present on `now()` snapshots and omitted from compact history lines. */
+    pid?: number;
+    /** True when this is a live child process of a session that MoonVane may stop safely. */
+    stoppable?: true;
+  })[];
+}
+
+export type WarningKind = "cpu" | "memory";
+
+/** A session child process whose CPU stayed high or memory kept growing across readings. */
+export interface PerformanceWarning {
+  /** Session link (`Reading["sessions"][number]["session"]`). */
+  session: string;
+  pid: number;
+  name: string;
+  kind: WarningKind;
+  /** Current CPU cores used (1 = 100%). */
+  cpu: number;
+  /** Current memory in MB. */
+  mb: number;
+  /** How long the process has stayed over the threshold, in ms. */
+  forMs: number;
 }
 
 /** A row's use over time: the most of it in each step, and null for a step that has no reading of it. */
@@ -100,4 +124,10 @@ export interface PerformanceBridge {
   improve(from: number, to: number): Promise<ImproveStart>;
   /** The last hour, now and after each reading. */
   hour(fn: (hour: Timeline) => void, onError: (err: Error) => void): () => void;
+  /** Active high-usage warnings on session child processes, now and on each change. */
+  warnings(fn: (warnings: PerformanceWarning[]) => void, onError: (err: Error) => void): () => void;
+  /** Stops a live child process owned by a session (SIGTERM). */
+  stopProcess(session: string, pid: number): Promise<void>;
+  /** Calls `fn` when the user clicks a high-usage OS notification to open Performance. */
+  onOpen(fn: () => void): () => void;
 }

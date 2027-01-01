@@ -159,6 +159,7 @@ more than one press.
 | ↵ | Leave out the picture you are on, in a coordinator's proposal | |
 | 1–9 | Pick a question's option | |
 | ⇧R | Pick the recommended option | `question.recommended` |
+| M | Mix two or more options on a question | `question.mix` |
 | U | Undo the last answer while it waits to send | `queue.undo` |
 | X | Not now, to a mention | `queue.notNow` |
 | / | Go to the filters | `queue.filters` |

@@ -106,7 +106,7 @@ const minutes = (hhmm: string) => {
 };
 
 /** Whether `at` (local time) falls in the quiet-hours span: from its start, up to but not at its end. */
-function inQuietHours(quiet: QuietHours, at: Date): boolean {
+export function inQuietHours(quiet: QuietHours, at: Date): boolean {
   if (quiet === "off") return false;
   const [from = "", to = ""] = quiet.split("-");
   const now = at.getHours() * 60 + at.getMinutes();

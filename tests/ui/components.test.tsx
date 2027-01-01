@@ -55,6 +55,36 @@ describe("QuestionCard", () => {
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.getByText("Spark first")).toBeDefined();
   });
+
+  it("lets you mix two or more options on a single-choice question with optional guidance", () => {
+    const { onAnswer } = question({ other: true, keys: true });
+    expect(screen.getByRole("button", { name: /Mix answers/ }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.keyDown(window, { key: "m" });
+    expect(screen.getByRole("button", { name: /Mixing answers/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    const submit = () => screen.getByRole<HTMLButtonElement>("button", { name: /Ask for a mix/ });
+    expect(submit().disabled).toBe(true);
+    fireEvent.keyDown(window, { key: "1" });
+    expect(submit().disabled).toBe(true);
+    fireEvent.keyDown(window, { key: "2" });
+    expect(submit().disabled).toBe(false);
+    expect(submit().textContent).toContain("Ask for a mix (2)");
+    fireEvent.change(screen.getByLabelText("What to take from each"), {
+      target: { value: "Tokens colors with Spark motion" },
+    });
+    fireEvent.keyDown(window, { key: "Enter", metaKey: true });
+    expect(onAnswer).toHaveBeenCalledWith([
+      "Mix these options and propose new choices that combine them: Tokens first (recommended) + Spark first. Notes: Tokens colors with Spark motion",
+    ]);
+  });
+
+  it("hides Mix answers on multi-select questions and single-option questions", () => {
+    question({ multiSelect: true });
+    expect(screen.queryByRole("button", { name: /Mix answers/ })).toBeNull();
+    cleanup();
+    question({ options: [{ label: "Only one" }] });
+    expect(screen.queryByRole("button", { name: /Mix answers/ })).toBeNull();
+  });
 });
 
 describe("QuestionCard in the chat", () => {

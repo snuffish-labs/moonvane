@@ -216,6 +216,7 @@ export const USES: Record<string, readonly Use[]> = {
   "filter-what-waits": [...press("⇥ · {queue.filters}", { in: NEEDS }), inside(".kd-needs-chips")],
   "help-on-each-part": [...press("{window.help}", { in: HELPS }), ...click("help", `${HELPS}, .kd-window-footer`)],
   "answer-with-keys": [...press("J · K · 1–9 · {question.recommended} · ⌘↵ · {queue.skip}", { in: NEEDS })],
+  "mix-answers": [...press("{question.mix}", { in: NEEDS }), ...click("Mix answers", ".kd-question")],
   "what-an-entry-is-about": [inside(".kd-needs-about")],
   "undo-an-answer": [
     ...press("{queue.undo}", { in: NEEDS }),

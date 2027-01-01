@@ -24,6 +24,7 @@ export function BandHead(props: {
   /** `meta` counts down, which a screen reader isn't told of each second. */
   counts?: boolean;
   help?: ReactNode;
+  action?: ReactNode;
 }) {
   const { ring, label, meta, more, counts = false } = props;
   const head = useRef<HTMLElement>(null);
@@ -40,6 +41,7 @@ export function BandHead(props: {
       <span className="kd-band-meta" {...(counts && { "aria-live": "off" })}>
         {[meta, more > 0 && `${more} more waiting`].filter(Boolean).join(" · ")}
       </span>
+      {props.action}
     </header>
   );
 }

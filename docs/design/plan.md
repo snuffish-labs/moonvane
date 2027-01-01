@@ -164,11 +164,11 @@ Where Claude asks you to choose on a question card, tick the answers you like an
 instead of picking one (matching [decision 2907](../decisions/2907-a-pick-can-be-a-mix.md)). Promoted from Ideas by
 Snuffish on 2027-01-01; tracking issue [#2992](https://github.com/snuffish-labs/moonvane/issues/2992).
 
-- **MX1.** Draw three directions on Needs you's question card (`C-queue`), pick, and record the board.
+- ✓ **MX1.** Draw three directions on Needs you's question card (`C-queue`), pick, and record the board.
 
-- **MX2.** Multi-pick mix UI and prompt formatting in `QuestionCard`, Needs you, session chat and phone.
+- ✓ **MX2.** Multi-pick mix UI and prompt formatting in `QuestionCard`, Needs you, session chat and phone.
 
-- **MX3.** Tour row, guide update and visual board comparison.
+- ✓ **MX3.** Tour row, guide update and visual board comparison.
 
 ## CD · Show what a command does on approval cards
 
@@ -225,9 +225,9 @@ branch in one press. Promoted from Ideas by Snuffish on 2027-01-01; tracking iss
 Kill runaway child processes from Performance and warn when a session's build hangs or memory keeps growing. Promoted
 from Ideas by Snuffish on 2027-01-01; tracking issue [#2997](https://github.com/snuffish-labs/moonvane/issues/2997).
 
-- **PG1.** Draw three directions on Performance (`PM-lanes`), pick, and record the board.
+- ✓ **PG1.** Draw three directions on Performance (`PM-lanes`), pick, and record the board.
 
-- **PG2.** Main-side child-process termination (scoped strictly to session PIDs) and sustained CPU / growing memory detector.
+- ✓ **PG2.** Main-side child-process termination (scoped strictly to session PIDs) and sustained CPU / growing memory detector.
 
 - **PG3.** Stop-process control and high-usage warning in Performance and the sidebar footer.
 

@@ -405,6 +405,10 @@ sending to the page, which listens with `on`.
 | `performance:improve` | ask | `performance.improve(from, to)` | Writes the readings between two times to a file of their own, and names it with your checkout of MoonVane, for a session to start from; rejects when none of the folders you worked in is one. |
 | `performance:hour` | ask | `performance.hour(fn)` | The last hour of the record, once, as `fn` subscribes. |
 | `performance:hour-changed` | push | `performance.hour(fn)` | The same after each reading. |
+| `performance:warnings` | ask | `performance.warnings(fn)` | Active high-CPU or growing-memory warnings on session child processes, once, as `fn` subscribes. |
+| `performance:warnings-changed` | push | `performance.warnings(fn)` | The same whenever active warnings change. |
+| `performance:stop-process` | ask | `performance.stopProcess(session, pid)` | Sends `SIGTERM` to a live child process owned by `session` (never MoonVane or Claude Code itself); rejects when the PID is not a stoppable child of that session. |
+| `performance:open` | push | `performance.onOpen(fn)` | A high-usage OS notification was clicked, so the window shows Performance. |
 | `performance:slow` | tell | none, the preload itself | The window stood still for 250 ms or more: for how long, how much of that it worked, the view it showed and how much was style and layout, for the [record](profile.md#performance). |
 | `settings:open` | push | `settings.onOpen(fn)` | The application menu's Settings… was chosen, so the window shows Settings. Every other way there stays in the page. |
 | `tour:open` | push | `onOpenTour(fn)` | The Help menu's Tour was chosen, so the window shows the Tour. Every other way there stays in the page. |

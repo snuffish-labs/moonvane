@@ -348,6 +348,16 @@ const bridge: MoonVaneBridge = {
     now: () => ipcRenderer.invoke("performance:now"),
     improve: (from, to) => ipcRenderer.invoke("performance:improve", from, to),
     hour: (fn, onError) => subscribe("performance:hour-changed", "performance:hour", fn, onError),
+    warnings: (fn, onError) => subscribe("performance:warnings-changed", "performance:warnings", fn, onError),
+    stopProcess: (session, pid) => ipcRenderer.invoke("performance:stop-process", session, pid),
+    onOpen(fn) {
+      openPerformance = fn;
+      if (performanceAsked) fn();
+      performanceAsked = false;
+      return () => {
+        openPerformance = null;
+      };
+    },
   },
   history: {
     list: () => ipcRenderer.invoke("history:list"),
@@ -794,6 +804,13 @@ let tourAsked = false;
 ipcRenderer.on("tour:open", () => {
   if (openTour) openTour();
   else tourAsked = true;
+});
+// And Performance from a high-usage OS notification.
+let openPerformance: (() => void) | null = null;
+let performanceAsked = false;
+ipcRenderer.on("performance:open", () => {
+  if (openPerformance) openPerformance();
+  else performanceAsked = true;
 });
 
 electron.contextBridge.exposeInMainWorld("moonvane", bridge);
