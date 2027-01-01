@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PullEnd } from "@moonvane/pulls";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SessionMerges } from "../../../src/main/pulls/session-merges.js";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 
@@ -15,22 +15,27 @@ function started(over: Partial<SessionInfo> = {}) {
   const cwd = join(dir, "web");
   execFileSync("git", ["init", "-q", "-b", "vat", cwd]);
   execFileSync("git", ["-C", cwd, "remote", "add", "origin", "https://dev.azure.com/acme/shop/_git/web"]);
-  const now = { open: null as typeof PULL | null, end: "completed" as PullEnd | "unsure" };
+  const now = {
+    open: null as typeof PULL | null,
+    target: "main",
+    branch: "vat",
+    end: "completed" as PullEnd | "unsure",
+  };
   const session = { id: "s1", link: "l1", cwd, ...over } as SessionInfo;
   const endOf = vi.fn(async () => now.end);
   const log = { error: vi.fn() };
   const launch = () => {
-    const told: (string | null)[] = [];
-    const merges = new SessionMerges({
+    const told: (boolean | undefined)[] = [];
+    const merges: SessionMerges = new SessionMerges({
       file: join(dir, "session-merges.json"),
       sessions: () => [session],
-      branchOf: async () => "vat",
+      branchOf: async () => now.branch,
       pulls: {
         hostOf: () => "azure",
-        listed: () => now.open && { key: now.open, draft: false, target: "main" },
+        listed: () => now.open && { key: now.open, draft: false, target: now.target },
         endOf,
       },
-      onChange: (merged) => told.push(merged),
+      onChange: () => told.push(merges.of("l1")?.marks),
       log,
     });
     return { merges, told };
@@ -52,14 +57,18 @@ it("tells that a session's pull request was merged once it left the list, also a
   expect(endOf).not.toHaveBeenCalled();
   await second.merges.look("azure");
   await second.merges.look("azure");
-  expect(second.told.filter(Boolean)).toEqual(["l1"]);
-  expect(second.merges.of("l1")).toEqual({ pull: PULL, target: "main", at: expect.any(Number) });
+  expect(second.told).toEqual([undefined, true]);
+  expect(second.merges.of("l1")).toEqual({ pull: PULL, target: "main", at: expect.any(Number), marks: true });
   expect(endOf).toHaveBeenCalledOnce();
   const third = launch();
   await third.merges.look("azure");
-  // It was merged before this launch, so nothing is new.
-  expect(third.told).toEqual([null]);
-  expect(third.merges.of("l1")?.pull).toEqual(PULL);
+  // It still marks the session done after a restart, and only until it did.
+  expect(third.merges.of("l1")).toMatchObject({ pull: PULL, marks: true });
+  third.merges.counted("l1");
+  await third.merges.look("azure");
+  const fourth = launch();
+  await fourth.merges.look("azure");
+  expect(fourth.merges.of("l1")).toEqual({ pull: PULL, target: "main", at: expect.any(Number) });
 });
 
 it("asks again when the host can't say, and says nothing of one that was closed", async () => {
@@ -87,7 +96,7 @@ it("takes it back once the branch has a new pull request", async () => {
   await merges.look("azure");
   now.open = { ...PULL, id: 49 };
   await merges.look("azure");
-  expect(told).toEqual(["l1", null]);
+  expect(told).toEqual([true, undefined]);
   expect(merges.of("l1")).toBeUndefined();
 });
 
@@ -110,4 +119,60 @@ it("says nothing of a pull request from the main branch, which every session the
   now.open = null;
   await merges.look("azure");
   expect(endOf).not.toHaveBeenCalled();
+});
+
+it("says the branch it was merged into, also when that changed while it was open", async () => {
+  const { now, launch } = started();
+  const { merges } = launch();
+  now.open = PULL;
+  now.target = "vat-base";
+  await merges.look("azure");
+  now.target = "main";
+  await merges.look("azure");
+  now.open = null;
+  await merges.look("azure");
+  expect(merges.of("l1")?.target).toBe("main");
+});
+
+describe("once the session goes on with other work", () => {
+  /** The session, whose pull request was merged, unless `open`. */
+  async function merged(open = false) {
+    const all = started();
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-C", all.cwd, "-c", "user.name=a", "-c", "user.email=a@example.com", ...args]);
+    git("commit", "-q", "--allow-empty", "-m", "VAT");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    const { merges } = all.launch();
+    all.now.open = PULL;
+    await merges.look("azure");
+    all.now.open = null;
+    if (!open) await merges.look("azure");
+    return { ...all, git, merges };
+  }
+
+  it("keeps the merge while it is on that branch or back on the main one", async () => {
+    const { now, merges } = await merged();
+    await merges.turnEnded("s1");
+    now.branch = "main";
+    await merges.turnEnded("s1");
+    expect(merges.of("l1")?.pull).toEqual(PULL);
+  });
+
+  it("forgets it after a new commit, and on another branch", async () => {
+    const one = await merged();
+    one.git("commit", "-q", "--allow-empty", "-m", "More");
+    await one.merges.turnEnded("s1");
+    expect(one.merges.of("l1")).toBeUndefined();
+    const two = await merged();
+    two.now.branch = "refunds";
+    await two.merges.turnEnded("s1");
+    expect(two.merges.of("l1")).toBeUndefined();
+  });
+
+  it("doesn't ask how one ended that it left open behind it", async () => {
+    const { now, endOf, merges } = await merged(true);
+    now.branch = "refunds";
+    await merges.look("azure");
+    expect(endOf).not.toHaveBeenCalled();
+  });
 });

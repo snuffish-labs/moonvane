@@ -1004,6 +1004,7 @@ function sessionsFor(host: string, extra: string[]) {
           doneChecks.turnEnded(id);
           looked.turnEnded(id);
           forecasts.turnEnded(id);
+          void merges.turnEnded(id);
         }
       },
       badMessage(id, data) {
@@ -1022,6 +1023,7 @@ function sessionsFor(host: string, extra: string[]) {
       worktreeOf: (cwd) => worktreeOf(worktreesDir(), cwd),
       isGone: (cwd) => worktrees.isGone(cwd),
       mergeOf: (link) => merges.of(link),
+      mergeCounted: (link) => merges.counted(link),
       lostFrom: ({ id, cwd }) =>
         worktrees.lostFrom(cwd, { checkout: sessions?.checkoutOf(id), folders: workedIn }).catch((err: unknown) => {
           log.error(`looking for the branch of ${cwd}, which is gone`, err);
@@ -2525,13 +2527,13 @@ const follows = new Follows({
   onChange: (offers) => win?.webContents.send(FOLLOWS_CHANGED, offers),
   log,
 });
-/** Which sessions had the pull request of their branch merged (#2656). */
+/** Which sessions had the pull request of their branch merged (issue 2656). */
 const merges = new SessionMerges({
   file: join(app.getPath("userData"), "session-merges.json"),
   sessions: () => sessions?.list() ?? [],
   branchOf: (s) => sessionBranch(s, sessions?.claudeSession(s.id) ?? null, PROJECTS_ROOT),
   pulls: branchPulls,
-  onChange: (merged) => sessions?.noteMerges(merged),
+  onChange: () => sessions?.noteMerges(),
   log,
 });
 /**

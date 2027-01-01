@@ -471,6 +471,9 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
   `--done` on `--done-surface`, and what waits for others is plain text. These pills are `--pill-h` tall, mono `--text-xs` weight 600,
   `--radius-full`, padding `--space-2`, without a ring. In a plan session, and on a strip under 800px, only the number, the last of
   these and the button are left. Long words are cut, never the button.
+- Once it is merged the strip has the icon, the number, **Merged** as a pill in `--done` on `--done-surface`, "into main 4 min
+  ago" with the branch in mono weight 600, and a secondary **Archive** with its chip (board `OP-merged`). In a plan session, and
+  on a strip under 800px, only the number, the pill and the button are left.
 - The branch of a coordinator's session stands there in the same way until its pull request is open: what is left, "5 commits not
   pushed · goes out from Landing with 3 others", and a secondary **Open Landing** (boards `CO-out` and `CO-out-pushed`). When the
   last press stopped at it, `no pull request` or `not pushed` stands before the reason, as a pill in `--error` on

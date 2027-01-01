@@ -77,6 +77,10 @@ function setup() {
       worktreeOf: (cwd) => trees.get(cwd) ?? null,
       isGone: (cwd) => gone.has(cwd),
       mergeOf: (link) => merges.get(link),
+      mergeCounted: (link) => {
+        const was = merges.get(link);
+        if (was) merges.set(link, { pull: was.pull, target: was.target, at: was.at });
+      },
     },
     {
       isTeammates: () => false,
@@ -1138,18 +1142,21 @@ describe("Sessions", () => {
         sessions.markFinished(none);
         return sessions.list()[0];
       };
-      merges.set(link, merged);
-      // One from before this launch says so without a new mark.
-      sessions.noteMerges(null);
-      expect(settle(0)).toMatchObject({ merged });
+      const marks = () => merges.set(link, { ...merged, marks: true });
+      marks();
+      last().emit("message", { type: "asked", asked: { question: "The API too?", at: 7 } });
       expect(settle(0)).not.toHaveProperty("done");
-      sessions.noteMerges(link);
+      last().emit("message", { type: "asked", asked: null });
       expect(settle(1)).toMatchObject({ finished: true });
       expect(settle(1)).not.toHaveProperty("done");
       expect(settle(0)).toMatchObject({ done: true, doneByClaude: expect.any(Number), merged });
       last().emit("message", { type: "work" });
       expect(settle(0)).not.toHaveProperty("done");
       expect(settle(0)).toMatchObject({ merged });
+      // You said how it is, so the merge no longer does.
+      marks();
+      sessions.markDone("1", false);
+      expect(settle(0)).not.toHaveProperty("done");
     });
 
     describe("again, after one more thing it was told", () => {

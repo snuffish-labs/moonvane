@@ -74,7 +74,7 @@ Read it, then press **Trust and load** (⌘↵) or **User settings only**.
 A row for the session appears under `WORKSPACES` in the sidebar, and its chat opens across the window. When the
 folder has files you haven't committed or commits you haven't pushed, the row ends with their numbers, after a pencil
 and an arrow up. The row says **Done** once Claude has finished what you asked for and nothing is left to commit or push;
-⌘D marks a session done yourself. A done session that changed files also says whether tests ran after its last edit,
+⌘D marks a session done yourself. When its pull request is merged, the row says **Merged** with the number instead. A done session that changed files also says whether tests ran after its last edit,
 and how they went. A session that changed files while you were elsewhere says how many lines, as "+182 −20 since you
 looked · 4 turns", until you have looked at it and left again. Over the rows, `WORKSPACES` then says how many sessions
 moved and since when. Show the session and press **Diff since I looked** on

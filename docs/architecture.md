@@ -1061,6 +1061,10 @@ isn't. Each time `WorkLeft` has read the folders,
 to commit or push, so a push you make later still marks it. For a session a coordinator started, commits that aren't pushed
 don't count, nor for one that goes on in its worktree ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). The mark carries its time as `doneByClaude`, and the next
 `work` takes it off ([decision 0063](decisions/0063-a-session-marks-itself-done.md)).
+A merged pull request counts as that word too ([decision 2928](decisions/2928-a-merged-pull-request-marks-its-session-done.md)). After each read of a host
+`SessionMerges` (`src/main/pulls/session-merges.ts`) looks which of your open pull requests come from the sessions' branches,
+keeps them in `session-merges.json`, and asks the host how one ended once the list no longer has it. `Sessions.list` has the
+merge as `merged`, for the row and the strip.
 A session a coordinator started keeps through that work, and across launches, that it was done (`wasDone`,
 `src/main/sessions/done-again.ts`), and `markFinished` marks it done again, with `doneAgain`, when a turn has ended by
 itself, nothing runs beside it and it asks nothing in its chat. A turn that failed or that you stopped (the host posts

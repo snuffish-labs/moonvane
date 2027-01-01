@@ -497,6 +497,8 @@ export type SessionEvents = {
   isGone?(cwd: string): boolean;
   /** How the pull request of the session's branch was merged; undefined for one that wasn't. */
   mergeOf?(link: string): SessionMerge | undefined;
+  /** It is marked done for that, or no longer to be: it has work again, or you said how it is. */
+  mergeCounted?(link: string): void;
   /** What is left of the worktree of a session whose folder is gone; null when it can't be made again. */
   lostFrom?(info: SessionInfo): Promise<LostTree | null>;
   /**
@@ -560,7 +562,7 @@ type Entry = {
   busy: boolean;
   /** Its last start: resolves once it was ready, rejects with why it wasn't. */
   ready: Promise<void>;
-  /** Claude said the work is finished, or its pull request was merged, and MoonVane's checks haven't agreed yet. */
+  /** Claude said the work is finished, and MoonVane's checks haven't agreed yet. */
   claimed: boolean;
   /** The folders were read since its last turn: by then main has also heard what that turn asks. */
   settled: boolean;
@@ -944,9 +946,19 @@ export class Sessions {
     return link === undefined ? undefined : this.entryOf(link);
   }
 
-  private isHeldByFolder({ claimed, again, settled, turning, info }: Entry): boolean {
+  /** Whether a merge of its pull request is still to mark it done. Nothing was reported, so what Claude asks is a question. */
+  private isMerged(entry: Entry): boolean {
+    return !entry.info.asked && this.events.mergeOf?.(entry.info.link)?.marks === true;
+  }
+
+  private isHeldByFolder(entry: Entry): boolean {
+    const { claimed, again, settled, turning, info } = entry;
     if (again.opening !== null || again.background || turning || !settled || info.done || info.asked) return false;
-    return (claimed || isFinished(again)) && info.state === "running" && (info.workLeft?.files ?? 0) > 0;
+    return (
+      (claimed || isFinished(again) || this.isMerged(entry)) &&
+      info.state === "running" &&
+      (info.workLeft?.files ?? 0) > 0
+    );
   }
 
   /** Sends a control message to a running session's host; false when the session is absent or not running. */
@@ -1752,6 +1764,7 @@ export class Sessions {
     const entry = this.entry(id);
     if (entry.info.state === "queued") throw new Error("It hasn't started. Archive it to take it out of the queue.");
     const { push: _seen, ...info } = notDone(entry.info);
+    this.events.mergeCounted?.(entry.info.link);
     entry.claimed = false;
     entry.again = { ...notAgain(), background: entry.again.background };
     entry.info = { ...info, ...marked(done), ...(done ? { doneAt: Date.now() } : {}) };
@@ -1858,10 +1871,11 @@ export class Sessions {
       if (this.isHeldByFolder(entry) !== held) changed = true;
       const { id, state, done, asked } = entry.info;
       const again = isFinished(entry.again) && !asked;
+      const merged = this.isMerged(entry);
       // Only a question given with a report is surely one.
       const claimed = entry.claimed && !asked?.answers;
       if (
-        !(claimed || again) ||
+        !(claimed || again || merged) ||
         entry.again.opening !== null ||
         entry.turning ||
         state !== "running" ||
@@ -1872,8 +1886,9 @@ export class Sessions {
       )
         continue;
       const { doneAgain: _, ...info } = entry.info;
-      const said = entry.claimed;
+      const said = entry.claimed || merged;
       entry.claimed = false;
+      this.events.mergeCounted?.(entry.info.link);
       entry.again = { ...entry.again, wasDone: false };
       if (done) continue;
       entry.info = { ...info, done: true, doneByClaude: Date.now(), ...(said ? {} : { doneAgain: true }) };
@@ -1899,6 +1914,7 @@ export class Sessions {
 
   /** Claude has work again, so what it said of the work before no longer holds. */
   private onWork(entry: Entry): void {
+    this.events.mergeCounted?.(entry.info.link);
     if (entry.info.startedBy !== undefined && (entry.claimed || entry.info.doneByClaude !== undefined))
       entry.again = { ...entry.again, wasDone: true };
     entry.claimed = false;
@@ -2065,13 +2081,8 @@ export class Sessions {
     this.changed();
   }
 
-  /**
-   * What `mergeOf` says changed. `merged`: the session whose pull request was merged now, which counts as Claude's word
-   * that the work is finished (`markFinished`).
-   */
-  noteMerges(merged: string | null): void {
-    const entry = merged === null ? undefined : this.entryOf(merged);
-    if (entry) entry.claimed = true;
+  /** What `mergeOf` says changed. */
+  noteMerges(): void {
     this.changed();
   }
 
