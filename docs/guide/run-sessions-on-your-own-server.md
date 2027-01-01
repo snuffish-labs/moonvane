@@ -18,7 +18,8 @@ This page follows what MoonVane does in its tests. The way over SSH to a real se
    `npm run package:server`, which puts it in `release/`.
 2. In the folder you unpacked, run `bin/moonvane --remote-control`.
 3. Answer what it asks: Claude's sign-in, then GitHub, Azure DevOps, whose name the commits have, how many sessions may
-   work at the same time and your iPhone. You can GitHub, Azure DevOps and the iPhone.
+   work at the same time and your iPhone. You can skip GitHub,
+   Azure DevOps and the iPhone.
 4. When its menu shows, press Q. What you set up goes on without it.
 
 From then on the command is `moonvane --remote-control`, in any folder.
