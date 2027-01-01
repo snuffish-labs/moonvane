@@ -365,13 +365,15 @@ export const ON_THE_STAGE: FeatureGroup = {
       does: "Every surface template you kept, on its shelf: a project's own, or yours in every project. Look through them as a list or as pictures, rename, copy, move or delete one, and say whether Claude is told of it. Macros and Tokens show what a project's kit has beside them.",
       wayIn:
         "Library, in the sidebar. Whole Library on the stage's Templates tab, All in the Library under New session's message box and Open the Library in Settings › Surfaces go there too.",
-      keys: "{window.library} · {library.view} list or pictures · {library.find} search · {library.rename} rename · {library.delete} delete",
+      keys: "{window.library} · {library.view} list or pictures · {library.find} search · {library.rename} rename · {library.delete} delete · ↵ use in a new session · ⌘↵ use in the last session",
       shortcuts: [
         "Everywhere: Show the Library, where your surface templates are",
         "Everywhere: Show the templates as a list or as pictures, in the Library",
         "Everywhere: Go to the search field, in the Library",
         "Everywhere: Rename the picked template, in the Library",
         "Everywhere: Move the picked template to the trash, in the Library",
+        "Everywhere: Use the picked template in a new session, in the Library",
+        "Everywhere: Use the picked template in the last session, in the Library",
         "Everywhere: Go to the picture before or after, or from the list into the template's panel and back, in the Library; ← and → too",
       ],
       ...{ commands: ["library"], line: ["library"], views: ["library"] },
@@ -401,7 +403,8 @@ export const ON_THE_STAGE: FeatureGroup = {
       id: "use-a-template",
       name: "Use a template here",
       does: "Asks Claude for a surface that starts from a template, the project's or your own, with what this session is about.",
-      wayIn: "The Templates tab on the stage. ↵ uses the marked one, and right-click uses one in a new session.",
+      wayIn:
+        "The Templates tab on the stage. ↵ uses the marked one, and right-click uses one in a new session. In the Library, ↵ uses the picked one in a new session and ⌘↵ in the last session.",
       place: "session",
       demonstration: {
         from: "templates to use",

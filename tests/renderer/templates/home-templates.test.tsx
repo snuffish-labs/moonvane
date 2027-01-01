@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import type { SessionFolder } from "../../../src/main/sessions/session-folder.js";
 import { Home, type HomeProps, useHomeDraft } from "../../../src/renderer/home/Home.js";
+import type { PickedTemplate } from "../../../src/renderer/parts/use-template.js";
 import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
 import { keyText } from "../../../src/shared/key-map.js";
 import type { Shelves, Template, TemplateRef } from "../../../src/shared/templates.js";
@@ -48,8 +49,23 @@ function Held(props: Omit<HomeProps, "draft">) {
   return <Home {...props} draft={useHomeDraft()} />;
 }
 
-async function home(changes: Partial<Omit<HomeProps, "draft">> & { used?: boolean } = {}) {
-  const { used, ...more } = changes;
+/** New session with a button that does what the Library's Use in a new session does, and no tiles of its own. */
+function FromLibrary({ use, ...props }: Omit<HomeProps, "draft"> & { use: PickedTemplate }) {
+  const draft = useHomeDraft();
+  return (
+    <>
+      <button type="button" onClick={() => draft.startWith(use)}>
+        From the Library
+      </button>
+      <Home {...props} draft={draft} templateTiles={false} />
+    </>
+  );
+}
+
+type Changes = Partial<Omit<HomeProps, "draft">> & { used?: boolean; fromLibrary?: PickedTemplate };
+
+async function home(changes: Changes = {}) {
+  const { used, fromLibrary, ...more } = changes;
   const templates = {
     list: vi.fn(async () => shelves(used)),
     read: vi.fn(async (at: TemplateRef) => SOURCES[at.file] ?? 'surface "s" { text "Hi" }'),
@@ -77,7 +93,7 @@ async function home(changes: Partial<Omit<HomeProps, "draft">> & { used?: boolea
     templates,
     ...more,
   };
-  render(<Held {...props} />);
+  render(fromLibrary ? <FromLibrary {...props} use={fromLibrary} /> : <Held {...props} />);
   await act(async () => undefined);
   return { onStart, onOpenCloud, templates, onLibrary: props.onLibrary };
 }
@@ -145,6 +161,36 @@ describe("New session's templates", () => {
     expect(templates.used).toHaveBeenCalledExactlyOnceWith({
       ...{ shelf: "project", folder: SHOP, file: "late-orders-by-week.kdl" },
     });
+  });
+
+  it("starts from the one used in the Library, also while Settings has New session offer none", async () => {
+    const own = { shelf: "own", file: "refund-reasons.kdl", name: "Refund reasons" } as const;
+    const { onStart, templates } = await home({ fromLibrary: own });
+    fireEvent.click(screen.getByRole("button", { name: "From the Library" }));
+    expect(document.querySelector(".kd-template-chip")?.textContent).toBe("Refund reasonstemplate×");
+    expect(screen.queryByRole("region", { name: "Start from a template" })).toBeNull();
+    expect(starter()).not.toBeNull();
+    expect(templates.list).not.toHaveBeenCalled();
+    await send();
+    expect(text(onStart)).toContain("Start a surface from my template “Refund reasons”.");
+    expect(templates.used).toHaveBeenCalledExactlyOnceWith({ shelf: "own", file: "refund-reasons.kdl" });
+  });
+
+  it("starts in the project of the one used in the Library, unless a message is already written", async () => {
+    const api = "/work/shop-api";
+    const rates = { shelf: "project", folder: api, file: "rates.kdl", name: "Shipping rates" } as const;
+    const folder = () => document.querySelector(".kd-home-folder")?.getAttribute("title");
+    await home({ fromLibrary: rates });
+    expect(folder()).toBe(SHOP);
+    fireEvent.click(screen.getByRole("button", { name: "From the Library" }));
+    expect(folder()).toBe(api);
+    cleanup();
+    // What is written was written for the folder it shows.
+    await home({ fromLibrary: rates });
+    write("Round the total");
+    fireEvent.click(screen.getByRole("button", { name: "From the Library" }));
+    expect(folder()).toBe(SHOP);
+    expect(document.querySelector(".kd-template-chip")?.textContent).toBe("Shipping ratestemplate×");
   });
 
   it("starts the session also when the use can't be kept, and says that on its own", async () => {

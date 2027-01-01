@@ -20,12 +20,15 @@ type Draft = {
   focus: () => void;
 };
 
-/** `templates` is undefined while Settings › Surfaces has New session offer none: then none is picked either. */
+/**
+ * `tiles` is false while Settings › Surfaces has New session offer none under the message box. The draft's template,
+ * as one from the Library, is used all the same.
+ */
 export function useStartTemplate(
   templates: StartTemplates | undefined,
   draft: Draft,
   folder: string | null,
-  library: Pick<ComponentProps<typeof HomeTemplates>, "onLibrary" | "mac">,
+  library: Pick<ComponentProps<typeof HomeTemplates>, "onLibrary" | "mac"> & { tiles: boolean },
 ) {
   const template = templates ? draft.template : null;
   const pick = (to: PickedTemplate | null) => {
@@ -40,12 +43,17 @@ export function useStartTemplate(
     chip: template && <TemplateChip name={template.name} onRemove={() => pick(null)} />,
     /** Where the starters stand, which it shows itself until a template has been used. */
     tiles:
-      templates &&
-      ((starters: ReactNode) => (
-        <HomeTemplates templates={templates} folder={folder} picked={template} onPick={pick} {...library}>
-          {starters}
-        </HomeTemplates>
-      )),
+      templates && library.tiles
+        ? (starters: ReactNode) => (
+            <HomeTemplates
+              {...{ templates, folder, picked: template, onPick: pick }}
+              onLibrary={library.onLibrary}
+              mac={library.mac}
+            >
+              {starters}
+            </HomeTemplates>
+          )
+        : undefined,
     /** Why `what` can't start while a template is picked, which only a session's first message carries; else null. */
     refusal: (what: string) =>
       template && `${what} can't start from a template. Take “${template.name}” off the message first.`,

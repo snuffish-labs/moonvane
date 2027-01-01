@@ -275,6 +275,13 @@
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
 }
+/* The rows of buttons stand closer to each other than to what comes after them. */
+.kd-library-acts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
 .kd-library-actions,
 .kd-library-told {
   display: flex;
@@ -285,6 +292,16 @@
 .kd-library-told {
   gap: var(--space-3);
   font-size: var(--text-sm);
+}
+/* A session's name can be longer than the panel is wide: the button ends with its key, and the name is cut. */
+.kd-library-actions .kd-button {
+  min-width: 0;
+  max-width: 100%;
+}
+.kd-library-use-in {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .kd-library-actions-gap {
   flex: 1;

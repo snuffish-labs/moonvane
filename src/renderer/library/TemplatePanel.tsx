@@ -6,6 +6,7 @@ import { useId } from "react";
 import type { ShelfRef } from "../../shared/templates.js";
 import { Button } from "../../ui/components/Button.js";
 import { useKeys } from "../bound-keys.js";
+import { modKey } from "../keys.js";
 import { Drawn } from "./Drawn.js";
 import { problemText, type Row, usedAgo } from "./shelves.js";
 
@@ -17,6 +18,10 @@ export type Target = { name: string; to: ShelfRef };
 
 /** What the panel's controls and a row's menu do to a template. */
 export type TemplateActs = {
+  /** Goes to New session with the template on its message; null for a file with a mistake, which starts no surface. */
+  inNew: (() => void) | null;
+  /** Asks for its surface in the session the window showed last; null while none runs, or for a file with a mistake. */
+  inLast: { name: string; use: () => void } | null;
   rename: () => void;
   duplicate: () => void;
   move: (to: ShelfRef) => void;
@@ -75,15 +80,27 @@ export function TemplatePanel(props: {
       <p className="kd-library-panel-meta">
         {fileOf(row)} · {usedAgo(used, now)}
       </p>
-      <div className="kd-library-actions">
-        <Button variant="quiet" onClick={act.duplicate}>
-          Duplicate
-        </Button>
-        <MoveButton targets={targets} onMove={act.move} />
-        <span className="kd-library-actions-gap" />
-        <Button variant="quiet" kbd={chips("library.delete")} onClick={act.remove}>
-          Delete
-        </Button>
+      <div className="kd-library-acts">
+        <div className="kd-library-actions">
+          <Button variant="primary" kbd="↵" disabled={!act.inNew} onClick={() => act.inNew?.()}>
+            Use in a new session
+          </Button>
+          {act.inLast && (
+            <Button variant="secondary" kbd={modKey(mac, "↵")} onClick={act.inLast.use}>
+              <span className="kd-library-use-in">Use in “{act.inLast.name}”</span>
+            </Button>
+          )}
+        </div>
+        <div className="kd-library-actions">
+          <Button variant="quiet" onClick={act.duplicate}>
+            Duplicate
+          </Button>
+          <MoveButton targets={targets} onMove={act.move} />
+          <span className="kd-library-actions-gap" />
+          <Button variant="quiet" kbd={chips("library.delete")} onClick={act.remove}>
+            Delete
+          </Button>
+        </div>
       </div>
       <div className="kd-library-told">
         <button

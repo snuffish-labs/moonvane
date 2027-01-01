@@ -3889,6 +3889,43 @@ it("opens Settings at Surfaces, where the rules are, from the Library's Rules in
   );
 });
 
+it("goes to New session with the Library's picked template on the message box, in its project's folder", async () => {
+  await open({ sessions: two, templates: libraryShelves(Date.now()) });
+  await press("y", { ctrlKey: true, shiftKey: true });
+  await waitFor(() => expect(document.activeElement?.textContent).toContain("Late orders by week"));
+  await press("Enter");
+  await waitFor(() =>
+    expect(document.querySelector(".kd-template-chip")?.textContent).toBe("Late orders by weektemplate×"),
+  );
+  expect(document.querySelector(".kd-home-folder")?.getAttribute("title")).toBe("/Users/me/Projects/shop-web");
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message Claude" }));
+});
+
+it("stays in the Library and says why, when a template is used while a session is starting", async () => {
+  await open({ sessions: two, templates: libraryShelves(Date.now()) }, { start: () => new Promise(() => undefined) });
+  await press("n", { ctrlKey: true });
+  const home = await screen.findByRole("region", { name: "New session" });
+  writeIn(within(home).getByRole("textbox"), "Fix the login");
+  await click(/^Send/, home);
+  await press("y", { ctrlKey: true, shiftKey: true });
+  await waitFor(() => expect(document.activeElement?.textContent).toContain("Late orders by week"));
+  await press("Enter");
+  await waitFor(() => expect(status()).toBe("A session is starting. Use the template once it has started."));
+  expect(screen.getByRole("region", { name: "Library" })).toBeTruthy();
+});
+
+it("asks the session you were in last for the Library's picked template, and shows that session", async () => {
+  const w = await open({ sessions: two, templates: libraryShelves(Date.now()) });
+  await press("y", { ctrlKey: true, shiftKey: true });
+  await waitFor(() => expect(document.activeElement?.textContent).toContain("Late orders by week"));
+  await press("Enter", { ctrlKey: true });
+  await waitFor(() => expect(w.heard.filter(([, m]) => m.type === "send")).toHaveLength(1));
+  const [to, sent] = w.heard.find(([, m]) => m.type === "send") ?? [];
+  expect(to).toBe("a");
+  expect(String(sent?.text)).toMatch(/^Start a surface from my template “Late orders by week”\./);
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Library" })).toBeNull());
+});
+
 it("shows the Library from the stage's Templates tab, from Settings › Surfaces and from New session", async () => {
   const settings: SettingsSnapshot = {
     ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, always: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
