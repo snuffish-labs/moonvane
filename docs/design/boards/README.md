@@ -34,6 +34,16 @@ panel, and enlarged. It is drawn from the icon's own paths on 2026-12-29, after 
 picked for [#2406](https://github.com/snuffish-labs/moonvane/issues/2406). The icons beside it are drawn in. The bar has no
 Mocha or Latte, so there is one file.
 
+The `LB-make-*` and `LB-drafts*` boards are making a template and the Library's Drafts shelf (LB11), drawn on the build in
+Mocha and Latte on 2026-12-31, after Snuffish picked *D · A session or a view* that day
+([#2789](https://github.com/snuffish-labs/moonvane/issues/2789)). `LB-make-view` has a form for a bar chart under Steps. The
+later pick, a line for each step, stands over it: *Making a template* in the [view list](../README.md#views). `LB-make-session`
+has ↵ on Name and save, where the build has ⌘S: ↵ sends the message.
+
+The `LB-edit*` boards are changing a template (LB7), after direction *A · The view for making one* that the user picked from three
+on 2027-01-01 ([#2780](https://github.com/snuffish-labs/moonvane/issues/2780)), drawn on the build in Mocha and Latte that day:
+a change that is fine, one with a mistake, and the Library once you left it.
+
 The `NB-*` boards are a newer build at the sidebar's foot with what is new in it, in the full sidebar and on the rail. They are
 the left 400px of the window, taken from the build in Mocha and Latte on 2026-12-29, after Snuffish picked direction A, *At the foot
 of the sidebar*, that day ([#2377](https://github.com/snuffish-labs/moonvane/issues/2377)). The changes are made up.
@@ -742,3 +752,6 @@ server's own terminal view. They are drawn over the build in Mocha and Latte on 
 [#2864](https://github.com/snuffish-labs/moonvane/issues/2864). `SV-server` and `SV-view` follow *F · Settings' menu says how it is*, a mix
 of three directions that Snuffish picked on 2026-12-31. `SV-server` is 1440px tall, so all its groups show. Its *Limits* come
 with SV11, and so do those in `SV-view`.
+
+Forget trust in `SV-server`, and `SV-repositories`, which is the server's own view in the terminal, follow *A · On the
+repository's row*, which Snuffish picked on 2027-01-01 ([#2921](https://github.com/snuffish-labs/moonvane/issues/2921)).

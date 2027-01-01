@@ -4,13 +4,14 @@
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, useState } from "react";
 import type { TemplatesBridge } from "../../shared/ipc.js";
+import type { Shelves, TemplateRef, WorktreeShelf } from "../../shared/templates.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { sendTemplate } from "../parts/use-template.js";
 import { folderName } from "../window/sessions.js";
-import { type Shelved, shelvesFor, useShelves } from "./shelves.js";
+import { othersGet, type Shelved, shelvesFor, useShelves, worktreeName } from "./shelves.js";
 import { TemplatePicture } from "./TemplatePicture.js";
 import "./templates.css";
 
@@ -44,7 +45,7 @@ function Card(props: {
         here?.onSelect();
       }}
     >
-      <TemplatePicture read={read} at={shelved.at} changed={changed} size="card" />
+      <TemplatePicture read={read} at={shelved.at} changed={changed} macros={shelved.macros} size="card" />
       <strong>{name}</strong>
       {when && <span className="kd-template-when">{when}</span>}
       {pointed && here && (
@@ -76,6 +77,22 @@ function Card(props: {
   );
 }
 
+/** The names of the folders whose templates aren't read, of those a session shows: its worktree's, and its project's. */
+function unreadIn(shelves: Shelves | null, worktree: WorktreeShelf | null, folder: string): string[] {
+  const project = shelves?.projects.find((p) => p.folder === folder);
+  return [
+    ...(worktree?.trusted === false ? [worktree.branch === null ? "this worktree" : worktreeName(worktree)] : []),
+    ...(project?.trusted === false ? [folderName(folder)] : []),
+  ];
+}
+
+/** Whether the Library has anything to show: a template, a draft, a macro, a token, or why a shelf isn't read. */
+const libraryHasAny = ({ own, ownProblem, projects, hasDrafts }: Shelves) =>
+  hasDrafts === true ||
+  own.length > 0 ||
+  ownProblem !== null ||
+  projects.some((p) => !p.trusted || [p.templates, p.macros, p.tokens, p.problems].some((kept) => kept.length > 0));
+
 export function StageTemplates(props: {
   templates: Pick<TemplatesBridge, "list" | "read" | "used" | "onChange">;
   /** The session's folder, whose project's templates are listed with your own. */
@@ -84,26 +101,34 @@ export function StageTemplates(props: {
   send: ((message: string) => void) | undefined;
   /** Starts a session in the same folder with this first message. */
   startNew: ((message: string) => Promise<void>) | undefined;
+  /** Opens the template at `at` to change it, in the Library. */
+  onEdit: ((at: TemplateRef) => Promise<void>) | undefined;
   /** Shows the Library, where every template is and can be changed. */
   onLibrary: (() => void) | undefined;
   /** One was used here, so what Claude opens from it is what to look at. */
   onUsed: () => void;
 }) {
-  const { templates, cwd, send, startNew, onLibrary, onUsed } = props;
+  const { templates, cwd, send, startNew, onEdit, onLibrary, onUsed } = props;
   const chips = useKeys();
-  const { shelves, error } = useShelves(templates);
+  const { shelves, error } = useShelves(templates, cwd);
   const [filter, setFilter] = useState("");
   const [pointed, setPointed] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const { project, own } = shelvesFor(shelves, cwd);
+  const { worktree, branch, folder, project, own } = shelvesFor(shelves, cwd);
   const matches = ({ template }: Shelved) => plain(`${template.name} ${template.when ?? ""}`).includes(plain(filter));
   const groups = [
-    { title: folderName(cwd), cards: project.filter(matches) },
-    { title: "Yours, in every project", cards: own.filter(matches) },
+    {
+      title: `Only ${worktree?.branch ? `on ${worktree.branch}` : "in this worktree"}`,
+      says: worktree && othersGet(worktree, branch.length),
+      cards: branch.filter(matches),
+    },
+    { title: folderName(folder ?? cwd), says: null, cards: project.filter(matches) },
+    { title: "Yours, in every project", says: null, cards: own.filter(matches) },
   ].filter((group) => group.cards.length > 0);
   const cards = groups.flatMap((group) => group.cards);
   const at = cards.find((card) => keyOf(card) === pointed) ?? cards[0];
-  const unread = shelves?.projects.find((p) => p.folder === cwd)?.trusted === false;
+  // The Library has no worktree's shelf, so there it can lack all that is here.
+  const inLibrary = shelves === null || worktree === null || libraryHasAny(shelves);
 
   const use = (shelved: Shelved, to: (message: string) => void | Promise<void>, here: boolean) => {
     setFailed(null);
@@ -113,9 +138,17 @@ export function StageTemplates(props: {
       (err: unknown) => setFailed(`Couldn't use ${picked.name}: ${errorText(err)}`),
     );
   };
+  const edit = ({ at, template }: Shelved) => {
+    setFailed(null);
+    // What a worktree has as its repository does is the repository's to change.
+    const from = at.shelf === "project" && folder !== null ? { ...at, folder } : at;
+    onEdit?.(from).catch((err: unknown) => setFailed(`Couldn't open ${template.name} to change it: ${errorText(err)}`));
+  };
   const actionsOf = (shelved: Shelved): MenuAction[] => [
     { label: "Use here", keys: "↵", disabled: !send, onSelect: () => send && use(shelved, send, true) },
     ...(startNew ? [{ label: "Use in a new session", onSelect: () => use(shelved, startNew, false) }] : []),
+    // One that only the branch has can be changed once its repository has it (decision 2932).
+    ...(onEdit && !branch.includes(shelved) ? [{ label: "Edit", onSelect: () => edit(shelved) }] : []),
   ];
   /** The arrows move through the cards, in the order they are read. */
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -140,7 +173,7 @@ export function StageTemplates(props: {
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
-        {onLibrary && (
+        {onLibrary && inLibrary && (
           <Button variant="secondary" kbd={chips("window.library")} onClick={onLibrary}>
             Whole Library
           </Button>
@@ -152,12 +185,12 @@ export function StageTemplates(props: {
         </p>
       )}
       {!send && <p className="kd-templates-note">This session takes no message now, so nothing can be used here.</p>}
-      {unread && (
-        <p className="kd-templates-note">
-          The templates of {folderName(cwd)} aren't read: MoonVane reads a project's only once you trust its project
-          settings for good.
+      {unreadIn(shelves, worktree, folder ?? cwd).map((name) => (
+        <p key={name} className="kd-templates-note">
+          The templates of {name} aren't read: MoonVane reads a project's only once you trust its project settings for
+          good.
         </p>
-      )}
+      ))}
       {shelves && cards.length === 0 && (
         <p className="kd-templates-note">
           {filter.trim() === ""
@@ -170,6 +203,7 @@ export function StageTemplates(props: {
         {groups.map((group) => (
           <section key={group.title} aria-label={group.title}>
             <h3 className="kd-templates-caps">{group.title}</h3>
+            {group.says && <p className="kd-templates-note">{group.says}</p>}
             <div className="kd-templates-grid">
               {group.cards.map((card) => (
                 <Card

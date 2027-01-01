@@ -263,6 +263,8 @@ interface WindowProps {
   onSideButton: (fn: (way: Way) => void) => () => void;
   /** ⌘N and ⇧⌘N: home, where a session starts. */
   onNew: () => void;
+  /** ⇧⌘Y: the Library, or from the session that makes a template's draft, the view of that draft there. */
+  onLibrary: () => void;
   /** A folder dropped on the sidebar's "No sessions yet": home opens on it. */
   onDropFolder: (folder: File) => void;
   /** `?`: the shortcuts sheet. */
@@ -398,6 +400,7 @@ type KeyProps = OnShown &
     | "onPick"
     | "onNext"
     | "onNew"
+    | "onLibrary"
     | "onPalette"
     | "onRename"
     | "onMarkDone"
@@ -513,7 +516,7 @@ const WINDOW_ACTS = {
   "window.pulls": (p) => p.go({ view: "pulls" }),
   "window.devops": (p) => p.go({ view: "devops" }),
   "window.history": (p) => p.go({ view: "history" }),
-  "window.library": (p) => p.go({ view: "library" }),
+  "window.library": (p) => p.onLibrary(),
   "window.sessionBelow": (p) => stepSession(1, p),
   "window.sessionAbove": (p) => stepSession(-1, p),
   "window.sidebar": (p) => p.onSidebar(),
@@ -1392,6 +1395,7 @@ export function Window(props: WindowProps) {
     onPick,
     onNext,
     onNew,
+    onLibrary,
     onShortcuts,
     onPalette,
     onRename,
@@ -1462,6 +1466,7 @@ export function Window(props: WindowProps) {
     ...{ session, over, onOver, rows, go, onPick },
     onNext,
     onNew,
+    onLibrary,
     onPalette,
     onRename,
     onMarkDone,
@@ -1515,6 +1520,7 @@ export function Window(props: WindowProps) {
         ...{ session, over, onOver, rows, go, onPick },
         onNext,
         onNew,
+        onLibrary,
         onPalette,
         onRename,
         onMarkDone,
@@ -1550,6 +1556,7 @@ export function Window(props: WindowProps) {
     onPick,
     onNext,
     onNew,
+    onLibrary,
     onShortcuts,
     onPalette,
     onRename,

@@ -93,7 +93,7 @@ export type TrustCard = {
   repository?: string;
   /** The repository MoonVane made the folder as a worktree of: a remembered answer holds for it and all its worktrees. */
   worktreeOf?: string;
-  /** An answer holds for this session alone, so there is nothing to ask about remembering it. */
+  /** From a server whose MoonVane is older and keeps no answer: this one is for the session alone. */
   once?: true;
 };
 /** A plan session paused in PreCompact before an automatic compact (PL12): hand off or compact. */
@@ -255,9 +255,10 @@ export type HostMsg =
   | ({ type: "report" } & Report)
   /**
    * A session that makes a template drew its draft: the surface's source as it is now, which holds the data it shows,
-   * for main to keep in the template draft, and its id, which the session's next start names as the draft's.
+   * for main to keep in the template draft, and its id, which the session's next start names as the draft's. `edit` is
+   * the user's last change to the source that it has (`TemplateDraftEditedMsg`): main keeps none drawn without theirs.
    */
-  | { type: "template-draft"; surface: string; dsl: string }
+  | { type: "template-draft"; surface: string; dsl: string; edit?: string }
   /**
    * The same session named the data its draft can be tried with: `shown` names the data the draft shows, which its
    * source holds, and `others` are whole sets beside that.
@@ -526,6 +527,7 @@ export type MainMsg =
   | PhaseDoneReplyMsg
   | CodeDrawingsMsg
   | TemplateDraftGoneMsg
+  | TemplateDraftEditedMsg
   | StopTurnMsg
   | FoldersMsg
   | StartsWithMsg
@@ -577,6 +579,11 @@ export type StartsWithMsg = { type: "starts-with"; mode?: PermissionMode; model?
 export type CodeDrawingsMsg = { type: "code-drawings"; on: boolean };
 /** The template draft a session makes was saved or deleted: nothing it draws is kept in one any more. */
 export type TemplateDraftGoneMsg = { type: "template-draft-gone" };
+/**
+ * The source of the template draft a session makes, as its file has it: at the session's start, and each time the user
+ * changes it. It goes on the draft's surface, and the draft's next `template-draft` has `edit`.
+ */
+export type TemplateDraftEditedMsg = { type: "template-draft-edited"; dsl: string; edit: string };
 /**
  * Takes back what an earlier `SayMsg` with this `id` said. While that waits for the running turn it goes no further, and
  * nothing is said; once Claude has it, MoonVane says `instead`. The host decides which, so nothing comes in between.
@@ -1214,7 +1221,10 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["report", reportMsgOf],
   [
     "template-draft",
-    ({ surface, dsl }) => (isText(surface) && isText(dsl) ? { type: "template-draft", surface, dsl } : null),
+    ({ surface, dsl, edit }) =>
+      isText(surface) && isText(dsl)
+        ? { type: "template-draft", surface, dsl, ...(typeof edit === "string" && { edit }) }
+        : null,
   ],
   ["template-examples", templateExamplesOf],
 ]);
@@ -1472,6 +1482,13 @@ export function codeDrawingsMsgOf(data: unknown): CodeDrawingsMsg | null {
   if (typeof data !== "object" || data === null) return null;
   const { type, on } = data as Record<string, unknown>;
   return type === "code-drawings" && typeof on === "boolean" ? { type, on } : null;
+}
+
+/** The template draft's source as the user has it, checked where it enters the host; null for anything else. */
+export function templateDraftEditedMsgOf(data: unknown): TemplateDraftEditedMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, dsl, edit } = data as Record<string, unknown>;
+  return type === "template-draft-edited" && isText(dsl) && isText(edit) ? { type, dsl, edit } : null;
 }
 
 /** The folders a session may work in too, checked where they enter the host; null for anything else. */

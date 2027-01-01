@@ -315,8 +315,18 @@ export type PastDecision = StoredSurfaceDecision;
 export type TemplateDraftsBridge = {
   /** Your drafts, the one changed last first. One whose file can't be read lists with why, so it can be deleted. */
   list(): Promise<TemplateDraft[]>;
-  /** Starts a draft from what you want the template to show, and resolves with its id. Rejects for no words. */
+  /**
+   * Starts a draft from what you want the template to show, and resolves with its id. With nothing said yet it is a
+   * blank one, which needs its session: that waits for your first message, which the draft then keeps as `asked`, and a
+   * draft that is still blank goes when its session is archived.
+   */
   start(asked: string): Promise<string>;
+  /**
+   * The draft that changes the template `at`, by its id: the one there is, else a new one with the template's source,
+   * the example data in it included. It follows the template when MoonVane renames or moves that. Rejects as
+   * `templates.read` does.
+   */
+  edit(at: TemplateRef): Promise<string>;
   /** What is drawn so far, and the data to try it with. */
   read(id: string): Promise<DraftDrawn>;
   /**
@@ -333,11 +343,19 @@ export type TemplateDraftsBridge = {
    */
   save(id: string, cwd: string | null, as: SaveAs): Promise<string>;
   /**
+   * Saves a draft in place of the template it changes: what that held goes to the system's trash, and the draft is
+   * removed. Resolves with null then. When someone changed the template's file since the draft was made, nothing is
+   * saved, and it resolves with what the file holds now. Rejects, and leaves both as they are, for source with a
+   * mistake, with its line, and for a template that is gone or whose shelf isn't read.
+   */
+  saveOver(id: string): Promise<string | null>;
+  /**
    * The session in which you and Claude make the draft, by its id: the open one, started again if it stopped, else one
    * that goes on with the draft's talk in the folder it had. A draft without a talk gets one in `cwd`, a folder main
-   * handed out, which begins with what you asked for. Main keeps what Claude draws there in the draft.
+   * handed out, which begins with `asks`, or without it with what you asked for: a change to a template needs it. What
+   * is drawn already goes along in that message. Main keeps what Claude draws there in the draft.
    */
-  talk(id: string, cwd: string): Promise<string>;
+  talk(id: string, cwd: string, asks?: string): Promise<string>;
   /** Calls `fn` when a draft was started, written, saved or deleted. Returns an unsubscribe. */
   onChange(fn: () => void): () => void;
 };
@@ -347,15 +365,16 @@ export type TemplatesBridge = {
   /**
    * Your own shelf, and the shelf of each project you worked in, newest first. Main hands those folders out, so a
    * template there can be named afterwards. A project whose kit you haven't trusted for good lists with `trusted: false`
-   * and nothing of it.
+   * and nothing of it. For a session in a worktree MoonVane made, `cwd` adds the worktree's own shelf.
    */
-  list(): Promise<Shelves>;
+  list(cwd?: string): Promise<Shelves>;
   /**
    * One template's source. This and every change below reject for a file that isn't a template there (a kit's
    * `tokens.kdl` and `macros.kdl` are none), or is gone, for a folder main didn't hand out, and for a project's shelf
-   * that isn't read.
+   * that isn't read. With `alone`, a project's template comes with its kit's macros turned into primitives, for a
+   * session or a picture that hasn't the kit.
    */
-  read(at: TemplateRef): Promise<string>;
+  read(at: TemplateRef, alone?: boolean): Promise<string>;
   /**
    * Gives a template another name: in the line its file begins with, and as its file's name. Resolves with the file's
    * name now. A taken file name gets a number.

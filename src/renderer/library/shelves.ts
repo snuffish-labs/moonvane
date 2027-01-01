@@ -1,8 +1,16 @@
 // What the Library lists (plan LB5): the shelves main read, as groups of templates under tabs. No React.
 
-import { type MacroSet, NO_MACROS, parseAndValidateSurface, parseMacros, printSurface } from "@moonvane/dsl";
+import {
+  type MacroSet,
+  NO_MACROS,
+  parseAndValidateSurface,
+  parseMacros,
+  printedData,
+  printSurface,
+} from "@moonvane/dsl";
 import type { ShelfRef, Shelves, Template, TemplateRef } from "../../shared/templates.js";
 import { ageOf } from "../clock.js";
+import { errorText } from "../error-text.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { folderName } from "../window/sessions.js";
 import { type KitTab, type ShelfTab, shelfTab, templateKey } from "./place.js";
@@ -10,9 +18,37 @@ import { type KitTab, type ShelfTab, shelfTab, templateKey } from "./place.js";
 /** A template on its shelf, with the macros of its kit, which its surface may use; none for one of your own. */
 export type Row = { at: TemplateRef; key: string; template: Template; macros: MacroSet };
 
+/** Where a template's file is, as its shelf has it. */
+export const fileOf = (at: TemplateRef): string =>
+  at.shelf === "own" ? `Yours · ${at.file}` : `.moonvane/surfaces/${at.file}`;
+
 /** A kit's macros from the text main read of them; none while it has none, or its file has a mistake. */
-const macrosOf = (source: string | undefined): MacroSet =>
-  source === undefined ? NO_MACROS : parseMacros(source).macros;
+export const macrosOf = (source: string | null | undefined): MacroSet =>
+  source === undefined || source === null ? NO_MACROS : parseMacros(source).macros;
+
+/** A mistake in a template's source, and where. */
+export type Mistake = { line: number; col: number; message: string };
+
+/** What keeps a surface from starting from `source`, which may use `macros`, as main finds it when it lists a draft. */
+export function mistakesIn(source: string, macros: MacroSet): Mistake[] {
+  const { surface, diagnostics } = parseAndValidateSurface(source, macros);
+  const found = diagnostics
+    .filter((d) => d.severity === "error")
+    .map(({ line, col, message }) => ({ line, col, message }));
+  if (found.length === 0 && !surface) return [{ line: 1, col: 1, message: "It has no surface" }];
+  return [...dataMistake(source), ...found];
+}
+
+/** A `# $data:` line that can't be read is a comment to the surface, and the template would have no example. */
+function dataMistake(source: string): Mistake[] {
+  try {
+    printedData(source);
+    return [];
+  } catch (err) {
+    const line = source.split("\n").findIndex((l) => /^\s*#\s*\$data:/.test(l)) + 1;
+    return [{ line, col: 1, message: `The example data can't be read: ${errorText(err)}` }];
+  }
+}
 
 type Said = { severity: string; message: string };
 const firstError = (diagnostics: readonly Said[]) => diagnostics.find((d) => d.severity === "error");

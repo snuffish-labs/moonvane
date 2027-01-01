@@ -64,11 +64,32 @@ export interface StageView {
   help: HelpPart;
   /** It has a Close of its own, so Hide stage isn't beside it. */
   closes?: true;
-  /** Its tab comes after the surfaces', and starts with this. */
-  last?: { icon: ReactNode };
+  /** Its tab starts with this. */
+  icon?: ReactNode;
+  /** Its tab comes after the surfaces'. */
+  last?: true;
   /** Draws it. `head` is where its own buttons go, beside the tabs. */
   draw: (head: HTMLElement | null) => ReactNode;
 }
+
+/** The surface that is a template's draft (plan LB11), and what its maker puts around it on the stage. */
+export type StageDraft = {
+  /** The surface's id. */
+  surface: string;
+  /** What its tab says in place of its title. */
+  tab: { name: string; icon: ReactNode };
+  /** Stands over its header. */
+  strip: ReactNode;
+  /** What stands under its title, in place of who asked. */
+  meta: ReactNode;
+  /** Other data to draw it with; undefined for its own. */
+  data: JsonObject | undefined;
+  /** What stands under its header, and in place of what it shows, or null for that. */
+  show: ReactNode;
+  instead: ReactNode;
+  /** What stands at its end, in place of the ways to use a surface again. */
+  after: ReactNode;
+};
 
 export type SurfaceStageProps = SurfaceCallbacks & {
   store: SurfaceStore;
@@ -89,6 +110,8 @@ export type SurfaceStageProps = SurfaceCallbacks & {
   inert?: boolean;
   /** What else has a tab here, first to last: the running app (plan LD3), another one that Claude uses (CU2), questions on the side (LD13). */
   views?: readonly StageView[];
+  /** In a session that makes a template, once that is on the stage. */
+  draft?: StageDraft | undefined;
 };
 
 function formatAsker(item: SurfaceSnapshotItem): string {
@@ -107,7 +130,7 @@ function ViewTab({ view, onSelect }: { view: StageView; onSelect: (id: string) =
       data-find={view.last ? "apart" : undefined}
       onClick={() => onSelect(view.id)}
     >
-      {view.last?.icon}
+      {view.icon}
       <span className="kd-stage-tab-name">{view.name}</span>
     </button>
   );
@@ -119,10 +142,11 @@ function SurfaceTab(props: {
   shown: boolean;
   onSelect: (id: string) => void;
   groups: MenuAction[][];
+  tab?: StageDraft["tab"] | undefined;
   children?: ReactNode;
 }) {
-  const { surface, shown, onSelect, groups, children } = props;
-  const name = surface.summary.title || surface.id;
+  const { surface, shown, onSelect, groups, tab, children } = props;
+  const name = tab?.name ?? (surface.summary.title || surface.id);
   return (
     <ContextMenu
       render={<button type="button" />}
@@ -134,6 +158,7 @@ function SurfaceTab(props: {
       className="kd-stage-tab"
       onClick={() => onSelect(surface.id)}
     >
+      {tab?.icon}
       <span className="kd-stage-tab-name" title={name}>
         {name}
       </span>
@@ -159,6 +184,7 @@ function StageSwitcher({
   activeId,
   onSelect,
   views,
+  draft,
   menuOf,
   children,
 }: {
@@ -168,6 +194,7 @@ function StageSwitcher({
   activeId: string | null;
   onSelect: (id: string) => void;
   views: readonly StageView[];
+  draft: StageDraft | undefined;
   /** What stands beside the tabs. */
   children: ReactNode;
 }) {
@@ -175,7 +202,7 @@ function StageSwitcher({
   const shown = [...surfaces.map((s) => s.id), ...(showStreamingTab ? [STREAMING_TAB_ID] : [])];
   const [first, last] = [views.filter((v) => !v.last), views.filter((v) => v.last)];
   const ids = [...first.map((v) => v.id), ...shown, ...last.map((v) => v.id)];
-  if (views.length === 0 && ids.length <= 1) return null;
+  if (views.length === 0 && !draft && ids.length <= 1) return null;
   const selectedId = pickedTab(views, shown, activeId);
   const select = (id: string) => {
     for (const v of views) if (v.id !== id) v.onOther();
@@ -194,7 +221,14 @@ function StageSwitcher({
         <ViewTab key={v.id} view={v} onSelect={select} />
       ))}
       {surfaces.map((s) => (
-        <SurfaceTab key={s.id} surface={s} shown={s.id === selectedId} onSelect={select} groups={menuOf(s)}>
+        <SurfaceTab
+          key={s.id}
+          surface={s}
+          shown={s.id === selectedId}
+          onSelect={select}
+          groups={menuOf(s)}
+          tab={draft?.surface === s.id ? draft.tab : undefined}
+        >
           {s.summary.confidence && <span className="kd-surf-badge">{s.summary.confidence}</span>}
         </SurfaceTab>
       ))}
@@ -313,6 +347,7 @@ function ActiveStageSurface({
   maximized,
   onMaximize,
   onClose,
+  draft,
 }: {
   active: SurfaceSnapshotItem;
   /** Whether it is the one on show, which the palette and the command line act on. */
@@ -331,12 +366,14 @@ function ActiveStageSurface({
   maximized: boolean;
   onMaximize?: (() => void) | undefined;
   onClose?: (() => void) | undefined;
+  /** It is a template's draft. */
+  draft: StageDraft | undefined;
 }) {
   const activity = surfaceActivityLabel(pendingAction, patching);
-  return (
+  const surface = (
     <SurfaceRenderer
       surface={active.surface}
-      data={active.data}
+      data={draft?.data ?? active.data}
       previousSurface={active.previousSurface ?? null}
       previousData={active.previousData}
       previousReply={active.previousReply ?? null}
@@ -347,8 +384,7 @@ function ActiveStageSurface({
       onHostAction={onHostAction}
       meta={
         <>
-          {formatAsker(active)}
-          {active.rev > 1 ? `, revision ${active.rev}` : ""}
+          {draft ? draft.meta : `${formatAsker(active)}${active.rev > 1 ? `, revision ${active.rev}` : ""}`}
           {activity && (
             <span role="status">
               <StatusPill state="working" label={activity} />
@@ -363,22 +399,34 @@ function ActiveStageSurface({
         </>
       }
       help={<ChatMark part="chat.surface" />}
+      under={draft?.show}
+      instead={draft?.instead}
       after={
-        <div className="kd-stage-reuse">
-          {onReopen && (
-            <OpenSurfaceButton
-              label="Open in a new session"
-              variant="quiet"
-              surface={active.surface}
-              data={active.data}
-              open={onReopen}
-            />
-          )}
-          <CopyDslButton surface={active.surface} data={active.data} />
-          {cwd && <SaveTemplateButton cwd={cwd} surface={active.surface} data={active.data} />}
-        </div>
+        draft ? (
+          draft.after
+        ) : (
+          <div className="kd-stage-reuse">
+            {onReopen && (
+              <OpenSurfaceButton
+                label="Open in a new session"
+                variant="quiet"
+                surface={active.surface}
+                data={active.data}
+                open={onReopen}
+              />
+            )}
+            <CopyDslButton surface={active.surface} data={active.data} />
+            {cwd && <SaveTemplateButton cwd={cwd} surface={active.surface} data={active.data} />}
+          </div>
+        )
       }
     />
+  );
+  return (
+    <>
+      {draft?.strip}
+      {surface}
+    </>
   );
 }
 
@@ -538,6 +586,10 @@ const tabsOf = (snap: SurfaceStoreSnapshot, hasPrimary: boolean) =>
         select: (store: SurfaceStore, id: string) => store.selectPinned(id),
       };
 
+/** The ids of the surfaces the stage itself holds. A pinned one under another is in the dock, and not among them. */
+export const heldByStage = (snap: SurfaceStoreSnapshot): ReadonlySet<string> =>
+  new Set(tabsOf(snap, resolveStageContent(snap).hasPrimary).surfaces.map((s) => s.id));
+
 /** The primary surface's share of a stage split with the expanded dock, in percent (DESIGN.md › Divider). */
 const DOCK_SPLIT = { usual: 50, min: 15, max: 85 };
 
@@ -623,6 +675,7 @@ export function SurfaceStage({
   away = false,
   inert = false,
   views = [],
+  draft,
 }: SurfaceStageProps) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -689,6 +742,7 @@ export function SurfaceStage({
         activeId={tabs.active}
         onSelect={(id) => tabs.select(store, id)}
         views={views}
+        draft={draft}
         menuOf={menuOf}
       >
         {viewShown && (
@@ -713,7 +767,8 @@ export function SurfaceStage({
           <StreamingStagePreview streaming={stageStreaming} onHostAction={onHostAction} />
         )}
         {held.map((item) => (
-          <Held key={item.id} shown={item === showing}>
+          // A draft stays in place when you give it another id, with the source you write that in.
+          <Held key={draft?.surface === item.id ? "the draft" : item.id} shown={item === showing}>
             <ActiveStageSurface
               active={item}
               shown={item === showing && !away && !viewShown}
@@ -731,6 +786,7 @@ export function SurfaceStage({
               maximized={maximized}
               onMaximize={onMaximize}
               onClose={onClose}
+              draft={draft?.surface === item.id ? draft : undefined}
             />
           </Held>
         ))}

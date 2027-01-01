@@ -40,6 +40,7 @@ const CAME_LATER = {
   "window.library": "Mod+Alt+Shift+Y",
   "library.view": "Shift+V",
   "library.find": "Mod+Alt+F",
+  "library.edit": "Shift+E",
   "library.rename": "Mod+Alt+R",
   "library.delete": "Mod+Shift+Backspace",
 } as const satisfies Partial<KeyMap>;

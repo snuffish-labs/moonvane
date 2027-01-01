@@ -66,6 +66,7 @@ import type {
   PastSession,
   SessionDiff,
   SettingsSnapshot,
+  TemplateDraftsBridge,
   TemplatesBridge,
   TerminalBridge,
   UnsentMessage,
@@ -81,12 +82,23 @@ import type { FilesSince } from "../../shared/rewind-files.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Schedule, Schedules, TrustAsk } from "../../shared/schedule.js";
 import type { Settings } from "../../shared/settings.js";
-import type { ShelfRef, Shelves, Template, TemplateRef } from "../../shared/templates.js";
+import type {
+  DraftDrawn,
+  ProjectShelf,
+  ShelfRef,
+  Shelves,
+  Template,
+  TemplateDraft,
+  TemplateRef,
+} from "../../shared/templates.js";
 import type { Terminal } from "../../shared/terminal.js";
 import type { TourMarks } from "../../shared/tour-marks.js";
 import type { Group, Workspace } from "../../shared/workspaces.js";
 import type { ExampleApp } from "./app-data.js";
 import type { ExampleShell } from "./shell-data.js";
+
+/** A draft as main's file has it: `was` is what the template it changes held, left out for a new one. */
+type KeptDraft = Omit<TemplateDraft, "macros"> & DraftDrawn & { was?: string };
 
 /**
  * What the stub bridge shows: past sessions for History, running sessions, the cards that wait, the PR inbox, and
@@ -123,6 +135,8 @@ export type BridgeData = {
   inbox: Inbox;
   /** The templates on the two shelves, and each one's source by its file's name; none are kept without. */
   templates?: { shelves: Shelves; sources: Record<string, string> };
+  /** Your template drafts, each with what it has drawn. */
+  templateDrafts?: KeptDraft[];
   /** How far Claude Code gets with its start once you write on New session; it starts none when left out. */
   early?: "starting" | "ready";
   /** The commands that that Claude Code offers. */
@@ -531,7 +545,14 @@ export function installBridge(data: BridgeData): void {
     pushSessions([...sessions]);
   };
   /** The Library's shelves, kept here as main keeps them in files: a change answers, and the window lists again. */
-  function templatesBridge(given: BridgeData["templates"]): TemplatesBridge {
+  /** What a template's file says of itself in a line it begins with. */
+  const saidIn = (source: string, what: "template" | "when"): string | null =>
+    new RegExp(`^# ${what}: (.+)$`, "m").exec(source)?.[1] ?? null;
+  /** With `save`, for a draft that is saved in a template's place. */
+  function templatesBridge(given: BridgeData["templates"]): TemplatesBridge & {
+    save: (at: TemplateRef, source: string) => Promise<void>;
+    macros: (at: ShelfRef) => string | null;
+  } {
     let shelves: Shelves = given?.shelves ?? { own: [], ownProblem: null, projects: [] };
     const heard = new Set<() => void>();
     // By its shelf too from here on: a copy moved to the other shelf may meet a file of its name there.
@@ -541,17 +562,21 @@ export function installBridge(data: BridgeData): void {
       for (const { file } of list) sources[keyOf(at, file)] = given?.sources[file] ?? "";
     };
     keep({ shelf: "own" }, shelves.own);
-    for (const p of shelves.projects) keep({ shelf: "project", folder: p.folder }, p.templates);
+    const kits = () => [...shelves.projects, ...(shelves.worktree ? [shelves.worktree] : [])];
+    for (const p of kits()) keep({ shelf: "project", folder: p.folder }, p.templates);
     const listOf = (at: ShelfRef): Template[] => {
-      const list = at.shelf === "own" ? shelves.own : shelves.projects.find((p) => p.folder === at.folder)?.templates;
+      const list = at.shelf === "own" ? shelves.own : kits().find((p) => p.folder === at.folder)?.templates;
       if (!list) throw new Error("MoonVane didn't hand out that folder");
       return list;
     };
     const put = (at: ShelfRef, list: Template[]) => {
-      const projects = shelves.projects.map((p) =>
-        at.shelf === "project" && p.folder === at.folder ? { ...p, templates: list } : p,
-      );
-      shelves = at.shelf === "own" ? { ...shelves, own: list } : { ...shelves, projects };
+      const changed = <K extends ProjectShelf>(p: K): K =>
+        at.shelf === "project" && p.folder === at.folder ? { ...p, templates: list } : p;
+      const { worktree } = shelves;
+      shelves =
+        at.shelf === "own"
+          ? { ...shelves, own: list }
+          : { ...shelves, projects: shelves.projects.map(changed), ...(worktree && { worktree: changed(worktree) }) };
     };
     const find = (at: TemplateRef): Template => {
       const found = listOf(at).find((t) => t.file === at.file);
@@ -593,7 +618,19 @@ export function installBridge(data: BridgeData): void {
         listOf(at).map((t) => (t === find(at) ? { ...t, ...to } : t)),
       );
     return {
-      list: async () => shelves,
+      save: change((at, source) => {
+        alter(at, {
+          name: saidIn(source, "template") ?? find(at).name,
+          when: saidIn(source, "when"),
+          changed: Date.now(),
+        });
+        sources[keyOf(at, at.file)] = source;
+      }),
+      macros: (at) => (at.shelf === "own" ? null : (kits().find((p) => p.folder === at.folder)?.macrosSource ?? null)),
+      list: async (cwd) => {
+        const { worktree, ...rest } = shelves;
+        return worktree && worktree.folder === cwd ? shelves : rest;
+      },
       read: async (at) => sources[keyOf(at, find(at).file)] ?? "",
       rename: change((at, name) => {
         const was = find(at);
@@ -628,6 +665,97 @@ export function installBridge(data: BridgeData): void {
       },
     };
   }
+  /** Your template drafts, kept here as main keeps them in files. */
+  function templateDraftsBridge(given: KeptDraft[], shelves: ReturnType<typeof templatesBridge>): TemplateDraftsBridge {
+    let drafts = given;
+    const heard = new Set<() => void>();
+    // A change to a project's template is drawn with the macros of its kit, which may have changed.
+    shelves.onChange(() => {
+      for (const fn of heard) fn();
+    });
+    const find = (id: string) => {
+      const draft = drafts.find((d) => d.id === id);
+      if (!draft) throw new Error("There is no such draft");
+      return draft;
+    };
+    const put = (next: typeof drafts) => {
+      drafts = next;
+      for (const fn of heard) fn();
+    };
+    const without = (id: string) => put(drafts.filter((d) => d !== find(id)));
+    /** A change to one draft, which is then the one changed last. */
+    const alter = (id: string, to: Partial<KeptDraft>) =>
+      put([{ ...find(id), ...to, changed: Date.now() }, ...drafts.filter((d) => d.id !== id)]);
+    const drawn = ({ was }: Pick<KeptDraft, "was">, dsl: string) => ({
+      ...{ dsl, drawn: dsl.trim() !== "", untouched: dsl === was },
+      title:
+        (was === undefined ? null : saidIn(dsl, "template")) ?? /^surface .*?title="([^"]*)"/m.exec(dsl)?.[1] ?? null,
+    });
+    const fresh = (asked: string): KeptDraft => ({
+      ...{ id: crypto.randomUUID(), asked, of: null, untouched: false, folder: null, title: null, drawn: false },
+      ...{ changed: Date.now(), problem: null, dsl: "", shown: null, others: [], mine: false },
+    });
+    // What Claude draws in a draft, as main hears it from the draft's session.
+    (window as unknown as { draws: (id: string, dsl: string) => void }).draws = (id, dsl) =>
+      alter(id, { ...drawn(find(id), dsl), mine: false });
+    return {
+      list: async () =>
+        drafts.map(({ dsl: _, shown: _s, others: _o, mine: _m, was: _w, ...draft }) => ({
+          ...draft,
+          macros: draft.of && shelves.macros(draft.of),
+        })),
+      start: async (asked) => {
+        const draft = fresh(asked);
+        put([draft, ...drafts]);
+        return draft.id;
+      },
+      edit: async (at) => {
+        const source = await shelves.read(at);
+        const there = drafts.find(
+          (d) => d.of && JSON.stringify(Object.entries(d.of).sort()) === JSON.stringify(Object.entries(at).sort()),
+        );
+        if (there) return there.id;
+        const draft = { ...fresh(""), was: source, ...drawn({ was: source }, source), of: at };
+        put([draft, ...drafts]);
+        return draft.id;
+      },
+      saveOver: async (id) => {
+        const { of, was, dsl } = find(id);
+        if (!of) throw new Error("This draft changes no template, so it is saved with a name and a shelf");
+        const now = await shelves.read(of);
+        if (now !== was) return now;
+        await shelves.save(of, dsl);
+        without(id);
+        return null;
+      },
+      read: async (id) => {
+        const { dsl, shown, others, mine } = find(id);
+        return { dsl, shown, others, mine };
+      },
+      write: async (id, dsl) => alter(id, { ...drawn(find(id), dsl), mine: true }),
+      remove: async (id) => without(id),
+      save: async (id, _cwd, as) => {
+        without(id);
+        const file = `${as.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.kdl`;
+        return as.shelf === "own" ? `/profile/library/${file}` : `.moonvane/surfaces/${file}`;
+      },
+      talk: async (id, cwd, asks) => {
+        const draft = find(id);
+        const open = sessions.find((s) => s.makes === id);
+        if (open) return open.id;
+        const made = { id: `making-${id}`, cwd: draft.folder ?? cwd, startedAt: Date.now(), state: "running" } as const;
+        if (draft.of && !(asks ?? draft.asked)) throw new Error("Say first what Claude should change");
+        pullSession({ ...made, link: "", title: draft.of ? "Edit template" : "New template", makes: id });
+        alter(id, { folder: made.cwd, asked: asks ?? draft.asked });
+        return made.id;
+      },
+      onChange: (fn) => {
+        heard.add(fn);
+        return () => void heard.delete(fn);
+      },
+    };
+  }
+  const shelves = templatesBridge(data.templates);
   let openFeedback: ((shot: string, folder: string, repo: string) => void) | null = null;
   const bridge: MoonVaneBridge = {
     drawn: () => undefined,
@@ -659,17 +787,8 @@ export function installBridge(data: BridgeData): void {
     },
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
-    templates: templatesBridge(data.templates),
-    templateDrafts: {
-      list: async () => [],
-      start: refused,
-      read: refused,
-      write: refused,
-      remove: refused,
-      save: refused,
-      talk: refused,
-      onChange: () => () => undefined,
-    },
+    templates: shelves,
+    templateDrafts: templateDraftsBridge(data.templateDrafts ?? [], shelves),
     app: appBridge(data.app),
     otherApp: {
       shown: (session, fn) => {

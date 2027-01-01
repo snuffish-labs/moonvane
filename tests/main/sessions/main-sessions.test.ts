@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import { trustFingerprint } from "@moonvane/core/folder-settings";
 import type { Noted, StoredSession } from "@moonvane/core/protocol";
 import { readSurfaceKit } from "@moonvane/core/surface-kit";
 import type { UIMessage } from "@tanstack/ai";
@@ -34,7 +35,7 @@ import {
 } from "../../../src/main/sessions/main-sessions.js";
 import { parseReviewScope, Reviews } from "../../../src/main/sessions/review.js";
 import type { SessionInfo, SessionItem, Sessions } from "../../../src/main/sessions/sessions.js";
-import { listShelves } from "../../../src/main/templates/templates.js";
+import { type HeldTrust, listShelves } from "../../../src/main/templates/templates.js";
 import type { AtWork } from "../../../src/shared/decided.js";
 import type { Schedule } from "../../../src/shared/schedule.js";
 import type { TemplateDraft } from "../../../src/shared/templates.js";
@@ -160,6 +161,7 @@ function createHarness(
     making: vi.fn(async (_draft: string): Promise<string | null> => null),
     startMaking: vi.fn(async () => "5"),
     draftGone: vi.fn(),
+    draftEdited: vi.fn(),
     setFolders: vi.fn(),
     open: vi.fn(() => [{ resume: OPEN }]),
     checkoutOf: vi.fn(() => "/work/web"),
@@ -257,15 +259,21 @@ function createHarness(
     })),
   };
   const knownFolders = new KnownFolders(() => [{ cwd: repoA }]);
+  const trustedFolders: Record<string, string> = {};
   const templates = {
     library: join(root, "library"),
     changed: vi.fn(),
+    trusted: () => trustedFolders,
+    keepTrust: async (held: HeldTrust[]) => {
+      for (const { key, now } of held) trustedFolders[key] = now;
+    },
     drafts: {
       dir: join(root, "template-drafts"),
       // Electron's trash is the one thing here that isn't the real one: a name beside the profile stands in for it.
       trash: vi.fn(async (path: string) => renameSync(path, join(root, `trashed-${basename(path)}`))),
       changed: vi.fn(),
     },
+    dirOf: () => join(root, "library"),
   };
   const reviews = {
     trees: vi.fn(async () => ({ from: "tree1", to: "tree2", at: 1_000 })),
@@ -1982,6 +1990,30 @@ describe("serveSessions History channels", () => {
     await expect(h.invoke("surface:save-template", h.repoB, dsl, { ...as, name: " " })).rejects.toThrow(/needs a name/);
   });
 
+  it.each(["surface", "draft"])(
+    "goes on reading a project you trusted once a %s you saved makes its kit",
+    async (what) => {
+      const h = createHarness();
+      const dsl = 'surface "s" title="Late orders last week" { text "Hi" }';
+      const as = { name: "Late orders by week", when: null, shelf: "project" };
+      writeFileSync(join(h.repoB, "CLAUDE.md"), "Small commits.");
+      const trusted = h.templates.trusted();
+      trusted[h.repoB] = trustFingerprint(h.repoB);
+      await h.invoke("history:list");
+      // The window lists again once it hears of the file, so the trust is kept by then.
+      const listed = () => listShelves(h.templates.library, [h.repoB], trusted, [], {}).projects;
+      const heard: unknown[] = [];
+      h.templates.changed.mockImplementation(() => heard.push(...listed()));
+      if (what === "surface") await h.invoke("surface:save-template", h.repoB, dsl, as);
+      else {
+        const id = await h.invoke("template-drafts:start", "Which weeks did orders run late?");
+        await h.invoke("template-drafts:write", id, dsl);
+        await h.invoke("template-drafts:save", id, h.repoB, as);
+      }
+      expect(heard).toMatchObject([{ trusted: true, templates: [{ name: "Late orders by week" }] }]);
+    },
+  );
+
   it("names and saves a draft as a template, the way a surface is saved, and removes it only then", async () => {
     const h = createHarness();
     const dsl = 'surface "s" title="Late orders last week" { text "Hi" }';
@@ -1993,6 +2025,7 @@ describe("serveSessions History channels", () => {
     // With nothing drawn there is no surface to save, and with no name and shelf no way to save it.
     await expect(h.invoke("template-drafts:save", id, null, as)).rejects.toThrow(/Nothing is drawn in this draft yet/);
     await h.invoke("template-drafts:write", id, dsl);
+    expect(h.sessions.draftEdited).toHaveBeenCalledExactlyOnceWith(id);
     await expect(h.invoke("template-drafts:save", id, null)).rejects.toThrow(/saved with a name/);
     await expect(h.invoke("template-drafts:save", id, h.repoB, { ...as, shelf: "project" })).rejects.toThrow(
       /isn't a folder you picked/,
@@ -2029,6 +2062,23 @@ describe("serveSessions History channels", () => {
     expect(await drafts()).toEqual([]);
   });
 
+  it("saves a draft that uses a project's macros on that project's shelf, only while its kit is read", async () => {
+    const h = createHarness();
+    const kit = join(h.repoB, ".moonvane/surfaces");
+    mkdirSync(kit, { recursive: true });
+    writeFileSync(join(kit, "macros.kdl"), 'define "order-row" params=["no"] { text $param.no }');
+    await h.invoke("history:list");
+    const id = String(await h.invoke("template-drafts:start", "Which orders are late?"));
+    await h.invoke("template-drafts:write", id, 'surface "s" title="Late orders" { order-row no="1042" }');
+    const save = (shelf: string) =>
+      h.invoke("template-drafts:save", id, h.repoB, { name: "Late orders", when: null, shelf });
+    await expect(save("project")).rejects.toThrow("Unknown primitive 'order-row'");
+    h.templates.trusted()[h.repoB] = trustFingerprint(h.repoB);
+    // Your own shelf has no macros.
+    await expect(save("own")).rejects.toThrow("Unknown primitive 'order-row'");
+    expect(await save("project")).toBe(".moonvane/surfaces/late-orders.kdl");
+  });
+
   it("starts the session that makes a draft where you picked, keeps what it draws, and goes on with its talk", async () => {
     const kept: StoredSession[] = [];
     const h = createHarness({ kept });
@@ -2036,7 +2086,8 @@ describe("serveSessions History channels", () => {
     const id = String(await h.invoke("template-drafts:start", asked));
     await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow(/isn't a folder you picked/);
     expect(await h.invoke("template-drafts:talk", id, h.repoA)).toBe("5");
-    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, { asked });
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, "New template", { asked });
+    h.templates.drafts.changed.mockClear();
 
     const dsl = 'surface "late" title="Late orders by week" { text $data.note }';
     const sets = { shown: "Last week", others: [{ name: "A week with no orders", data: { note: "" } }] };
@@ -2050,8 +2101,8 @@ describe("serveSessions History channels", () => {
     h.api.heardMaking("5", { type: "template-draft", surface: "late", dsl });
     h.api.heardMaking("5", { type: "template-examples", ...sets });
     h.api.heardMaking("5", { type: "session", id: claude });
-    await vi.waitFor(() => expect(h.templates.drafts.changed).toHaveBeenCalledTimes(4));
-    expect(await h.invoke("template-drafts:read", id)).toEqual({ dsl, ...sets });
+    await vi.waitFor(() => expect(h.templates.drafts.changed).toHaveBeenCalledTimes(3));
+    expect(await h.invoke("template-drafts:read", id)).toEqual({ dsl, ...sets, mine: false });
     expect(await h.invoke("template-drafts:list")).toMatchObject([{ id, title: "Late orders by week" }]);
 
     // Open, it is that session. Archived, its talk goes on in its own folder, wherever the window is.
@@ -2063,7 +2114,7 @@ describe("serveSessions History channels", () => {
     expect(h.sessions.startMaking).toHaveBeenCalledOnce();
     kept.push({ sessionId: claude, cwd: h.repoA, title: "New template", lastModified: 1, gitBranch: null });
     expect(await h.invoke("template-drafts:talk", id, h.repoB)).toBe("5");
-    expect(h.sessions.startMaking).toHaveBeenLastCalledWith(h.repoA, id, { resume: claude });
+    expect(h.sessions.startMaking).toHaveBeenLastCalledWith(h.repoA, id, "New template", { resume: claude });
     expect(h.worktrees.bringBack).toHaveBeenCalledWith(h.repoA);
 
     // Deleted while its folder was brought back, the draft gets no session.
@@ -2073,6 +2124,43 @@ describe("serveSessions History channels", () => {
     });
     await expect(h.invoke("template-drafts:talk", id, h.repoB)).rejects.toThrow("There is no such draft");
     expect(h.sessions.startMaking).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts a blank draft's session with no message, keeps your first one, and drops it with its session", async () => {
+    const h = createHarness({ kept: [] });
+    await h.invoke("session:start", { cwd: h.repoA });
+    const drafts = async () => (await h.invoke("template-drafts:list")) as TemplateDraft[];
+    const id = String(await h.invoke("template-drafts:start", ""));
+    expect(await h.invoke("template-drafts:talk", id, h.repoA)).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, "New template", { asked: null });
+    h.sessions.list.mockReturnValue([{ id: "5", cwd: h.repoA, makes: id }]);
+    h.api.heardMaking("5", { type: "sent", text: "Refunds a month" });
+    await vi.waitFor(async () => expect(await drafts()).toMatchObject([{ id, asked: "Refunds a month" }]));
+    await h.invoke("session:archive", "5", false);
+    expect(await drafts()).toHaveLength(1);
+
+    const blank = String(await h.invoke("template-drafts:start", ""));
+    h.sessions.list.mockReturnValue([{ id: "6", cwd: h.repoA, makes: blank }]);
+    await h.invoke("session:archive", "6", false);
+    expect(await drafts()).toMatchObject([{ id }]);
+
+    // A session that couldn't start leaves none behind.
+    const failed = String(await h.invoke("template-drafts:start", ""));
+    h.sessions.startMaking.mockRejectedValueOnce(new Error("Claude Code isn't installed"));
+    await expect(h.invoke("template-drafts:talk", failed, h.repoA)).rejects.toThrow("Claude Code isn't installed");
+    expect(await drafts()).toMatchObject([{ id }]);
+    const nowhere = String(await h.invoke("template-drafts:start", ""));
+    await expect(h.invoke("template-drafts:talk", nowhere, "/gone")).rejects.toThrow("does not exist");
+    expect(await drafts()).toMatchObject([{ id }]);
+
+    // One that stands in the sidebar as stopped can be started again, and still has its draft.
+    const listed = String(await h.invoke("template-drafts:start", ""));
+    h.sessions.startMaking.mockImplementationOnce(async () => {
+      h.sessions.list.mockReturnValue([{ id: "7", cwd: h.repoA, makes: listed }]);
+      throw new Error("The session wasn't ready in time");
+    });
+    await expect(h.invoke("template-drafts:talk", listed, h.repoA)).rejects.toThrow("wasn't ready in time");
+    expect((await drafts()).map((d) => d.id).sort()).toEqual([id, listed].sort());
   });
 
   it("reopens the talk of a template draft from History as that draft's session, until the draft is gone", async () => {
@@ -2085,7 +2173,7 @@ describe("serveSessions History channels", () => {
     await vi.waitFor(() => expect(h.templates.drafts.changed).toHaveBeenCalledTimes(2));
 
     expect(await h.invoke("history:reopen", OLD)).toBe("5");
-    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, { resume: OLD });
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, "New template", { resume: OLD });
     expect(h.sessions.reopen).not.toHaveBeenCalled();
 
     // Deleted, its session is told that it makes none, and its talk is a past session like any other.
@@ -2094,6 +2182,27 @@ describe("serveSessions History channels", () => {
     expect(h.sessions.draftGone).toHaveBeenCalledExactlyOnceWith(id);
     expect(await h.invoke("history:reopen", OLD)).toBe("3");
     expect(h.sessions.reopen).toHaveBeenCalledExactlyOnceWith(h.repoA, OLD);
+  });
+
+  it("starts the session that changes a template with the template, and calls it that, also from History", async () => {
+    const kept: StoredSession[] = [];
+    const h = createHarness({ kept });
+    const source = '# template: Late orders by week\nsurface "late" title="Late" { text "Hi" }';
+    mkdirSync(h.templates.library, { recursive: true });
+    writeFileSync(join(h.templates.library, "late.kdl"), source);
+    const id = String(await h.invoke("template-drafts:edit", { shelf: "own", file: "late.kdl" }));
+    expect(await h.invoke("template-drafts:talk", id, h.repoA, "Show why they ran late")).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, "Edit template", {
+      asked: expect.stringMatching(/“Late orders by week”[\s\S]*surface "late"[\s\S]*Show why they ran late$/),
+    });
+
+    kept.push({ sessionId: OLD, cwd: h.repoA, title: "Edit template", lastModified: 1, gitBranch: null });
+    h.sessions.list.mockReturnValue([{ id: "5", cwd: h.repoA, makes: id }]);
+    h.api.heardMaking("5", { type: "session", id: OLD });
+    await vi.waitFor(async () => {
+      await h.invoke("history:reopen", OLD);
+      expect(h.sessions.startMaking).toHaveBeenLastCalledWith(h.repoA, id, "Edit template", { resume: OLD });
+    });
   });
 
   it("hands the page the past decisions and screens", async () => {

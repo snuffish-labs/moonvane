@@ -30,7 +30,8 @@ export type ServerRepository = { name: string; place: string };
 /**
  * `name`: what the server calls itself. `since`: when its host started. `repositories` is absent from one that is too old
  * to start a session for you, `since` from one that can't be asked about itself, `reviews` from one that can't be asked
- * what its sessions changed, `homes` from one that can't let a session go home, and `limits` from one that has none.
+ * what its sessions changed, `homes` from one that can't let a session go home, `limits` from one that has none, and
+ * `trusted` from one that keeps no trust.
  */
 export type ServerNews = {
   name: string;
@@ -41,6 +42,8 @@ export type ServerNews = {
   reviews?: true;
   homes?: true;
   limits?: ServerLimits;
+  /** The repositories whose settings load without asking, by name. */
+  trusted?: string[];
 };
 
 /** `started`: the session that a start gave, null for any other word. The news that has it came before. */
@@ -125,7 +128,7 @@ function allLimitsIn(value: unknown): ServerLimits | null {
 }
 
 function newsOf(news: Record<string, unknown>): ServerNews | null {
-  const { name, since, paused, sessions, repositories, reviews } = news;
+  const { name, since, paused, sessions, repositories, reviews, trusted } = news;
   if (typeof name !== "string" || typeof paused !== "boolean" || !Array.isArray(sessions)) return null;
   if (!sessions.every(isServerSession)) return null;
   if (repositories === undefined) return { name, paused, sessions };
@@ -135,6 +138,7 @@ function newsOf(news: Record<string, unknown>): ServerNews | null {
     ...(reviews === true && { reviews: true as const }),
     ...(news.homes === true && { homes: true as const }),
     ...(limits && { limits }),
+    ...(Array.isArray(trusted) && { trusted: trusted.filter((one) => typeof one === "string") }),
   };
   if (!Array.isArray(repositories) || !repositories.every(isServerRepository)) return null;
   return { name, ...newer, paused, sessions, repositories };

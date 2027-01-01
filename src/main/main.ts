@@ -231,8 +231,9 @@ import { serveServers } from "./settings/serve-servers.js";
 import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
+import { sourceIn } from "./templates/serve-template-drafts.js";
 import { serveTemplates } from "./templates/serve-templates.js";
-import { draftArgs } from "./templates/template-drafts.js";
+import { draftArgs, yourSource } from "./templates/template-drafts.js";
 import { TemplateUses } from "./templates/template-uses.js";
 import { templateArgs } from "./templates/templates.js";
 import { serveTerminal } from "./terminal/serve-terminal.js";
@@ -1044,6 +1045,10 @@ function sessionsFor(host: string, extra: string[]) {
         const file = saved !== undefined && existsSync(saved) ? saved : await savedPlans.saveIn(cwd, draft);
         return { file, message: await plans.begin(id, file, cwd, commits) };
       },
+      yourSource: (makes, cwd) =>
+        yourSource(templateDraftsDir(), makes, (dsl, of) =>
+          sourceIn(libraryDir(), settingsStore.current.trustedFolders, cwd, dsl, of),
+        ),
       beforeBrief(id) {
         try {
           return coordinators.notesFor(id);
@@ -1601,6 +1606,7 @@ const worktreesDir = () => join(app.getPath("userData"), "worktrees");
 const libraryDir = () => join(app.getPath("userData"), "library");
 // In the profile and in no project's folder, so a template that isn't done is never committed by accident.
 const templateDraftsDir = () => join(app.getPath("userData"), "template-drafts");
+const templateDraftsChanged = () => win?.webContents.send(TEMPLATE_DRAFTS_CHANGED);
 const worktrees = new Worktrees(worktreesDir());
 
 let sessions: Sessions | null = null;
@@ -2957,11 +2963,17 @@ app.whenReady().then(async () => {
       templates: {
         library: libraryDir(),
         changed: () => win?.webContents.send(TEMPLATES_CHANGED),
+        trusted: () => settingsStore.current.trustedFolders,
+        keepTrust: (held) => settingsStore.keepTrust(held),
         drafts: {
           dir: templateDraftsDir(),
           trash: (path) => shell.trashItem(path),
-          changed: () => win?.webContents.send(TEMPLATE_DRAFTS_CHANGED),
+          changed: () => {
+            templateDraftsChanged();
+            shelves.draftsChanged();
+          },
         },
+        dirOf: (at) => shelves.dirOf(at),
       },
       isTeammates: hosts.isTeammates,
       earlyStarts: early,
@@ -3150,17 +3162,20 @@ app.whenReady().then(async () => {
     });
     handle(OTHER_APP_SHARE, (id) => claudesOtherApps.share(String(id)));
     serveTerminal({ handle, terminals, folderOf: appFolderOf });
-    serveTemplates({
+    const shelves = serveTemplates({
       handle,
       library: libraryDir(),
       projects: () => settingsStore.projectFolders(),
+      worktrees: worktreesDir(),
       trusted: () => settingsStore.current.trustedFolders,
+      keepTrust: (held) => settingsStore.keepTrust(held),
       untold: () => settingsStore.current.untoldTemplates,
       changeUntold: (change) => settingsStore.changeUntoldTemplates(change),
       uses: templateUses,
       trash: (path) => shell.trashItem(path),
       folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
       hand: (folders) => knownFolders.hand(folders),
+      drafts: { dir: templateDraftsDir(), changed: templateDraftsChanged },
       changed: () => win?.webContents.send(TEMPLATES_CHANGED),
       failed: showFailure("MoonVane can't follow a folder of templates", "following a shelf of templates"),
     });

@@ -118,7 +118,7 @@ function only(state: RunState, over: Partial<PipelineRun> = {}): BothRuns {
   const over2 = state === "failed" || state === "passed";
   const run: PipelineRun = {
     ...some,
-    ...{ title: "Add a receipt", state, jobs: null, failedIn: null, queued: at, branch: "main", pull: null },
+    ...{ title: "Add a receipt", state, jobs: null, failedIn: null, waited: 0, queued: at, branch: "main", pull: null },
     ...{ onDefault: true, started: state === "queued" ? null : at, finished: over2 ? at : null, ...over },
   };
   return {
@@ -135,6 +135,15 @@ describe("the list", () => {
     expect(rows("Running now")).toHaveLength(3);
     expect(rows("Failed last")[0]).toContain("Run the unit tests");
     expect(rows("Passed last")).toHaveLength(5);
+  });
+
+  it("says how long a deployment took without its wait for an approval", async () => {
+    const times = {
+      started: new Date(NOW - 11 * 3_600_000).toISOString(),
+      finished: new Date(NOW - 1000).toISOString(),
+    };
+    await show(bridgeOf({ runs: async () => only("passed", { ...times, waited: 10.9 * 3_600_000 }) }));
+    expect(rows("Passed last")[0]).toContain("5m 59s");
   });
 
   it("follows a run from the queue to where it failed, sooner while it goes on", async () => {

@@ -2,7 +2,7 @@
 // No Electron import: Electron APIs enter through narrow callbacks so unit tests exercise every handler directly.
 
 import { existsSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import { type AzureDevOps, sessionItemOf } from "@moonvane/azure-devops";
 import { readChecklist } from "@moonvane/core/checklist-store";
 import { claudeSources, defaultModel, type ModelInfo, type ProjectModelSettings } from "@moonvane/core/default-model";
@@ -78,8 +78,9 @@ import type { SavedPlans } from "../plans/saved-plans.js";
 import type { SkillReviews } from "../pulls/review-skills.js";
 import type { ServerSessions } from "../server/server-sessions.js";
 import { readProjectModelSettings } from "../settings/claude-settings.js";
-import { serveTemplateDrafts } from "../templates/serve-template-drafts.js";
-import { draftOfTalk, draftPath } from "../templates/template-drafts.js";
+import { serveTemplateDrafts, sourceIn } from "../templates/serve-template-drafts.js";
+import { draftOfTalk, talkTitle } from "../templates/template-drafts.js";
+import { type HeldTrust, keepingTrust, kitOf, remembersTrust } from "../templates/templates.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers, disallowAdoTools } from "./ado-tools.js";
 import type { EarlyStarts } from "./early-start.js";
@@ -514,13 +515,17 @@ export interface MainSessionsDeps<
   };
   knownFolders: Pick<KnownFolders, "check" | "hand">;
   /**
-   * The folder of your own surface templates, and what tells the window that a shelf has another file; and your
-   * template drafts, which are named and saved the way a surface is.
+   * The folder of your own surface templates, what keeps a folder's trust over its first template, and what tells the
+   * window that a shelf has another file; and your template drafts, which are named and saved the way a surface is.
    */
   templates: {
     library: string;
     changed: () => void;
+    trusted: () => Readonly<Record<string, string>>;
+    keepTrust: (held: HeldTrust[]) => Promise<void>;
     drafts: Pick<Parameters<typeof serveTemplateDrafts>[0], "dir" | "trash" | "changed">;
+    /** The folder a template is in, which a draft can change. */
+    dirOf: Parameters<typeof serveTemplateDrafts>[0]["shelves"]["dirOf"];
   };
   /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
   isTeammates: (cwd: string) => boolean;
@@ -621,6 +626,14 @@ export interface MainSessionsDeps<
   historySession?: typeof historySession;
   readDefaultModel?: (cwd?: string) => Promise<string | null>;
   readSurfaceHistory?: typeof summarizeSurfaceHistory;
+}
+
+/** What a message of a session says of the template draft it makes; null for any other message. */
+function saidOfDraft(msg: HostMsg) {
+  if (msg.type === "template-draft") return { dsl: msg.dsl };
+  if (msg.type === "template-examples") return { shown: msg.shown, others: msg.others };
+  if (msg.type === "session") return { session: msg.id };
+  return msg.type === "sent" ? { asked: msg.text } : null;
 }
 
 /**
@@ -1276,9 +1289,10 @@ export function serveSessions<
     // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
     await flushNeedsYou(sessionId);
     if (server.stop(sessionId)) return null;
-    const cwd = sessions.list().find((s) => s.id === sessionId)?.cwd;
+    const { cwd, makes } = sessions.list().find((s) => s.id === sessionId) ?? {};
     const hasRun = sessions.claudeSession(sessionId) !== null;
     await sessions.archive(sessionId);
+    if (makes !== undefined) await templateDrafts.left(makes);
     if (cwd === undefined || goesOn) return null;
     const end = await worktrees.remove(cwd, openFolders);
     // One that waited in the queue, or never started, may not have had a worktree to miss.
@@ -1448,7 +1462,10 @@ export function serveSessions<
     const folder = await folderAgain(past.cwd);
     // The talk of a template draft goes on as that draft's session, which keeps what Claude draws in it.
     const makes = draftOfTalk(templates.drafts.dir, past.sessionId);
-    if (makes !== null) return sessions.startMaking(folder, makes, { resume: past.sessionId });
+    if (makes !== null) {
+      const title = talkTitle(templates.drafts.dir, makes);
+      return sessions.startMaking(folder, makes, title, { resume: past.sessionId });
+    }
     return sessions.reopen(folder, past.sessionId);
   });
   handle(HISTORY_CONTINUE, async (id) => {
@@ -1461,15 +1478,19 @@ export function serveSessions<
   handle(HISTORY_BRING_BACK, async (id) => worktrees.bringBack((await pastSession(id)).cwd));
 
   /** The shelf's folder a surface is saved to: your own, or the kit of a folder main handed out. */
-  const savesTo = async (cwd: unknown, shelf: SaveAs["shelf"]): Promise<{ dir: string; as: string }> => {
-    if (shelf === "own") return { dir: templates.library, as: templates.library };
+  const savesTo = async (cwd: unknown, shelf: SaveAs["shelf"]) => {
+    if (shelf === "own") return { project: null, dir: templates.library, as: templates.library };
     // With the worktree gone, its repository is where a new session finds the template.
     const repository = typeof cwd === "string" ? await worktrees.removedOf(cwd) : null;
-    return { dir: join(repository ?? knownFolders.check(cwd, home), KIT_DIR), as: KIT_DIR };
+    const project = repository ?? knownFolders.check(cwd, home);
+    return { project, dir: kitOf(project), as: KIT_DIR };
   };
   const saveAsTemplate = async (cwd: unknown, dsl: string, named: SaveAs | null) => {
     const to = await savesTo(cwd, named?.shelf ?? "project");
-    const file = saveTemplate(to.dir, dsl, named);
+    // A change to a project's template is its source, which may use the macros of that kit: read only where it is trusted.
+    const kit = to.project !== null && remembersTrust(templates.trusted(), to.project) ? to.project : null;
+    const save = () => saveTemplate(to.dir, dsl, named, kit);
+    const file = to.project === null ? save() : await keepingTrust(to.project, templates, save);
     // A shelf's first file makes its folder, which nothing follows yet.
     templates.changed();
     return `${to.as}/${file}`;
@@ -1478,39 +1499,53 @@ export function serveSessions<
     if (typeof dsl !== "string") throw new Error("A surface's source must be a string");
     return saveAsTemplate(cwd, dsl, as === undefined ? null : saveAsOf(as));
   });
+  /** The session that makes the draft `id`: the open one, one that goes on with its `talk`, or one that `begin` begins. */
+  const sessionOfDraft: Parameters<typeof serveTemplateDrafts>[0]["talk"] = async (id, begin, talk, cwd) => {
+    const open = await sessions.making(id);
+    if (open !== null) return open;
+    // Its own folder again, as History reopens a session in its: only a talk that begins needs one handed out.
+    const folder = talk ? await folderAgain(talk.cwd) : knownFolders.check(cwd, home);
+    // Said here when Claude Code no longer has the talk, not by a session that can't start.
+    const from = talk?.session ? { resume: (await pastSession(talk.session)).sessionId } : null;
+    // Saved or deleted meanwhile, it gets no session. Looked at and started in one go, so its end finds the session.
+    const title = talkTitle(templates.drafts.dir, id);
+    return sessions.startMaking(folder, id, title, from ?? { asked: begin(folder) });
+  };
   const templateDrafts = serveTemplateDrafts({
     handle,
     ...templates.drafts,
     // Name and save always gives a name and a shelf: a draft is never saved by its surface's title alone.
     save: (cwd, dsl, as) => saveAsTemplate(cwd, dsl, saveAsOf(as)),
-    talk: async (id, asked, talk, cwd) => {
-      const open = await sessions.making(id);
-      if (open !== null) return open;
-      // Its own folder again, as History reopens a session in its: only a talk that begins needs one handed out.
-      const folder = talk ? await folderAgain(talk.cwd) : knownFolders.check(cwd, home);
-      // Said here when Claude Code no longer has the talk, not by a session that can't start.
-      const from = talk?.session ? { resume: (await pastSession(talk.session)).sessionId } : { asked };
-      // Saved or deleted meanwhile, it gets no session. Looked at and started in one go, so its end finds the session.
-      draftPath(templates.drafts.dir, id);
-      return sessions.startMaking(folder, id, from);
+    talk: async (...of) => {
+      try {
+        return await sessionOfDraft(...of);
+      } catch (err) {
+        // One that is listed can be started again, and its draft is still what it makes.
+        if (!sessions.list().some((s) => s.makes === of[0])) await templateDrafts.left(of[0]);
+        throw err;
+      }
     },
+    shelves: {
+      library: templates.library,
+      dirOf: templates.dirOf,
+      hand: (folders) => knownFolders.hand(folders),
+      changed: templates.changed,
+    },
+    sourceFor: (...of) => sourceIn(templates.library, templates.trusted(), ...of),
     gone: (id) => sessions.draftGone(id),
+    edited: (id) => sessions.draftEdited(id),
   });
   /**
-   * Keeps in a template draft what the session that makes it says of it: what Claude drew, the data to try it with, and
-   * which Claude Code session its talk is in. Any other session's messages are not about a draft.
+   * Keeps in a template draft what the session that makes it says of it: what Claude drew, the data to try it with,
+   * which Claude Code session its talk is in, and what you said first in a blank one. Any other session's messages are
+   * not about a draft.
    */
   const heardMaking = (id: string, msg: HostMsg): void => {
-    if (msg.type !== "template-draft" && msg.type !== "template-examples" && msg.type !== "session") return;
-    const session = sessions.list().find((s) => s.id === id);
-    if (session?.makes === undefined) return;
-    const part =
-      msg.type === "template-draft"
-        ? { dsl: msg.dsl }
-        : msg.type === "template-examples"
-          ? { shown: msg.shown, others: msg.others }
-          : { talk: { cwd: session.cwd, session: msg.id } };
-    templateDrafts.keep(session.makes, part).catch((err: unknown) => {
+    const part = saidOfDraft(msg);
+    const session = part && sessions.list().find((s) => s.id === id);
+    if (!part || session?.makes === undefined) return;
+    const talk = "session" in part ? { talk: { cwd: session.cwd, session: part.session } } : part;
+    templateDrafts.keep(session.makes, talk, session.cwd).catch((err: unknown) => {
       // Too large, or its file was changed or removed by hand: the draft stays as it was.
       const why = err instanceof Error ? err.message : String(err);
       log.warn(`couldn't keep what session ${id} drew in its template draft: ${why}`);

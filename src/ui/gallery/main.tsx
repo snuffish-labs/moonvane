@@ -773,6 +773,7 @@ function WindowSample() {
         ways={{ back: false, forward: false }}
         onSideButton={() => () => undefined}
         onNew={() => undefined}
+        onLibrary={() => undefined}
         onShortcuts={() => undefined}
         onPalette={() => undefined}
         onRename={() => undefined}

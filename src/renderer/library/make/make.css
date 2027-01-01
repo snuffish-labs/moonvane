@@ -1,0 +1,310 @@
+/* The view for making a template (docs/design/README.md, "Making a template"; board LB-make-view): the bench over the
+   talk with Claude at the left, and the picture in the Library's panel. It stands where the shelves and their panel do. */
+.kd-make {
+  display: contents;
+}
+.kd-make-bench {
+  gap: var(--space-3);
+}
+.kd-make .kd-library-panel-head,
+.kd-make-try > .kd-library-panel-head {
+  margin: 0;
+}
+.kd-make-head,
+.kd-make-try,
+.kd-make-folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.kd-make-head {
+  justify-content: space-between;
+}
+.kd-make-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+}
+
+/* On the stage of the draft's session (board LB-make-session): what stands under the draft, and all of it while it has no
+   surface there. */
+.kd-make-foot,
+.kd-make-blank {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.kd-make-blank > .kd-make-nothing {
+  min-height: calc(3 * var(--composer-h));
+}
+/* Between the stage's tabs and the draft's title, with a line to each. */
+.kd-stage .kd-make-steps {
+  padding-bottom: var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-make-blank > .kd-make-steps {
+  padding-top: var(--space-3);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-make-kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--fg-2);
+}
+
+/* The steps: a ring with its number, filled for the one you are on and ticked for one that is done. */
+.kd-make-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  list-style: none;
+}
+.kd-make-steps > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-make-step-mark {
+  display: grid;
+  flex: none;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  place-items: center;
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-full);
+  box-sizing: border-box;
+  font: var(--text-xs) / 1 var(--font-mono);
+}
+.kd-make-step-mark > svg {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+.kd-make-steps > [data-done] > .kd-make-step-mark {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.kd-make-steps > [aria-current] {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-make-steps > [aria-current] > .kd-make-step-mark {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+/* What is settled, a line for each step. */
+.kd-make-lines {
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  list-style: none;
+}
+.kd-make-lines > li {
+  display: grid;
+  grid-template-columns: minmax(0, 120px) minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: baseline;
+  padding: var(--space-1) 0;
+}
+.kd-make-lines > li + li {
+  border-top: var(--rule) solid var(--line);
+}
+.kd-make-line-name {
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+.kd-make-line-says {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+/* Where you say what the template should show, and what to change. */
+.kd-make-describe,
+.kd-make-box {
+  box-sizing: border-box;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+  resize: none;
+  field-sizing: content;
+}
+.kd-make-describe {
+  min-height: var(--composer-h);
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+}
+.kd-make-describe:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-make-box {
+  max-height: var(--composer-h);
+  padding: var(--space-1) 0;
+}
+.kd-make-box:focus-visible {
+  outline: none;
+}
+.kd-make-describe::placeholder,
+.kd-make-box::placeholder {
+  color: var(--fg-3);
+}
+.kd-make-folder {
+  justify-content: space-between;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-make-folder > p {
+  flex: 1;
+  margin: 0;
+  min-width: var(--field-min);
+  overflow-wrap: anywhere;
+}
+
+/* The talk, in a frame as the message box has: the box to write in is at its foot. */
+.kd-make-talk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+}
+.kd-make-talk:has(> .kd-make-box:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-make-talk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.kd-make-talk-head > h3 {
+  margin: 0;
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-make-talk-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-make-said {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  max-height: var(--output-h);
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  white-space: pre-line;
+}
+.kd-make-said > strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-make-said > .kd-md {
+  font: inherit;
+  white-space: normal;
+}
+
+/* The source: each line with its number, and a mistake under the line it is in. A long line scrolls the whole sideways. */
+.kd-make-source {
+  min-height: calc(4 * var(--control-md));
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  overflow: auto;
+}
+.kd-make-source:focus-within {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-make-source-text {
+  position: relative;
+  width: max-content;
+  min-width: 100%;
+  padding: var(--space-2) 0;
+  box-sizing: border-box;
+  outline: none;
+  counter-reset: kd-make-line;
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+  font-variant-ligatures: none;
+  white-space: pre;
+}
+.kd-make-line,
+.kd-make-mistake {
+  padding: 0 var(--space-3) 0 calc(var(--gutter-number) + var(--space-6));
+}
+.kd-make-line {
+  position: relative;
+  counter-increment: kd-make-line;
+}
+.kd-make-line::before {
+  position: absolute;
+  left: var(--space-2);
+  width: var(--gutter-number);
+  color: var(--line-number);
+  content: counter(kd-make-line);
+  text-align: right;
+}
+.kd-make-line[data-mistake]::before {
+  color: var(--error);
+  font-weight: 600;
+}
+.kd-make-mistake {
+  color: var(--error);
+  font-family: var(--font-ui);
+  user-select: none;
+}
+
+/* Where a picture will be. */
+.kd-make-nothing {
+  display: grid;
+  box-sizing: border-box;
+  place-content: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: var(--rule) dashed var(--line-control);
+  border-radius: var(--radius-2);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  text-align: center;
+}
+.kd-library-panel > .kd-make-nothing {
+  min-height: calc(2 * var(--composer-h));
+}
+.kd-make-nothing > strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-library-picture > .kd-make-nothing {
+  height: 100%;
+}

@@ -10,6 +10,7 @@ const PAGES = import.meta.glob<string>(
   [
     "../../../docs/guide/answer-from-needs-you.md",
     "../../../docs/guide/find-anything.md",
+    "../../../docs/guide/keep-surface-templates.md",
     "../../../docs/guide/let-claude-use-another-app.md",
     "../../../docs/guide/review-a-teammates-pr.md",
     "../../../docs/guide/review-changes.md",

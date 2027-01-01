@@ -34,10 +34,10 @@ export function HomeTemplates(props: {
   mac: boolean;
   children: ReactNode;
 }) {
-  const { shelves, error } = useShelves(props.templates);
+  const { shelves, error } = useShelves(props.templates, props.folder);
   const chips = useKeys(props.mac);
-  const { project, own } = shelvesFor(shelves, props.folder);
-  const last = [...project, ...own]
+  const { branch, project, own } = shelvesFor(shelves, props.folder);
+  const last = [...branch, ...project, ...own]
     .filter(({ template }) => template.used !== null)
     .sort((a, b) => (b.template.used ?? 0) - (a.template.used ?? 0))
     .slice(0, SHOWN);
@@ -68,12 +68,18 @@ export function HomeTemplates(props: {
       </div>
       <div className="kd-template-tiles">
         {last.map((shelved) => {
-          const { template, at } = shelved;
+          const { template, at, macros } = shelved;
           const picked = sameAs(props.picked, shelved);
           return (
             <div key={`${at.shelf}/${at.file}`} className="kd-template-tile" data-picked={picked || undefined}>
               <Suspense fallback={<div className="kd-template-picture" data-size="tile" />}>
-                <TemplatePicture read={props.templates.read} at={at} changed={template.changed} size="tile" />
+                <TemplatePicture
+                  read={props.templates.read}
+                  at={at}
+                  changed={template.changed}
+                  macros={macros}
+                  size="tile"
+                />
               </Suspense>
               <button
                 type="button"

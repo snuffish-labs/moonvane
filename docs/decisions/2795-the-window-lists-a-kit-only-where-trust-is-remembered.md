@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
+- **Amended by:** [2933. Trust holds over the first template MoonVane saves in a folder](2933-trust-holds-over-the-first-template-moonvane-saves.md),
+  [2941. A worktree's templates are read by its own trust, beside its repository's](2941-a-worktrees-templates-are-read-by-its-own-trust.md)
 
 ## Context
 

@@ -45,6 +45,7 @@ export type StageSurface = Pick<SurfaceHistoryRecord, "id" | "rev" | "dsl" | "su
   previousData?: JsonObject;
   previousReplyDsl?: string;
   retiredIds: string[];
+  editTold?: readonly string[];
   asker: PendingAsker;
   openedAt: number;
 };
@@ -190,6 +191,7 @@ function isStageSurface(v: unknown): v is StageSurface {
     typeof s.data === "object" &&
     s.data !== null &&
     Array.isArray(s.retiredIds) &&
+    (s.editTold === undefined || Array.isArray(s.editTold)) &&
     (asker?.kind === "main" || asker?.kind === "subagent") &&
     isNode(s.surface) &&
     (s.previousSurface === undefined || isNode(s.previousSurface))

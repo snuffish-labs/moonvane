@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { folderSettings } from "../../src/claude-code/folder-settings.js";
 import {
   describeTemplate,
@@ -13,6 +13,9 @@ import {
   readTemplate,
   renameTemplate,
   saveTemplate,
+  templateProblem,
+  withoutMacros,
+  writeTemplate,
 } from "../../src/surfaces/kit.js";
 
 const dirs: string[] = [];
@@ -482,6 +485,87 @@ describe("changing a template", () => {
     expect(text(own, "late-orders.kdl")).toBe(`# template: Late orders by week\n${body}`);
     describeTemplate(own, "untitled.kdl", "For the Monday meeting.");
     expect(text(own, "untitled.kdl")).toBe(`# when: For the Monday meeting.\n${body}`);
+  });
+
+  it("writes new source over it only once what it held is kept, and never over a change it wasn't told of", async () => {
+    const own = library({ "late-orders.kdl": late });
+    const kept: string[] = [];
+    const keep = async (held: string) => {
+      // What it held is kept before the file changes.
+      expect(text(own, "late-orders.kdl")).toBe(held);
+      kept.push(held);
+    };
+    const next = late.replace('text "Hi"', 'text "Late on Wednesday"');
+    expect(await writeTemplate(own, "late-orders.kdl", { was: late, text: next }, keep)).toBeNull();
+    expect(text(own, "late-orders.kdl")).toBe(next);
+    expect(kept).toEqual([late]);
+    // Source with a mistake is written too: the file is the user's text.
+    await writeTemplate(own, "late-orders.kdl", { was: next, text: 'surface "late" {' }, keep);
+    expect(listOwn(own).templates[0]?.problem).not.toBeNull();
+    // Someone changed the file since it was read: it is left, and what it holds now comes back.
+    writeFileSync(join(own, "late-orders.kdl"), "theirs");
+    expect(await writeTemplate(own, "late-orders.kdl", { was: next, text: "mine" }, keep)).toBe("theirs");
+    expect(text(own, "late-orders.kdl")).toBe("theirs");
+    // Someone changes it while what it held is being kept.
+    const changing = async () => writeFileSync(join(own, "late-orders.kdl"), "theirs again");
+    expect(await writeTemplate(own, "late-orders.kdl", { was: "theirs", text: "mine" }, changing)).toBe("theirs again");
+    expect(text(own, "late-orders.kdl")).toBe("theirs again");
+    writeFileSync(join(own, "late-orders.kdl"), "theirs");
+    // The same text again writes nothing and keeps nothing.
+    expect(await writeTemplate(own, "late-orders.kdl", { was: "theirs", text: "theirs" }, keep)).toBeNull();
+    expect(kept).toHaveLength(2);
+    // A copy that can't be kept leaves the file as it is.
+    const refuse = async () => Promise.reject(new Error("The trash is full"));
+    await expect(writeTemplate(own, "late-orders.kdl", { was: "theirs", text: "mine" }, refuse)).rejects.toThrow(
+      "The trash is full",
+    );
+    expect(text(own, "late-orders.kdl")).toBe("theirs");
+    await expect(writeTemplate(own, "gone.kdl", { was: "", text: "mine" }, keep)).rejects.toThrow(
+      "There is no template `gone.kdl`",
+    );
+    expect(readdirSync(own)).toEqual(["late-orders.kdl"]);
+  });
+
+  it("keeps the line endings of a file from Windows when its new source comes from a text field", async () => {
+    const was = late.replaceAll("\n", "\r\n");
+    const own = library({ "late-orders.kdl": was });
+    const keep = vi.fn(async () => {});
+    await writeTemplate(own, "late-orders.kdl", { was, text: late }, keep);
+    expect(keep).not.toHaveBeenCalled();
+    await writeTemplate(own, "late-orders.kdl", { was, text: late.replace('"Hi"', '"Late"') }, keep);
+    expect(text(own, "late-orders.kdl")).toBe(was.replace('"Hi"', '"Late"'));
+  });
+
+  it("says what is wrong with source before it is a template, with the macros of the kit it goes to", () => {
+    const row = 'surface "s" title="Orders" { order-row no="1042" }';
+    const cwd = project({ "macros.kdl": 'define "order-row" params=["no"] { text $param.no }' });
+    expect(templateProblem(cwd, row)).toBeNull();
+    // One of the user's own has no kit, so no macros.
+    expect(templateProblem(null, row)).toMatchObject({ message: expect.stringContaining("order-row"), line: 1 });
+    expect(templateProblem(cwd, 'surface "s" title="Orders" {\n  nonsense "y"\n}')).toMatchObject({ line: 2, col: 3 });
+    expect(templateProblem(cwd, "# template: Orders")).toMatchObject({ message: expect.any(String) });
+    // A project without a kit has none either.
+    expect(templateProblem(library({}), late)).toBeNull();
+  });
+
+  it("gives its source to a session without the kit, with the macros it uses turned into primitives", () => {
+    const row = 'define "order-row" params=["no"] { card title=$param.no { text $data.note } }';
+    const cwd = project({ "macros.kdl": row, "tokens.kdl": 'tokens { --brand "#0a7" }' });
+    const begins = '# template: Orders\n\n# when: To see the orders.\n# $data: {"note":"Two late"}\n';
+    const uses = `${begins}surface "s" title="Orders" wait=true {\n  tokens { --brand "#c30" }\n  order-row no="1042"\n}\n`;
+    expect(templateProblem(null, uses)).not.toBeNull();
+    const alone = withoutMacros(cwd, uses);
+    expect(templateProblem(null, alone)).toBeNull();
+    expect(alone.startsWith(`${begins}surface "s" title="Orders" wait=true {`)).toBe(true);
+    expect(alone).toMatch(/card title="1042"[^{]* \{\s*text \$data\.note/);
+    // Its own tokens go along. The kit's are only for Claude to copy from, so they aren't added.
+    expect(alone).toContain("#c30");
+    expect(alone).not.toContain("#0a7");
+
+    // One without a macro, or with a mistake, is as its file has it.
+    expect(withoutMacros(cwd, late)).toBe(late);
+    const wrong = 'surface "s" title="Orders" {\n  order-row no="1042"\n  nonsense "y"\n}';
+    expect(withoutMacros(cwd, wrong)).toBe(wrong);
   });
 
   it("copies it under another name, and leaves the first as it was", () => {

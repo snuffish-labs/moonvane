@@ -172,6 +172,13 @@ it("gives a limit less or more with h and l, as far as there is", () => {
   expect(at(["esc"], 3).state.inside).toBe(false);
 });
 
+it("writes a forget for a repository that is trusted, and for no other", () => {
+  const data = { status: statusOf({ trusted: ["acme/shop-web"] }) };
+  const at = (keys: string[]) => pressed(["↵", ...keys], { item: "Repositories" }, data).state.command;
+  expect(at(["j", "f"])).toMatchObject({ before: "forget acme/shop-web" });
+  expect(at(["f"])).toBeNull();
+});
+
 it("does what a row says, or starts to write it", () => {
   expect(pressed(["↵", "↵"], { item: "Accounts" }).act).toEqual(run("sign-in", "claude"));
   expect(pressed(["↵", "j", "j", "j", "↵"], { item: "Accounts" }).state.command).toMatchObject({

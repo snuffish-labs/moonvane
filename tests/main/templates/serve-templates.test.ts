@@ -14,6 +14,7 @@ import { trustFingerprint } from "@moonvane/core/folder-settings";
 import { afterEach, expect, it, vi } from "vitest";
 import { KnownFolders } from "../../../src/main/app/shell.js";
 import { serveTemplates } from "../../../src/main/templates/serve-templates.js";
+import { dropDraft, startDraft } from "../../../src/main/templates/template-drafts.js";
 import { TemplateUses } from "../../../src/main/templates/template-uses.js";
 import type { Shelves } from "../../../src/shared/templates.js";
 
@@ -44,7 +45,7 @@ function served() {
   const known = new KnownFolders(() => []);
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   const changed = vi.fn();
-  const settings = {
+  const settings: { trusted: Record<string, string>; untold: string[] } = {
     trusted: { [shop]: trustFingerprint(shop) },
     untold: [join(shop, ".moonvane/surfaces/broken.kdl")],
   };
@@ -52,11 +53,16 @@ function served() {
   mkdirSync(trash);
   let saving = Promise.resolve();
   const uses = new TemplateUses(join(root, "template-uses.json"));
-  const { close } = serveTemplates({
+  const drafts = join(root, "template-drafts");
+  const { close, draftsChanged } = serveTemplates({
     handle: (channel, answer) => void handlers.set(channel, answer),
     library,
     projects: async () => [shop, blog, plain],
+    worktrees: join(root, "worktrees"),
     trusted: () => settings.trusted,
+    keepTrust: async (held) => {
+      for (const { key, now } of held) settings.trusted[key] = now;
+    },
     untold: () => settings.untold,
     // As the settings do it: each change in its turn, from the list as it is then, after a write that takes a moment.
     changeUntold: (change) => {
@@ -69,6 +75,7 @@ function served() {
     trash: async (path) => renameSync(path, join(trash, basename(path))),
     folder: (cwd) => known.check(cwd, root),
     hand: (folders) => known.hand(folders),
+    drafts: { dir: drafts, changed: () => undefined },
     changed,
     failed: (err) => {
       throw err;
@@ -77,7 +84,7 @@ function served() {
   closing.push(close, () => rmSync(root, { recursive: true, force: true }));
   const ask = async (channel: string, ...args: unknown[]) => handlers.get(channel)?.(...args);
   const list = async () => (await ask("templates:list")) as Shelves;
-  return { root, library, shop, blog, plain, trash, settings, uses, changed, ask, list };
+  return { root, library, shop, blog, plain, trash, settings, uses, changed, drafts, draftsChanged, ask, list };
 }
 
 it("lists your own shelf and each project's, and reads nothing of a kit you haven't trusted", async () => {
@@ -137,6 +144,48 @@ it("reads one template's source, only from a shelf that is read and a folder mai
     "a project's shelf or your own",
   );
   await expect(ask("templates:read", "ships.kdl")).rejects.toThrow("by its shelf and its file");
+});
+
+it("reads a project's template for a session elsewhere without the macros of the kit, by the same trust", async () => {
+  const { shop, blog, settings, ask, list } = served();
+  const macros = 'define "note" params=["says"] { text $param.says }';
+  const uses = '# template: Orders\nsurface "orders" title="Orders" { note says="Two late" }';
+  for (const folder of [shop, blog]) {
+    writeFileSync(join(folder, ".moonvane/surfaces/macros.kdl"), macros);
+    writeFileSync(join(folder, ".moonvane/surfaces/orders.kdl"), uses);
+  }
+  settings.trusted[shop] = trustFingerprint(shop);
+  await list();
+  const orders = { shelf: "project", folder: shop, file: "orders.kdl" };
+  expect(await ask("templates:read", orders)).toBe(uses);
+  const alone = await ask("templates:read", orders, true);
+  expect(alone).toMatch(/^# template: Orders\nsurface "orders" title="Orders" \{\s*text "Two late"[^{}]*\}/);
+  expect(await ask("templates:read", { shelf: "own", file: "ships.kdl" }, true)).toBe(SHIPS);
+  await expect(ask("templates:read", { ...orders, folder: blog }, true)).rejects.toThrow(
+    "only once you trust its project settings",
+  );
+});
+
+it("says whether there is a draft, and has the window list again for the first one and after the last", async () => {
+  const { drafts, draftsChanged, changed, list } = served();
+  expect(await list()).not.toHaveProperty("hasDrafts");
+  const first = startDraft(drafts, "Orders by week");
+  draftsChanged();
+  await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+  expect((await list()).hasDrafts).toBe(true);
+  const second = startDraft(drafts, "Refunds");
+  dropDraft(drafts, first);
+  draftsChanged();
+  await new Promise((done) => setTimeout(done, 300));
+  expect(changed).toHaveBeenCalledTimes(1);
+  dropDraft(drafts, second);
+  draftsChanged();
+  await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
+  expect(await list()).not.toHaveProperty("hasDrafts");
+  // Drafts that can't be read keep nobody from the templates, and the Library says what is wrong.
+  rmSync(drafts, { recursive: true, force: true });
+  writeFileSync(drafts, "no folder");
+  expect(await list()).toMatchObject({ hasDrafts: true, own: [{ file: "ships.kdl" }] });
 });
 
 it("tells the window when the files of a listed shelf change outside MoonVane", async () => {
@@ -215,6 +264,19 @@ it("moves a template between the shelves without writing over one, and deletes i
   expect(readdirSync(trash)).toEqual(["broken.kdl"]);
   expect(readdirSync(kit).sort()).toEqual(["late-orders.kdl", "ships.kdl"]);
   expect(settings.untold).toEqual([]);
+});
+
+it("goes on reading a project you trusted for good when a template you moved there makes its kit", async () => {
+  const { plain, settings, ask, list } = served();
+  writeFileSync(join(plain, "CLAUDE.md"), "Small commits.");
+  settings.trusted[plain] = trustFingerprint(plain);
+  await list();
+  await ask("templates:move", { shelf: "own", file: "ships.kdl" }, { shelf: "project", folder: plain });
+  expect((await list()).projects[2]).toMatchObject({
+    folder: plain,
+    trusted: true,
+    templates: [{ name: "How an order ships" }],
+  });
 });
 
 it("keeps both choices when you turn two templates off at once", async () => {

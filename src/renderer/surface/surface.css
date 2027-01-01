@@ -83,6 +83,16 @@
   gap: var(--space-3);
 }
 
+.kd-surf-under {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+/* Something else stands in its place. */
+.kd-surf-body[hidden] {
+  display: none;
+}
+
 .kd-surf-diag {
   display: flex;
   gap: var(--space-3);

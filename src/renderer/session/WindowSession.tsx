@@ -9,6 +9,7 @@ import type { AppPage } from "../../shared/app-pane.js";
 import { cardsOf, pushedSince, type Waiting } from "../../shared/cards.js";
 import type { OpenPull } from "../../shared/landing.js";
 import type { OtherAppShown } from "../../shared/other-app.js";
+import type { TemplateRef } from "../../shared/templates.js";
 import { bridge } from "../bridge.js";
 import { agentsAtWork } from "../chat/agents.js";
 import type { ChatColumnProps } from "../chat/ChatColumn.js";
@@ -17,7 +18,9 @@ import { CoordinatorChat, type Decisions } from "../coordinator/CoordinatorChat.
 import { CoordinatorOverview } from "../coordinator/Overview.js";
 import { Queued } from "../coordinator/Queued.js";
 import type { FollowSource } from "../devops/FollowCard.js";
+import { isMac } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
+import { draftIn, editIn, makeIn, THE_SHELVES } from "../library/place.js";
 import type { ReviewAsk } from "../review/ReviewView.js";
 import type { StoppedPhaseFiles } from "../window/actions.js";
 import { chatOf, type Go, type Land, reviewOf } from "../window/route.js";
@@ -30,6 +33,8 @@ import { SessionView } from "./SessionView.js";
 import type { Archiving, SessionViews } from "./session-views.js";
 import { waitsOf } from "./waits-of.js";
 
+// Loaded with the first session that makes a template: the source's editor comes with it.
+const MakeStage = lazyView(async () => (await import("../library/make/MakeStage.js")).MakeStage);
 const FromCloud = lazyView(async () => (await import("../cloud/FromCloud.js")).FromCloud);
 
 /** What a session's view asks of the window. */
@@ -58,6 +63,10 @@ export interface SessionActs {
   terminalNow: (id: string) => void;
   homeNow: (id: string) => void;
   go: Go;
+  /** Names session `id`, as its Rename does. */
+  rename: (id: string, title: string) => Promise<void>;
+  /** Says something in the status bar. */
+  notice: (text: string) => void;
   /** Shows a pull request a coordinator's session has open. */
   showPull: (pull: OpenPull) => void;
   /** The view did what it was to do once it had drawn. */
@@ -144,7 +153,15 @@ function linksOf(
     // A new session would look for its folder here.
     ...(there === undefined && { onReopenSurface: (message: string) => acts.current.reopenSurface(cwd, message) }),
     // Whole Library: every shelf, with no search left in the way.
-    onLibrary: () => acts.current.go({ view: "library", shelf: "all", query: "" }),
+    onLibrary: () => acts.current.go(THE_SHELVES),
+    onEdit: async (at: TemplateRef) => acts.current.go(editIn(await bridge().templateDrafts.edit(at), at)),
+    making: (draft: string) => ({
+      onRename: (title: string) => acts.current.rename(id, title),
+      onSession: (session: string) => acts.current.go({ view: "session", id: session }),
+      onView: () => acts.current.go(makeIn(draft)),
+      onDrafts: (shown: string) => acts.current.go(draftIn(shown)),
+      notice: (text: string) => acts.current.notice(text),
+    }),
     onAppPage: (fn: (page: AppPage | null) => void) => bridge().app.page(id, fn),
     onOtherApp: (fn: (shown: OtherAppShown | null) => void) => bridge().otherApp.shown(id, fn),
     retry: async () => {
@@ -166,6 +183,13 @@ function usePushedSince(cwd: string): CloudRow | null {
     [cwd],
   );
   return row;
+}
+
+/** What an empty message box says for a coordinator and for a session that makes a template; undefined for any other. */
+function placeholderOf({ coordinator, makes }: SessionInfo, began: boolean): string | undefined {
+  if (coordinator) return "Write to the coordinator";
+  if (makes === undefined) return undefined;
+  return began ? "Say what to change" : "Say what the template should show";
 }
 
 /** Its props stay the same while only the window changes, which then doesn't draw every chat that was opened. */
@@ -232,7 +256,9 @@ export const WindowSession = memo(function WindowSession(props: {
       cwd={cwd}
       onReview={links.onReview}
       there={there}
-      {...(links.onReopenSurface && { onReopenSurface: links.onReopenSurface, templates: bridge().templates })}
+      {...(links.onReopenSurface && { onReopenSurface: links.onReopenSurface })}
+      {...(links.onReopenSurface && info.makes === undefined && { templates: bridge().templates })}
+      onEdit={links.onEdit}
       onLibrary={links.onLibrary}
       onAppPage={links.onAppPage}
       onOtherApp={links.onOtherApp}
@@ -273,7 +299,8 @@ export const WindowSession = memo(function WindowSession(props: {
           onRevertFiles: () => finishStop("revert"),
           plan,
           land,
-          placeholder: info.coordinator && "Write to the coordinator",
+          placeholder: placeholderOf(info, slot.messages.length > 0),
+          bare: info.makes !== undefined,
           handoff,
           onOpenHandoff: () => handoff && acts.current.openHandoff(handoff.file),
           askPhase: (question) =>
@@ -312,6 +339,22 @@ export const WindowSession = memo(function WindowSession(props: {
           <SessionChat {...chat} views={views} id={id} onArchive={links.onArchive} />
         );
       }}
+      making={
+        info.makes === undefined
+          ? undefined
+          : (its) => (
+              <Suspense fallback={null}>
+                <MakeStage
+                  key={info.makes}
+                  id={info.makes ?? ""}
+                  drafts={bridge().templateDrafts}
+                  its={its}
+                  acts={{ ...links.making(info.makes ?? ""), cwd, title: info.title }}
+                  mac={isMac()}
+                />
+              </Suspense>
+            )
+      }
       stage={
         info.coordinator &&
         ((tools) => <CoordinatorOverview views={views} id={id} tools={tools} onOpen={links.coordinator.onOpen} />)

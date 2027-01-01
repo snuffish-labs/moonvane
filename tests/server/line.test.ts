@@ -1,13 +1,13 @@
 // MoonVane's line to a server: what the `line` word joins to the real host, and what the host says there of itself.
 import { once } from "node:events";
-import { rmSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { type HostLine, type HostWord, hostLines, type ServerNews } from "../../packages/core/src/runtime/host-line.js";
 import { bridge } from "../../src/server/line.js";
-import { server } from "./host.js";
+import { removes, server } from "./host.js";
 
 const lines: PassThrough[] = [];
 afterEach(() => {
@@ -79,7 +79,7 @@ it("says later what git and Claude Code said meanwhile, when a session does noth
 it("tells of the other sessions when one's folder can't be read", async () => {
   const at = server();
   await at.starts("1", "Fix the cart");
-  rmSync(join(at.repo, ".git"), { recursive: true });
+  await removes(join(at.repo, ".git"));
   // A socket is there and can't be read, also by root, which CI may be.
   const unreadable = createServer().listen(join(at.repo, ".git"));
   onTestFinished(() => void unreadable.close());

@@ -175,9 +175,9 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. It also starts one that was added since the session began. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
 
-- **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`, `src/main/templates/serve-templates.ts` (`serveTemplates`), `src/main/templates/template-uses.ts` (`TemplateUses`), `src/shared/templates.ts`, `src/renderer/library/`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), how many it lists and which first (`templatesTold`, `templatesToldMost`, and when you last used each, in the profile's `template-uses.json`), how Claude gets the source of one of your own, the list of both shelves for the window, and the Library, the view that shows and changes them. [The window](#the-window) Settings › Surfaces (`src/renderer/settings/SurfacesLibrary.tsx`) counts the shelves from `templates:list`, names your own folder from the settings' `libraryFolder`, and shows it in the system's file manager with `settings:open-library` (`MainSettings.openLibraryFolder`), which makes the folder first when there is none.
+- **Templates.** `packages/core/src/surfaces/kit.ts`, `packages/core/src/surfaces/feature.ts` (`surface_template`), `src/main/templates/templates.ts`, `src/main/templates/serve-templates.ts` (`serveTemplates`), `src/main/templates/worktree-shelf.ts` (`besideRepository`), `src/main/templates/template-uses.ts` (`TemplateUses`), `src/shared/templates.ts`, `src/renderer/library/`. The surface templates of a project's kit and your own, in the profile's `library`: what a session's prompt lists of them, which of them you keep from Claude (`untoldTemplates`), how many it lists and which first (`templatesTold`, `templatesToldMost`, and when you last used each, in the profile's `template-uses.json`), how Claude gets the source of one of your own, the list of both shelves for the window, and the Library, the view that shows and changes them. [The window](#the-window) Settings › Surfaces (`src/renderer/settings/SurfacesLibrary.tsx`) counts the shelves from `templates:list`, names your own folder from the settings' `libraryFolder`, and shows it in the system's file manager with `settings:open-library` (`MainSettings.openLibraryFolder`), which makes the folder first when there is none.
 
-- **Template drafts.** `src/main/templates/template-drafts.ts`, `src/main/templates/serve-template-drafts.ts` (`serveTemplateDrafts`), `TemplateDraft` in `src/shared/templates.ts`. Templates you are still making, one JSON file each in the profile's `template-drafts`: started from a sentence, written as the surface is drawn, listed for the window, deleted to the trash, and named and saved as a template by the path `surface:save-template` has. A draft's session (`makes` on a session, `--makes-template`, `TEMPLATE_MAKING_PROMPT` and `template_examples` in `packages/core/src/surfaces`) is where you and Claude make it: main keeps what Claude draws there in the draft.
+- **Template drafts.** `src/main/templates/template-drafts.ts`, `src/main/templates/serve-template-drafts.ts` (`serveTemplateDrafts`), `TemplateDraft` in `src/shared/templates.ts`. Templates you are still making, one JSON file each in the profile's `template-drafts`: started from a sentence, written as the surface is drawn, listed for the window, deleted to the trash, and named and saved as a template by the path `surface:save-template` has. One that changes a template you have is saved in that one's place (`writeTemplate` in `packages/core/src/surfaces/kit.ts`). A draft's session (`makes` on a session, `--makes-template`, `TEMPLATE_MAKING_PROMPT` and `template_examples` in `packages/core/src/surfaces`) is where you and Claude make it: main keeps what Claude draws there in the draft.
 
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
@@ -218,7 +218,9 @@ what it waits for, and an answer to that names the card it is for, so it never l
 (`src/server/view/`, [decision 2893](decisions/2893-the-servers-view-is-plain-node.md)): `view.ts` looks every 2 seconds, `terminal.ts`
 owns the terminal, `keys.ts` says what a key changes, and `screen.ts` turns that into lines. Until the
 server can work it goes through the setup instead (`set-up.ts` and `steps.ts`). A pause, and a session's task until Claude has it,
-are in `sessions.json` too, so both hold through a restart. A session that the command starts gets its folder from
+are in `sessions.json` too, so both hold through a restart. So is `trusted`, what you asked to remember on a trust card there: the host keeps it,
+hands it to each session it starts and tells it to those that run
+([decision 2934](decisions/2934-a-server-keeps-its-own-trust.md)). A session that the command starts gets its folder from
 `src/server/repositories.ts`, and `src/server/clones.ts` puts a repository there and takes one off. `src/server/install.ts` makes the service's user, the program, the service and the sockets,
 and `src/server/look-after.ts` has the words for that. The host's Node may be run but not read by the service's user, so
 that Linux keeps a session's command out of the host's memory, and the host refuses to run where nothing does
@@ -1373,9 +1375,20 @@ The window gets the shelves from main (`templates:list`, `listShelves`): your ow
 Code worked in, as Settings › Projects has them (`MainSettings.projectFolders`). Main reads a kit only where
 `trustedFolders` has the fingerprint the folder's settings have now, for the folder or for it and its worktrees
 (`remembersTrust`); any other kit lists as not trusted, with none of its files read
-([decision 2795](decisions/2795-the-window-lists-a-kit-only-where-trust-is-remembered.md)). A template with an error is
+([decision 2795](decisions/2795-the-window-lists-a-kit-only-where-trust-is-remembered.md)). A template that MoonVane
+saves or moves to a project can make that kit, which changes the fingerprint. `keepingTrust` then has the trust that held
+right before hold on: it works out the new fingerprint before the write, so anything else that changed still asks
+([decision 2933](decisions/2933-trust-holds-over-the-first-template-moonvane-saves.md)). A template with an error is
 listed with what is wrong and where. `serveTemplates` watches the folders of the shelves it last listed and sends
 `templates:changed` when their files change, also outside MoonVane, 100 ms after the first of a run of changes.
+
+A session in a worktree MoonVane made asks with its folder, and gets the worktree's own shelf beside the projects'
+(`Shelves.worktree`, `worktree-shelf.ts`). Each of the two folders is read by its own trust: the worktree's settings, as
+they are now, have to be the ones remembered for its repository, and every call that reads or changes a template there
+checks the same. The shelf says which templates the repository's folder has the same, by their content, which are only behind it, by what
+git says the branch changed ([decision 2943](decisions/2943-a-template-the-branch-left-alone-isnt-its-own.md)), and which branch is checked out; `serveTemplates` watches the worktree's `HEAD` for that. Your use of a template there and your choice of
+what Claude is told are kept by the repository's real path (`kept-by.ts`), as a session in the worktree is started with them
+([decision 2941](decisions/2941-a-worktrees-templates-are-read-by-its-own-trust.md)).
 
 The window changes a template through main too (`templates:rename`, `describe`, `duplicate`, `move`, `delete`, `tell`,
 `used`),
@@ -1400,12 +1413,31 @@ draft and nothing starts from one. The window starts, lists, reads, writes and d
 link. A draft's source is text to main: listing parses it for its title and its first error, and nothing in it runs, a
 `sandbox` included. `template-drafts:save` hands the source to the same function that answers `surface:save-template`,
 with a name and a shelf, and removes the draft's file only after the template is written. Main sends
-`template-drafts:changed` after each of these; it doesn't watch the folder. No view uses these yet: the Library's
-Drafts shelf does (plan LB11).
+`template-drafts:changed` after each of these, and after a shelf's files changed; it doesn't watch the drafts' folder. The Library's Drafts shelf lists them
+(`src/renderer/library/Drafts.tsx`), and the view for making a template shows one (`src/renderer/library/make/`).
+The session that makes a draft shows it on its stage: `WindowSession` gives the `SessionView` a `MakeStage` for it
+(`src/renderer/library/make/MakeStage.tsx`), which has the same bench as the view.
+
+A draft can also be a change to a template you have
+([decision 2932](decisions/2932-a-change-to-a-template-is-a-draft-that-knows-it.md)). `template-drafts:edit` gives the
+one draft of a template, which holds the template's whole file, and keeps the file's path and what it held (`of`).
+`serveTemplates` has that draft go on with its template when it renames, describes or moves that (`followTemplate`). `template-drafts:save-over` checks the source with the macros the template may use, puts what the
+file held in the trash through a copy in the profile, writes the file and removes the draft; a file that no longer holds
+what the draft was made from stays, and the window gets what it holds. Trust is `serveTemplates`' to check, each time
+(`dirOf`). The first message of such a draft's talk has the template's source in it (`beginTalk`), and what Claude draws
+keeps the draft's `# template:` and `# when:` lines (`keepDrawn`), which the host doesn't print. *Edit* in
+the Library and on the stage's Templates tab opens the view for making a template on that draft
+(`src/renderer/library/make/change.tsx`), which draws it with its kit's macros (`macros` of `template-drafts:list`). A
+draft in which nothing was changed yet (`untouched`) is on no shelf. A session reads a surface with the macros of its own
+folder, so one in another folder than the template's project gets the source with its macros turned into primitives
+(`sourceIn`). Once Claude draws, in whatever folder, the draft has its macros written out.
 
 A draft is made in a session ([decision 2890](decisions/2890-a-session-that-makes-a-template-draws-its-draft.md)).
 `template-drafts:talk` answers with the session that makes a draft: the open one, else one that goes on with the
-draft's talk, else a new one in a folder main handed out, whose first message is what you asked for. Main keeps the
+draft's talk, else a new one in a folder main handed out, whose first message is what you asked for. Start over makes a
+draft with nothing asked in it, whose session starts without a message: main keeps the first one you send there as what
+you asked for, and drops a draft still blank when its session is archived or none could begin
+([decision 2948](decisions/2948-a-draft-can-begin-blank-in-its-session.md)). Main keeps the
 draft's id with that session (`makes`, in `open-sessions.json` too) and starts its host with `--makes-template` each
 time. The host then adds `TEMPLATE_MAKING_PROMPT` to Claude's prompt and gives it one more tool, `template_examples`.
 The draft is one surface: the first that Claude itself opens without waiting for a reply, or at a later start the
@@ -1422,7 +1454,16 @@ after a rewind the host hands the draft on as its surface is then. What is said 
 draft's file as it is. The first set to try a draft with is the data in its source, so the file keeps only the name
 Claude gave that, beside the other sets. When
 the draft is saved or deleted, main takes it from the session and tells the host (`template-draft-gone`), and the
-tools' answers then tell Claude that nothing more is kept. No view starts such a session yet.
+tools' answers then tell Claude that nothing more is kept.
+
+You can change a draft's source in the window too
+([decision 2944](decisions/2944-your-change-to-a-drafts-source-reaches-its-session.md)). `template-drafts:write` writes the file, and main hands the same
+text to the draft's session (`template-draft-edited`, `Sessions.draftEdited`), which puts it on the draft's surface
+(`takeEdit`, `SurfaceBroker.rewrite`), so Claude goes on from it and not from what it drew last. A session gets it
+at each start as well, once its stage is back, when you wrote it after the session last drew (`mine` in the file). Claude hears of the change with your next message, from a
+`UserPromptSubmit` hook; what it draws on the draft before it knows is refused, with the source as it is now. Each
+change has an id, which the host's next `template-draft` carries: main keeps no draft the host drew without your last
+change (`isOldDraft` in `src/main/sessions/sessions.ts`).
 
 **Context meter.** Claude Code says how full a session's context is, and after its first answer how large the model's
 window is. Before that answer it can name a larger one, so `AgentStatus` keeps to the window from before a rewind, and
@@ -2222,7 +2263,9 @@ in the sync: it answers only when it is asked. A project where nothing was asked
 5 minutes, since most projects of a large organization are quiet. A project that can't be read is named in `missing` and
 keeps what was read before; without the Build (Read) scope the answer says so. While Azure DevOps wants to be left alone
 (`Retry-After`) nothing more is asked. A build's jobs and steps come from its timeline, and its logs are cut as a failed
-build's are. Only a build in a project that a read has brought can be opened. GitHub's are in the same shape
+build's are. So does `waited`, how long it stood still for an approval or a check while no job ran: its `Checkpoint`
+records say when each wait began and ended, and Azure DevOps counts them in the build's own time. It is read once for the
+last build of each pipeline and branch, for at most 50 that passed at a time. Only a build in a project that a read has brought can be opened. GitHub's are in the same shape
 (`packages/pulls/src/runs/runs.ts`), under [GitHub](#github). A pipeline that builds a repository outside Azure Repos has its
 builds listed too, but MoonVane doesn't know which of its branches is the main one.
 `servePipelines` in main asks both hosts at once and gives the window a list for each. When one can't be read, it gives

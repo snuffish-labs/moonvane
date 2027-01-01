@@ -14,16 +14,7 @@ import {
   sourcesOf,
   validateSurface,
 } from "@moonvane/dsl";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, type ReactNode, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { isKey } from "../bound-keys.js";
 import { typing } from "../keys.js";
@@ -78,6 +69,10 @@ export type SurfaceRendererProps = {
   tools?: ReactNode;
   /** Stands last in its title. */
   help?: ReactNode;
+  /** Stands under its header: what picks between the surface and `instead`. */
+  under?: ReactNode;
+  /** Stands in the place of what it shows, which stays in the page unseen, and of what you send of it. */
+  instead?: ReactNode;
   /** Stands at the surface's end, inside it, so a header that stays in view stays over it too. */
   after?: ReactNode;
 };
@@ -241,10 +236,10 @@ function PreviousReplySummary({
 }
 
 /** Draft comments and copy edits whose item inside `each` a change to `$data` took away: shown so none goes silently. */
-function DetachedDrafts({ state }: { state: SurfaceStateApi }) {
+function DetachedDrafts({ state, readOnly }: { state: SurfaceStateApi; readOnly: boolean }) {
   const comments = state.draft.detached;
   const edits = state.draft.detachedEdits;
-  if (comments.length === 0 && edits.length === 0) return null;
+  if (readOnly || (comments.length === 0 && edits.length === 0)) return null;
   return (
     <section className="kd-surf-carry" aria-label="Detached comments and edits">
       <span className="kd-surf-carry-head">
@@ -390,6 +385,23 @@ function useDiffSummary(
   );
 }
 
+/** What stands around the surface has its own keys: ⌘↵ in a template's name doesn't send the surface. */
+const hasOwnKeys = (at: Element): boolean => at.closest(".kd-surf-under, .kd-surf-after") !== null;
+
+/** What a surface shows and how you answer it, with what stands between that and its header, or in its place. */
+function Middle(props: { under: ReactNode; instead: ReactNode; footer: ReactNode; children: ReactNode }) {
+  const { under, instead, footer, children } = props;
+  return (
+    <>
+      {under && <div className="kd-surf-under">{under}</div>}
+      <div className="kd-surf-body" hidden={Boolean(instead)}>
+        {children}
+      </div>
+      {instead || footer}
+    </>
+  );
+}
+
 /** Renders a `@moonvane/dsl` surface with local `$ui` interactivity, commenting, copy editing, and keyboard shortcuts. */
 export function SurfaceRenderer({
   surface,
@@ -408,6 +420,8 @@ export function SurfaceRenderer({
   meta,
   tools,
   help,
+  under,
+  instead,
   after,
 }: SurfaceRendererProps) {
   const deferredDsl = useDeferredValue(dsl);
@@ -509,11 +523,10 @@ export function SurfaceRenderer({
     [summary, readOnly, state, acceptRecommended],
   );
 
-  const afterRef = useRef<HTMLDivElement>(null);
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLElement>) => {
-      // What stands after the surface has its own keys: ⌘↵ in a template's name doesn't send the surface.
-      if (!summary || readOnly || afterRef.current?.contains(e.target as Node)) return;
+      // With something else in its place you can't see what would be sent.
+      if (!summary || readOnly || instead || hasOwnKeys(e.target as Element)) return;
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
         e.preventDefault();
         sendReply();
@@ -526,7 +539,7 @@ export function SurfaceRenderer({
       }
       handleAnswerKey(e);
     },
-    [summary, readOnly, state, sendReply, handleAnswerKey],
+    [summary, readOnly, instead, state, sendReply, handleAnswerKey],
   );
 
   if (!node || !summary) {
@@ -569,7 +582,7 @@ export function SurfaceRenderer({
         hasEditable={flags.hasEditable}
         hasPrevious={previousSurface !== null}
         streaming={streaming && resolved.incomplete}
-        readOnly={readOnly}
+        readOnly={readOnly || Boolean(instead)}
         takesNotes={!effectiveReadOnly}
         asks={<QuestionCount ctx={ctx} />}
         meta={meta}
@@ -588,23 +601,25 @@ export function SurfaceRenderer({
       {!streaming && resolved.diagnostics.length > 0 && (
         <Diagnostics title="This surface has mistakes." of={resolved.diagnostics} />
       )}
-      {!effectiveReadOnly && <DetachedDrafts state={state} />}
-      <div className="kd-surf-body">
+      <DetachedDrafts state={state} readOnly={effectiveReadOnly} />
+      <Middle
+        {...{ under, instead }}
+        footer={
+          !effectiveReadOnly && (
+            <SurfaceFooter
+              summary={summary}
+              state={state}
+              onAcceptRecommended={acceptRecommended}
+              onSend={() => sendReply()}
+            />
+          )
+        }
+      >
         {shown.surface.children.map((child, idx) => (
           <NodeView key={child.id ?? `${child.kind}-${idx}`} node={child} ctx={ctx} />
         ))}
-      </div>
-      {!effectiveReadOnly && (
-        <SurfaceFooter
-          summary={summary}
-          state={state}
-          onAcceptRecommended={acceptRecommended}
-          onSend={() => sendReply()}
-        />
-      )}
-      <div ref={afterRef} className="kd-surf-after">
-        {after}
-      </div>
+      </Middle>
+      <div className="kd-surf-after">{after}</div>
     </section>
   );
 }

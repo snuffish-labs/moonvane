@@ -22,7 +22,7 @@ import {
 import { type HostMsg, hostMsgOf, surfaceActionMsgOf, surfaceReplyMsgOf } from "../../src/protocol.js";
 import type { HubCore, SessionClient } from "../../src/session/hub-core.js";
 import { settle } from "../../src/session/pending-work.js";
-import { handOnDraft } from "../../src/surfaces/feature.js";
+import { draftBack, takeEdit } from "../../src/surfaces/feature.js";
 import { TEMPLATE_MAKING_PROMPT } from "../../src/surfaces/prompt.js";
 
 type SurfaceRecord = Parameters<NonNullable<SurfaceBrokerEvents["onRecord"]>>[0];
@@ -861,6 +861,7 @@ describe("surface tools", () => {
       const making = {
         surface,
         gone: false,
+        earlier: [],
         drew: (_surface: string, dsl: string) => void drew.push(dsl),
         examples: (shown: string, others: unknown) => void named.push({ shown, others }),
       };
@@ -1022,15 +1023,153 @@ describe("surface tools", () => {
     it("hands the draft on again as it is, for after a rewind, while its surface is open", async () => {
       const broker = new SurfaceBroker({ onChunk: () => undefined });
       const { drew, making } = hearing();
-      handOnDraft(broker, making);
+      draftBack(broker, making);
       const call = await connectTools(broker, { making });
       await call("surface_open", { dsl: 'surface "fields" wait=false { text "A note" }' });
       await call("surface_open", { dsl: LATE.replace('"late"', '"fields"'), data: week });
-      handOnDraft(broker, making);
+      draftBack(broker, making);
       expect(drew.map((dsl) => dsl.includes("Wednesday stands out"))).toEqual([false, true, true]);
       broker.close("fields");
-      handOnDraft(broker, making);
+      draftBack(broker, making);
       expect(drew).toHaveLength(3);
+    });
+
+    const MINE = [
+      '# $data: {"note":"Friday does"}',
+      'surface "late" title="Late orders" wait=false {',
+      '  text $data.note id="note"',
+      '  text "My own line"',
+      "}",
+    ].join("\n");
+
+    it("puts your own source on the draft's surface and hands it on as you wrote it, also what can't be drawn", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { drew, making } = hearing();
+      const call = await connectTools(broker, { making });
+      // Nothing is drawn yet, and a source with a mistake opens nothing.
+      takeEdit(broker, making, 'surface "late" {');
+      expect([broker.snapshot(), drew]).toEqual([[], []]);
+      await call("surface_open", { dsl: LATE, data: week });
+      takeEdit(broker, making, MINE);
+      const [shown] = broker.snapshot();
+      expect(shown).toMatchObject({
+        id: "late",
+        rev: 2,
+        data: { note: "Friday does" },
+        summary: { title: "Late orders" },
+      });
+      expect(drew.at(-1)).toBe(MINE);
+      takeEdit(broker, making, `${MINE}\n}`);
+      expect(broker.snapshot()).toEqual([shown]);
+      expect(drew.at(-1)).toBe(`${MINE}\n}`);
+      // Under another id it is the draft still, and the surface from before is gone.
+      takeEdit(broker, making, MINE.replace('"late"', '"weeks"'));
+      expect(broker.snapshot().map((s) => s.id)).toEqual(["weeks"]);
+      expect(making.surface).toBe("weeks");
+      making.gone = true;
+      takeEdit(broker, making, MINE);
+      expect(broker.snapshot().map((s) => s.id)).toEqual(["weeks"]);
+    });
+
+    it("keeps a drawing with code that you wrote while those are off, also under an id of its own", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { making } = hearing();
+      const call = await connectTools(broker, { making });
+      await call("surface_open", { dsl: LATE, data: week });
+      const coded = MINE.replace('text "My own line"', 'sandbox "<p>Mine</p>" label="Mine"');
+      for (const [dsl, id] of [
+        [coded, "late"],
+        [coded.replace('"late"', '"weeks"'), "weeks"],
+      ] as const) {
+        takeEdit(broker, making, dsl);
+        expect(broker.snapshot().map((s) => [s.id, ...s.surface.children.map((n) => n.kind)])).toEqual([
+          [id, "text", "sandbox"],
+        ]);
+        expect((await call("surface_patch", { dsl: `patch "${id}" { data /n = 1 }` })).text).toContain("Mine");
+      }
+    });
+
+    it("gives Claude what you changed with your next message, once, and does nothing over it before", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { drew, making } = hearing();
+      const feature = createSurfaceFeature(broker, { making });
+      const [asked] = feature.hooks?.UserPromptSubmit?.[0]?.hooks ?? [];
+      const hears = () => asked?.({} as never, undefined, { signal: new AbortController().signal });
+      const call = await connectTools(broker, { making });
+      await call("surface_open", { dsl: LATE, data: week });
+      expect(await hears()).toEqual({});
+      // The same source again changes nothing.
+      takeEdit(broker, making, drew[0] ?? "");
+      expect(await hears()).toEqual({});
+      takeEdit(broker, making, MINE);
+      expect(JSON.stringify(await hears())).toContain("My own line");
+      expect(await hears()).toEqual({});
+
+      for (const [name, args] of [
+        ["surface_patch", { dsl: 'patch "late" { data /note = "From Claude" }' }],
+        ["surface_open", { dsl: LATE }],
+        ["surface_close", { id: "late" }],
+      ] as const) {
+        takeEdit(broker, making, MINE.replace("My own line", `Mine before ${name}`));
+        const before = drew.length;
+        const refused = await call(name, args);
+        expect(refused.isError).toBe(true);
+        expect(refused.text).toContain(`Mine before ${name}`);
+        expect([drew.length, broker.snapshot().length]).toEqual([before, 1]);
+        // It has yours now, so it goes on.
+        expect((await call(name, args)).isError).toBe(false);
+      }
+
+      // Data that is too long to say stays out, and a source that is waits for the tool.
+      await call("surface_open", { dsl: LATE, data: week });
+      takeEdit(broker, making, MINE.replace("Friday does", "x".repeat(60_000)));
+      expect(JSON.stringify(await hears())).toMatch(/^.{0,1000}Its \$data is too long to show here.{0,1000}$/);
+      takeEdit(broker, making, MINE.replace("My own line", "y".repeat(10_000)));
+      expect(await hears()).toEqual({});
+      const long = await call("surface_patch", { dsl: 'patch "late" { data /n = 1 }' });
+      expect(long.text).toContain("y".repeat(10_000));
+    });
+
+    it("tells each agent that works on the draft of your change, and takes that back with a rewind", async () => {
+      const broker = new SurfaceBroker({ onChunk: () => undefined });
+      const { drew, making } = hearing();
+      const askerFor = (toolUseId: string | undefined) =>
+        toolUseId === "by-worker" ? ({ kind: "subagent", id: "t1" } as const) : ({ kind: "main" } as const);
+      const call = await connectTools(broker, { making, askerFor });
+      const patch = { dsl: 'patch "late" { data /n = 1 }' };
+      broker.checkpoint("before");
+      await call("surface_open", { dsl: LATE, data: week });
+      broker.checkpoint("first");
+      takeEdit(broker, making, MINE.replace('"late"', '"weeks"'));
+      takeEdit(broker, making, MINE);
+      broker.checkpoint("second");
+      const worker = { "claudecode/toolUseId": "by-worker" };
+      expect((await call("surface_patch", patch, worker)).text).toContain("My own line");
+      expect((await call("surface_patch", patch)).text).toContain("My own line");
+      expect((await call("surface_patch", patch)).isError).toBe(false);
+      // A stage kept for a restart has who knows of it too.
+      const resumed = new SurfaceBroker({ onChunk: () => undefined });
+      resumed.reopen(broker.stage());
+      expect(resumed.editedSince("late")).toBe(false);
+
+      broker.close("late");
+      broker.rewindTo("second", new Map());
+      draftBack(broker, making);
+      expect((await call("surface_patch", patch)).text).toContain("My own line");
+      // Before your change there is none to tell of, also where the surface had another id since.
+      takeEdit(broker, making, MINE.replace('"late"', '"weeks"'));
+      broker.close("weeks");
+      broker.rewindTo("first", new Map());
+      draftBack(broker, making);
+      expect(making.surface).toBe("late");
+      expect(drew.at(-1)).toContain("Wednesday stands out");
+      expect((await call("surface_patch", patch)).isError).toBe(false);
+      // And before the draft was drawn, Claude draws it anew and goes on.
+      broker.close("late");
+      broker.rewindTo("before", new Map());
+      draftBack(broker, making);
+      await call("surface_open", { dsl: LATE, data: week });
+      expect((await call("surface_patch", patch)).isError).toBe(false);
     });
 
     it("tells Claude what the session is for, and gives any other session neither the words nor the tool", async () => {

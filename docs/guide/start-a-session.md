@@ -302,7 +302,9 @@ without them. Tick **Remember for this folder** to skip the card next time; it a
 settings change ([decision 0011](../decisions/0011-remembered-trust.md)). In a worktree MoonVane made, the box says
 **Remember for shop-web and its worktrees**: it holds for the repository's own folder and every worktree of it with the
 same settings, and a card that is up in one of those closes. Settings › Permissions lists the folders
-you trust, with Forget. Reopening or continuing a session from History asks the same way.
+you trust, with Forget. Reopening or continuing a session from History asks the same way. The first template you save to
+a folder you had MoonVane remember doesn't make it ask again; any other change to its settings does
+([decision 2933](../decisions/2933-trust-holds-over-the-first-template-moonvane-saves.md)).
 
 A session you trusted a folder in keeps that answer without the box too: when MoonVane or the session restarts, it asks
 again only if the folder's settings changed ([decision 2420](../decisions/2420-a-session-keeps-its-trust.md)).

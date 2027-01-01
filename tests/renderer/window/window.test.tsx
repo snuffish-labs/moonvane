@@ -162,6 +162,7 @@ function win(
       ways={{ back: false, forward: false }}
       onSideButton={() => () => undefined}
       onNew={onNew}
+      onLibrary={vi.fn()}
       onShortcuts={onShortcuts}
       onPalette={onPalette}
       onRename={onRename}
@@ -222,6 +223,7 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
       ways={{ back: false, forward: false }}
       onSideButton={() => () => undefined}
       onNew={vi.fn()}
+      onLibrary={vi.fn()}
       onShortcuts={vi.fn()}
       onPalette={vi.fn()}
       onRename={vi.fn()}
@@ -864,6 +866,7 @@ describe("the window", () => {
       ways: { back: false, forward: false },
       onSideButton: () => () => undefined,
       onNew: vi.fn(),
+      onLibrary: vi.fn(),
       onShortcuts: vi.fn(),
       onPalette: vi.fn(),
       onRename: vi.fn(),
@@ -1667,6 +1670,7 @@ describe("the Space leader", () => {
         ways={{ back: false, forward: false }}
         onSideButton={() => () => undefined}
         onNew={vi.fn()}
+        onLibrary={vi.fn()}
         onPalette={vi.fn()}
         onRename={vi.fn()}
         onMarkDone={vi.fn()}
@@ -1992,6 +1996,7 @@ describe("hints", () => {
         ways={{ back: false, forward: false }}
         onSideButton={() => () => undefined}
         onNew={vi.fn()}
+        onLibrary={vi.fn()}
         onShortcuts={vi.fn()}
         onPalette={vi.fn()}
         onRename={vi.fn()}
@@ -2238,6 +2243,7 @@ describe("the command line", () => {
         ways={{ back: false, forward: false }}
         onSideButton={() => () => undefined}
         onNew={vi.fn()}
+        onLibrary={vi.fn()}
         onTour={vi.fn()}
         onSetup={vi.fn()}
         tourCrumb=""
@@ -4350,6 +4356,7 @@ describe("window-wide folder drop", () => {
           ways={{ back: false, forward: false }}
           onSideButton={() => () => undefined}
           onNew={vi.fn()}
+          onLibrary={vi.fn()}
           onShortcuts={vi.fn()}
           onPalette={vi.fn()}
           onRename={vi.fn()}

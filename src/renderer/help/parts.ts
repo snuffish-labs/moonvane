@@ -439,8 +439,8 @@ export const PARTS = {
   "chat.templates": {
     title: "Your templates",
     says: "The surfaces you kept as templates, the project's and your own. Use one to have Claude fill it in.",
-    page: FIND,
-    heading: "Use a decision or surface again",
+    page: "guide/keep-surface-templates",
+    heading: "Use a template in a session",
   },
   "chat.aside": {
     title: "Questions on the side",

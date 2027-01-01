@@ -28,6 +28,7 @@ it("lists the server's sessions, hears them and answers them", async () => {
     repositories: null,
     since: null,
     limits: null,
+    trusted: [],
     sessions: [],
   };
   expect(sessions.state).toEqual({ ...state, reached: false });
@@ -126,6 +127,10 @@ it("has the server do what Settings asks, and say how it is", async () => {
   expect(about?.accounts).toEqual({ ...accounts, claude: { state: "out" } });
   await sessions.asks({ word: "limits", limits: { hours: null } });
   expect(sessions.state?.limits).toEqual({ atOnce: 3, hours: null, plan: 80 });
+  at.runs[0]?.say({ type: "trust", cwd: "worktrees-of/repos/acme/api", fingerprint: "f", remember: true });
+  await soon(() => expect(sessions.state?.trusted).toEqual(["acme/api"]));
+  await sessions.asks({ word: "forget", repository: "acme/api" });
+  expect(sessions.state?.trusted).toEqual([]);
   await sessions.asks({ word: "pause" });
   // The news of it came before the answer.
   expect(sessions.state?.paused).toBe(true);

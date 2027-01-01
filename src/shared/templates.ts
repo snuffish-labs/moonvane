@@ -45,6 +45,23 @@ export type ProjectShelf = {
   problems: string[];
 };
 
+/**
+ * The shelf of a worktree MoonVane made, for a session there. It is read by the worktree's own trust, which you gave for
+ * its repository, and lists everything the worktree has.
+ */
+export type WorktreeShelf = ProjectShelf & {
+  /** The same folder in the checkout the worktree was made from, whose shelf is among the projects'. */
+  repository: string;
+  /** That checkout, which the window names the session by. */
+  checkout: string;
+  /** The branch checked out in the worktree; null on none. */
+  branch: string | null;
+  /** The files of the templates that the repository's folder has the same. */
+  shared: string[];
+  /** The files the branch left as they were, and that the repository's folder has otherwise now, or deleted. */
+  behind: string[];
+};
+
 export type Shelves = {
   /** Your own templates, which every session is told of. */
   own: Template[];
@@ -52,6 +69,10 @@ export type Shelves = {
   ownProblem: string | null;
   /** The shelf of each project you worked in, newest first. */
   projects: ProjectShelf[];
+  /** There is a template draft, or the drafts can't be read, which the Library says; absent while there is none. */
+  hasDrafts?: true;
+  /** The shelf of the worktree the list was asked for; absent for any other folder, and where none was named. */
+  worktree?: WorktreeShelf;
 };
 
 /**
@@ -62,9 +83,18 @@ export type Shelves = {
 export type TemplateDraft = {
   /** What main names it by. */
   id: string;
-  /** What you first said you wanted, in your words. */
+  /** What you first said you wanted, in your words; empty for a change to a template that no talk began on yet. */
   asked: string;
-  /** The title of the surface drawn so far; null with nothing drawn, or with a drawing that can't be read. */
+  /** The folder its talk with Claude is in; null before it has one. */
+  folder: string | null;
+  /** The template it changes, and is saved in place of; null for a draft of a new one. */
+  of: TemplateRef | null;
+  /** It changes a template and holds just what that had: nothing was changed or asked in it yet. */
+  untouched: boolean;
+  /**
+   * The title of the surface drawn so far, or what the template it changes is called; null with nothing drawn, or with a
+   * drawing that can't be read.
+   */
   title: string | null;
   /** Whether anything is drawn yet. */
   drawn: boolean;
@@ -75,11 +105,17 @@ export type TemplateDraft = {
    * file can't be read; null for one that is fine, and for one with nothing drawn.
    */
   problem: Template["problem"];
+  /**
+   * The text of its kit's `macros.kdl`, which a change to a project's template may use. Null for any other draft,
+   * without macros, and for a kit that isn't read.
+   */
+  macros: string | null;
 };
 
 /**
  * What is drawn in a template draft: the source of the surface so far, empty before the first one, and the data
  * Claude named to try it with, three sets at most. The first is the data it was drawn with, which its source holds:
- * `shown` is Claude's name for that, null before it named any. `others` are the sets beside it.
+ * `shown` is Claude's name for that, null before it named any. `others` are the sets beside it. `mine` says that you
+ * wrote the source yourself since Claude last drew.
  */
-export type DraftDrawn = { dsl: string; shown: string | null; others: TemplateExample[] };
+export type DraftDrawn = { dsl: string; shown: string | null; others: TemplateExample[]; mine: boolean };

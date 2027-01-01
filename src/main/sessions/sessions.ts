@@ -4,7 +4,7 @@ import { type Again, heardOf, isFinished, notAgain } from "./done-again.js";
 // stopped and restarted here. Owns the single-parse `HostMsg` seam and stale-child guard; no Electron import, so tests
 // drive it directly.
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename } from "node:path";
@@ -514,6 +514,11 @@ export type SessionEvents = {
    * nothing for a folder that MoonVane didn't make.
    */
   makeAgain?(id: string, cwd: string, branch: string): Promise<void>;
+  /**
+   * The source you wrote in the template draft `makes` since its session in `cwd` last drew it, as that one can read
+   * it; null when there is none.
+   */
+  yourSource?(makes: string, cwd: string): string | null;
   /** What a session gets to know right before its brief; null for nothing. */
   beforeBrief?(id: string): string | null;
   /**
@@ -553,6 +558,8 @@ type Entry = {
   head: string | null;
   /** The branch's news on its way: being read (null), or sent and not yet with Claude Code. */
   telling: { news: BranchNews | null } | null;
+  /** Your last change to the source of the template draft it makes that this start of it was told; null before one. */
+  draftEdit: string | null;
   /** The sync whose branch was last asked about, so a failure waits for the next one. */
   asked: string | null;
   /** The sync that was last asked how its pull request ended. */
@@ -872,6 +879,10 @@ function notReady(id: string, stopped: boolean, stderr: string, code: number): E
 
 const bySchedule = (schedule: string | undefined) => schedule !== undefined && { schedule };
 const bySkill = (skill: SkillRun | undefined) => skill && { skill };
+/** Whether `msg` is a draft that the session drew before it had what you changed in its source since. */
+const isOldDraft = ({ draftEdit }: Entry, msg: HostMsg) =>
+  msg.type === "template-draft" && draftEdit !== null && msg.edit !== draftEdit;
+
 const byDraft = (makes: string | undefined) => makes !== undefined && { makes };
 const withComments = (comments: SentComment[] | undefined) => comments && { comments };
 const withReviews = (reviews: OwnReview[] | undefined) => reviews && { reviews };
@@ -1466,6 +1477,7 @@ export class Sessions {
       told: false,
       head,
       telling: null,
+      draftEdit: null,
       asked: null,
       endAsked: null,
       turning: false,
@@ -2278,15 +2290,21 @@ export class Sessions {
 
   /**
    * The session in which you and Claude make the template draft `makes`: the open one, as `making` has it, else a new
-   * one in `cwd` that goes on with the Claude Code session `resume`, or that gets `asked` as your first message.
+   * one in `cwd`, called `title`, that goes on with the Claude Code session `resume`, or that gets `asked` as your
+   * first message, or with null waits for one.
    * Resolves and rejects as `start` does.
    */
-  startMaking(cwd: string, makes: string, talk: { asked: string } | { resume: string }): Promise<string> {
+  startMaking(
+    cwd: string,
+    makes: string,
+    title: string,
+    talk: { asked: string | null } | { resume: string },
+  ): Promise<string> {
     // Looked for and listed in one go: asked for twice at once, it is still one session.
     const open = this.maker(makes);
     if (open) return this.again(open);
-    const from = "resume" in talk ? { resume: talk.resume } : { firstMessage: talk.asked };
-    return this.begin({ ...FRESH, cwd, title: "New template", ...from, makes }, null);
+    const from = "resume" in talk ? { resume: talk.resume } : talk.asked !== null && { firstMessage: talk.asked };
+    return this.begin({ ...FRESH, cwd, title, ...from, makes }, null);
   }
 
   /**
@@ -2303,6 +2321,23 @@ export class Sessions {
     // failed has nothing to hear.
     if (!tell()) entry.ready.then(tell, () => undefined);
     this.changed();
+  }
+
+  /**
+   * You changed the source of the template draft `makes`: its session draws that, and Claude goes on from it. One that
+   * doesn't run gets it with its next start.
+   */
+  draftEdited(makes: string): void {
+    const entry = this.maker(makes);
+    if (entry?.info.state !== "running") return;
+    const source = this.events.yourSource?.(makes, entry.info.cwd) ?? null;
+    if (source !== null) this.tellDraft(entry, source);
+  }
+
+  /** From here on, what the session says it drew before it has this is older than what you wrote, and not kept. */
+  private tellDraft(entry: Entry, dsl: string): void {
+    const edit = randomUUID();
+    if (this.send(entry.info.id, { type: "template-draft-edited", dsl, edit })) entry.draftEdit = edit;
   }
 
   /** Ends a session's process; it stays in the list as stopped. Resolves once the process has exited. */
@@ -2379,6 +2414,10 @@ export class Sessions {
   }
 
   private tellAtStart(entry: Entry): void {
+    const { makes, cwd } = entry.info;
+    const source = makes === undefined ? null : this.events.yourSource?.(makes, cwd);
+    // You may have changed it while no session ran, and its stage is as Claude left it. A talk begins with it anyway.
+    if (source && !entry.firstMessage?.includes(source.trimEnd())) this.tellDraft(entry, source);
     this.tellStart(entry);
     // Kept until it runs: the start that a move ends with can fail, and you then start it again.
     if (!entry.onArrival) return;
@@ -2504,6 +2543,7 @@ export class Sessions {
     const { readingPush: _reading, asked: _asked, worktreeOf: _of, wentOn: _went, ...info } = before;
     const { id, cwd } = info;
     entry.stopping = false;
+    entry.draftEdit = null;
     entry.telling = null;
     entry.asked = null;
     entry.turning = false;
@@ -2752,6 +2792,7 @@ export class Sessions {
       this.events.badMessage?.(id, data);
       return;
     }
+    if (isOldDraft(entry, msg)) return;
     // A change too, though the list looks the same: main saves which Claude Code session to resume.
     if (msg.type === "session" && msg.id !== entry.resume) {
       entry.resume = msg.id;

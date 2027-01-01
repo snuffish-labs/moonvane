@@ -367,13 +367,13 @@ export const ON_THE_STAGE: FeatureGroup = {
         "Library, in the sidebar. Whole Library on the stage's Templates tab, All in the Library under New session's message box and Open the Library in Settings › Surfaces go there too.",
       keys: "{window.library} · {library.view} list or pictures · {library.find} search · {library.rename} rename · {library.delete} delete · ↵ use in a new session · ⌘↵ use in the last session",
       shortcuts: [
-        "Everywhere: Show the Library, where your surface templates are",
+        "Everywhere: Show the Library, where your surface templates are; from the session that makes a template, that draft's view there",
         "Everywhere: Show the templates as a list or as pictures, in the Library",
         "Everywhere: Go to the search field, in the Library",
         "Everywhere: Rename the picked template, in the Library",
-        "Everywhere: Move the picked template to the trash, in the Library",
-        "Everywhere: Use the picked template in a new session, in the Library",
-        "Everywhere: Use the picked template in the last session, in the Library",
+        "Everywhere: Move the picked template or draft to the trash, in the Library",
+        "Everywhere: Use the picked template in a new session, or open the picked draft as a view, in the Library",
+        "Everywhere: Use the picked template in the last session, or open the picked draft as a session, in the Library; ask Claude while you make one",
         "Everywhere: Go to the picture before or after, or from the list into the template's panel and back, in the Library; ← and → too",
       ],
       ...{ commands: ["library"], line: ["library"], views: ["library"] },
@@ -395,6 +395,80 @@ export const ON_THE_STAGE: FeatureGroup = {
             says: "{library.find} goes to the search, which reads the names and what each is for.",
             does: [{ press: "{library.find}" }, { write: "doorstep" }],
             shows: { gone: "Slowest pages" },
+          },
+        ],
+      },
+    },
+    {
+      id: "make-a-template",
+      name: "Make a template",
+      does: "Makes a surface template in a talk with Claude, from a sentence on what it should show. You see it drawn, try it with other data and can change its source. It is a draft until you name and save it, kept as you go on the Library's Drafts shelf. The view and the draft's session show the same draft and talk, and Start over begins another.",
+      wayIn:
+        "New template, in the Library; “make a template” in {window.palette}. Your drafts are under Drafts there, and a right-click on one opens, saves or deletes it.",
+      keys: "⌘↵ ask Claude · {library.save} name and save · Esc finish later · {window.library} from the draft's session to the view",
+      shortcuts: [
+        "Everywhere: Name and save the picked draft, or the template you are making or changing, in the Library or in its session",
+      ],
+      commands: ["new-template"],
+      place: "library",
+      demonstration: {
+        from: "a template to make",
+        steps: [
+          {
+            says: "{window.library} opens the Library, which has New template beside its shelves.",
+            does: [{ press: "{window.library}" }],
+            shows: "New template",
+          },
+          {
+            says: "Say what the template should show. It is a draft from here on, kept also when you leave.",
+            does: [{ click: "New template" }, { write: "A week's late orders, as bars a day" }],
+            shows: "Nothing is drawn yet",
+          },
+          {
+            says: "⌘↵ asks Claude, in a session that works in the folder the line names.",
+            does: [{ press: "⌘↵" }],
+            shows: "Show as a session",
+          },
+          {
+            says: "Claude draws it with example data. Say what to change, or go to Source and change it yourself.",
+            does: [{ happens: "Claude draws the draft" }],
+            shows: "Orders a day",
+          },
+          {
+            says: "{library.save} asks for its name, when to use it and its shelf.",
+            does: [{ press: "{library.save}" }],
+            shows: "When to use it",
+          },
+        ],
+      },
+    },
+    {
+      id: "change-a-template",
+      name: "Change a template",
+      does: "Opens a template you kept as a draft: change its source beside its picture, with a mistake named on its line, or ask Claude to change it. Save puts it in the template's place, and what that held goes to the system's trash. Until then the template stays as it was, and the change waits in the Library's Drafts.",
+      wayIn:
+        "Edit, beside a template in the Library, or with a right-click on it there. More, on a card of the stage's Templates tab, has it too.",
+      keys: "{library.edit} · {library.save} save · ⌘↵ ask Claude · Esc finish later",
+      needs: "A template you kept, of a project or your own.",
+      shortcuts: ["Everywhere: Change the picked template, in the Library"],
+      place: "library",
+      demonstration: {
+        from: "templates you kept",
+        steps: [
+          {
+            says: "{window.library} opens the Library, with the picked template whole beside the list.",
+            does: [{ press: "{window.library}" }],
+            shows: "How it looks, with example numbers",
+          },
+          {
+            says: "{library.edit} opens it to change: its source at the left, and its picture, which follows what you type.",
+            does: [{ press: "{library.edit}" }],
+            shows: "Finish later",
+          },
+          {
+            says: "Steps says what is settled of it. Change at a line's end goes to where you change that.",
+            does: [{ click: "Steps" }],
+            shows: "Name and shelf",
           },
         ],
       },

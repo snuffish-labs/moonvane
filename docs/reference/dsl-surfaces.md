@@ -378,7 +378,9 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
   lines; a taken file name gets a number. The name starts as the surface's title. With *Leave out its data* on, as it
   is from the start, the source is saved without its `# $data:` line, so the template has the layout and its bindings,
   and no case's content. New sessions list the template. A folder's first template changes what its project settings
-  load, so the trust card asks about it once more.
+  load. The trust you had MoonVane remember there holds on over that save, unless something else changed meanwhile
+  ([decision 2933](../decisions/2933-trust-holds-over-the-first-template-moonvane-saves.md)); in any other folder the
+  next session asks.
 - **Updating a template.** When the shelf lists a template of the same name, the sheet asks whether to update it or
   keep both. An update moves the old file to the system's trash (`templates.remove`) and then saves the new one, so the
   old content can be put back; a template Claude wasn't told of stays that way (`templates.tell`). If the save fails

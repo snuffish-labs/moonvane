@@ -36,28 +36,29 @@ function pictured(source: string): Pictured {
   }
 }
 
-/** The picture of the template at `at`, read when it is first shown and again when its file `changed`. */
+/** The picture of the template at `at`, read when it is first shown, and again when its file `changed` or its kit's `macros` did. */
 export function TemplatePicture(props: {
   read: TemplatesBridge["read"];
   at: TemplateRef;
   changed: number;
+  macros: string | undefined;
   size: "card" | "tile";
 }) {
-  const { read, at, changed, size } = props;
+  const { read, at, changed, macros, size } = props;
   const [source, setSource] = useState<string | Error | null>(null);
   const { shelf, file } = at;
   const folder = at.shelf === "project" ? at.folder : null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `changed` is when the file last changed, which is when to read it again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a change of the file or of its kit's macros is when to read it again.
   useEffect(() => {
     let shown = true;
-    read(folder === null ? { shelf: "own", file } : { shelf: "project", folder, file }).then(
+    read(folder === null ? { shelf: "own", file } : { shelf: "project", folder, file }, true).then(
       (text) => shown && setSource(text),
       (err: unknown) => shown && setSource(new Error(errorText(err))),
     );
     return () => {
       shown = false;
     };
-  }, [read, shelf, folder, file, changed]);
+  }, [read, shelf, folder, file, changed, macros]);
   const picture = useMemo<Pictured | null>(() => {
     if (source === null) return null;
     return source instanceof Error ? { why: `No picture: ${source.message}` } : pictured(source);
