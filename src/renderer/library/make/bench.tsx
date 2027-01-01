@@ -110,7 +110,8 @@ const Failed = ({ text }: { text: string | null }) =>
 
 /** What there is to say of the source, whichever side shows. */
 export function SourceSays({ bench }: { bench: Bench }) {
-  const { failed, source, mistakes } = bench;
+  const { draft, failed, source, mistakes } = bench;
+  const { unkept } = draft;
   const { over } = source;
   const [first] = mistakes;
   return (
@@ -118,12 +119,13 @@ export function SourceSays({ bench }: { bench: Bench }) {
       <Failed text={failed} />
       {first && (
         <p className="kd-library-note" role="status">
-          {bench.draft.of
+          {draft.of
             ? `Save waits until line ${first.line} is right. Until then the template on its shelf stays as it was.`
             : `Name and save waits until line ${first.line} is right.`}
         </p>
       )}
       <Failed text={source.error} />
+      <Failed text={unkept && `Couldn't keep what Claude drew in the draft: ${unkept}`} />
       {over !== null && (
         <div className="kd-make-folder" role="status">
           <p>Claude drew this in place of your source, which had a mistake.</p>

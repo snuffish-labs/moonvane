@@ -86,6 +86,7 @@ it("keeps a draft from the first sentence, with no name and no shelf, and has it
       problem: null,
       macros: null,
       folder: null,
+      unkept: null,
     },
   ]);
   expect(await s.ask("template-drafts:read", id)).toEqual({
@@ -289,6 +290,26 @@ it("keeps what its session says of a draft, in place of what it had of that, and
   const next = LATE.replace("Week 12", "Week 13");
   await after.keep(id, { dsl: next });
   expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: next, ...sets, mine: false });
+});
+
+it("lists a draft with why what Claude drew last couldn't be kept, until it keeps a drawing again", async () => {
+  const s = served();
+  const id = await s.start("Which weeks did orders run late?");
+  const other = await s.start("How does an order ship?");
+  const unkept = async () => Object.fromEntries((await s.list()).map((d) => [d.id, d.unkept]));
+  // A folder is in the way where the draft is written before its rename, which stops root too.
+  const inTheWay = join(s.dir, `${id}.json.tmp`);
+  mkdirSync(inTheWay);
+  s.changed.mockClear();
+  await expect(s.keep(id, { dsl: LATE })).rejects.toThrow("EISDIR");
+  expect(s.changed).toHaveBeenCalledTimes(1);
+  expect(await unkept()).toEqual({ [id]: expect.stringContaining("EISDIR"), [other]: null });
+  rmSync(inTheWay, { recursive: true });
+  // What else its session says doesn't bring the drawing back.
+  await s.keep(id, { talk: { cwd: "/work/shop-web", session: null } });
+  expect((await unkept())[id]).toContain("EISDIR");
+  await s.keep(id, { dsl: LATE });
+  expect(await unkept()).toEqual({ [id]: null, [other]: null });
 });
 
 it("leaves a draft's file as it is when its session says again what it holds", async () => {

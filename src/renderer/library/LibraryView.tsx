@@ -242,7 +242,8 @@ function Head(props: {
           {tabs.map((t) => (
             // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
             <label key={t.tab} className="kd-tab" title={t.title}>
-              <Radio value={t.tab} className="kd-sr-only" />
+              {/* While you make a template its tab is picked already, and then leads back to the shelf. */}
+              <Radio value={t.tab} className="kd-sr-only" onClick={() => t.tab === shelf && onShelf(t.tab)} />
               {t.label}
             </label>
           ))}
@@ -1012,7 +1013,11 @@ export function LibraryView(props: LibraryProps) {
   const onPicked = (picked: string) => onAt((was) => (was.picked === picked ? was : { ...was, picked }));
   // Both show the shelves again: what you were making is kept in Drafts.
   const search = (to: string) => onAt((was) => ({ ...was, query: to, making: null }));
-  const onShelf = (to: ShelfTab) => onAt((was) => ({ ...was, shelf: to, making: null }));
+  const onShelf = (to: ShelfTab) =>
+    onAt((was) => {
+      const picked = (to === "drafts" && was.making?.draft) || was.picked;
+      return { ...was, shelf: to, picked, making: null };
+    });
   const clear = () => {
     search("");
     toPicked();

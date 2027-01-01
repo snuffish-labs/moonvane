@@ -39,6 +39,7 @@ const blank = (): Drafts[number] => ({
     title: null,
     drawn: false,
     problem: null,
+    unkept: null,
     changed: NOW,
   },
   ...{ dsl: "", shown: null, others: [], mine: false },
@@ -157,6 +158,15 @@ describe("the stage of a session that makes a template", () => {
     fireEvent.click(radio("Source"));
     writes(LATE_DRAFT.replace("text $data.note", "text $data.late"));
     await waitFor(async () => expect((await drafts.read(LATE_ID)).dsl).toContain("text $data.late"));
+  });
+
+  it("says when what Claude drew can't be kept in the draft", async () => {
+    const [late] = shopDrafts(NOW);
+    if (!late) throw new Error("The example has no drafts");
+    await open({ draws: LATE_DRAFT, drafts: [{ ...late, unkept: "No space left on the disk" }] });
+    expect(within(stage()).getByRole("alert").textContent).toBe(
+      "Couldn't keep what Claude drew in the draft: No space left on the disk",
+    );
   });
 
   it("waits with Name and save while the source has a mistake, and asks Claude to put it right", async () => {

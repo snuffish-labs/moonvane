@@ -38,6 +38,7 @@ export const shopDrafts = (now: number): NonNullable<BridgeData["templateDrafts"
       drawn: true,
       changed: now - 2 * MIN,
       problem: null,
+      unkept: null,
     },
     ...{ dsl: LATE_DRAFT, shown: "Last week" },
     mine: false,
@@ -55,7 +56,7 @@ export const shopDrafts = (now: number): NonNullable<BridgeData["templateDrafts"
       asked: "Refund reasons\nWhy orders come back, the most common first.",
     },
     ...{ of: null, untouched: false, folder: null, title: null, drawn: false, changed: now - 3 * DAY, problem: null },
-    ...{ dsl: "", shown: null, others: [], mine: false },
+    ...{ unkept: null, dsl: "", shown: null, others: [], mine: false },
   },
 ];
 
