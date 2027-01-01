@@ -829,7 +829,7 @@ describe("what Azure DevOps refused of a pull request", () => {
     };
     const pulls = { review: async () => null, own: async () => null, onChange, ...calls };
     await open({ sessions: [] }, { pulls, ...more });
-    await click(/^Pull requests/, sidebar());
+    await click(/^Pulls/, sidebar());
     // The view's code loads as it first opens.
     const opens = { name: group === "yours" ? /^Work through comments/ : /^Start review/ };
     fireEvent.click(await screen.findByRole("button", opens, { timeout: 4_000 }));
@@ -952,7 +952,7 @@ describe("going from one view to another", () => {
     // Its Review tab is no other place in the workspace.
     await press("R", { ctrlKey: true, shiftKey: true });
     await press("R", { ctrlKey: true, shiftKey: true });
-    await show(/^Pull requests/);
+    await show(/^Pulls/);
     await act(async () => void fireEvent.click(row("Session b")));
     expect(activate.mock.calls).toEqual([["a"], ["b"], ["b"]]);
     activate.mockRejectedValueOnce(new Error("No session a in a workspace"));
@@ -968,18 +968,18 @@ describe("going from one view to another", () => {
       return () => undefined;
     };
     await open({ sessions: two }, { pulls: { ...noSession, onChange } });
-    await show(/^Pull requests/);
+    await show(/^Pulls/);
     await clickLate(/^Start review/);
     const review = () => screen.findByRole("region", { name: "Review !7" });
     await review();
     await act(async () => void fireEvent.click(row("Session b")));
     expect(screen.queryByRole("region", { name: "Review !7" })).toBeNull();
-    await show(/^Pull requests/);
+    await show(/^Pulls/);
     await review();
     await act(async () => void fireEvent.click(row("Session b")));
     await act(async () => push({ ...inbox("waiting"), pulls: [] } as Inbox));
     await act(async () => push(inbox("waiting")));
-    await show(/^Pull requests/);
+    await show(/^Pulls/);
     await screen.findByRole("button", { name: /^Start review/ });
   });
 
@@ -1028,7 +1028,7 @@ describe("going from one view to another", () => {
     await open({ sessions: two }, { pulls: { review, onChange } });
     await run("Retry the payment");
     await waitFor(() => expect(front()).toBe("Session b"));
-    await show(/^Pull requests/);
+    await show(/^Pulls/);
     await screen.findByRole("button", { name: /^Start review/ });
     review.mockResolvedValue(null);
     await run("Retry the payment");
@@ -1043,7 +1043,7 @@ describe("going from one view to another", () => {
     };
     const its = info("c", { own, cwd: "/profile/pull-clones/contoso/2c3e59ac-fix-7" });
     await open({ sessions: [...two, its] }, { pulls: { own: async () => "c", onChange } });
-    await show(/^Pull requests/);
+    await show(/^Pulls/);
     await clickLate(/^Start review/);
     await screen.findByRole("region", { name: "Review !7" });
     await show(/^Needs you/);
@@ -1249,7 +1249,7 @@ describe("going from one view to another", () => {
       localStorage.setItem("kladler.pullDrafts", JSON.stringify({ "contoso/r/7": [draft] }));
       const post = vi.fn(async () => ({ posted: 1, settled: 0, error: null, unsure: false }));
       const { start, sync } = await launch([...two, inSession], "waiting", { post });
-      await show(/^Pull requests/);
+      await show(/^Pulls/);
       await clickLate(/^Start review/);
       await reviewShown();
       await waitFor(() => expect(front()).toMatch(/^!7/));
@@ -1365,7 +1365,7 @@ describe("going from one view to another", () => {
       await sync();
       expect(start).not.toHaveBeenCalled();
       expect(front()).toBe("Session b");
-      await show(/^Pull requests/);
+      await show(/^Pulls/);
       await waitFor(() => expect(start).toHaveBeenCalledOnce());
     });
   });
@@ -4301,7 +4301,7 @@ describe("a session on your own server", () => {
 
 it("opens Settings on Accounts when Open Settings is pressed in signed-out Pull requests", async () => {
   await open({ inbox: { state: "signed-out" } });
-  await click(/^Pull requests/, sidebar());
+  await click(/^Pulls/, sidebar());
   await clickLate(/^Open Settings/);
   const crumb = await screen.findByRole("navigation", { name: "Where you are" });
   await waitFor(() => expect(crumb.textContent).toBe("Settings/Accounts"));

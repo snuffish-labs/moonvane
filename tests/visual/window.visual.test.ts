@@ -1511,7 +1511,10 @@ describe("the session of your own pull request", () => {
       } satisfies BridgeData);
       await page.goto(url);
       await page.locator(".kd-sidebar .kd-session").first().waitFor();
-      await page.locator(".kd-sidebar-entry", { hasText: "Pull requests" }).click();
+      await page
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^Pulls/ })
+        .click();
       const author = page.getByRole("region", { name: "Your PR !1507" });
       const rows = page.locator(".kd-sidebar .kd-session");
       await page.getByRole("button", { name: /^Work through comments/ }).click();
@@ -1554,7 +1557,10 @@ describe("the session of your own pull request", () => {
       await page.getByRole("button", { name: "Pull request", exact: true }).waitFor();
       expect(await author.count()).toBe(0);
       // Read as a reviewer would, it asks the same session (⌘L).
-      await page.locator(".kd-sidebar-entry", { hasText: "Pull requests" }).click();
+      await page
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^Pulls/ })
+        .click();
       await page.getByRole("button", { name: /^Start review/ }).click();
       const review = page.getByRole("region", { name: "Review !1507", exact: true });
       await review.getByRole("tab", { name: /^Files/ }).click();
@@ -1648,7 +1654,10 @@ describe("the session of your own pull request", () => {
       await row("!1507").click();
       await current.getByText("Could support roles see this?").waitFor();
       // A review you left for the chat comes back as it was, not the author view.
-      await page.locator(".kd-sidebar-entry", { hasText: "Pull requests" }).click();
+      await page
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^Pulls/ })
+        .click();
       await page.getByRole("button", { name: /^Start review/ }).click();
       const review = page.getByRole("region", { name: "Review !1507", exact: true });
       await review.waitFor();
