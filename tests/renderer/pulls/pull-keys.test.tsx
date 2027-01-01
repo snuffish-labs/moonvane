@@ -364,6 +364,8 @@ describe.each(NEW_KEYS)("a pull request's review, its keys changed to %s", (key)
           push: refused,
           bringIn: refused,
           setWaiting: refused,
+          markReady: refused,
+          leftHere: refused,
           failedBuilds: [],
           buildsTrouble: () => null,
           fixBuild: refused,

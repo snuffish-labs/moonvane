@@ -45,6 +45,9 @@ const COORDINATOR = '.kd-works-in[aria-label="Works in"]';
 const ITS_QUESTION = `.kd-window-session:has(${COORDINATOR}) .kd-band:not(:has(.kd-proposal-actions))`;
 const CLOUD = '.kd-window-session:has([aria-label="Runs on"])';
 const PULLS = ".kd-pulls";
+/** The dialogs that ask before a merge and before a draft is marked ready, which the same key opens. */
+const MERGE = '.kd-merge:not([aria-label^="Mark"])';
+const READY = '.kd-merge[aria-label^="Mark"]';
 const PULL = ".kd-pull-review";
 /** A review whose pull request is no longer in the inbox. */
 const LEFT = ".kd-pull-missing";
@@ -410,7 +413,8 @@ export const USES: Record<string, readonly Use[]> = {
   "next-to-review": [...press("{pulls.next} · {pulls.sync}", { in: PULLS }), inside(".kd-pulls-sync")],
   "stacked-pull-requests": [inside(".kd-list-row:has(.kd-pull-elbow)")],
   "dependency-updates": [inside(".kd-list-together"), ...press("↵", { at: ".kd-list-together" })],
-  "merge-your-own": [...press("{pulls.merge}", { in: PULLS }), ...click("Merge", PULLS), inside(".kd-merge")],
+  "merge-your-own": [...click("Merge…", PULLS), inside(MERGE), ...press("⌘↵", { in: MERGE })],
+  "mark-a-draft-ready": [...click("Mark ready…", PULLS), inside(READY), ...press("⌘↵", { in: READY })],
   "see-the-push": [...click("See the push")],
   "solve-with-claude": [
     ...press("{pulls.start}", { in: PULLS }),

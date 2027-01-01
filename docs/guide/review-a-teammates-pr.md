@@ -36,7 +36,7 @@ there:
 - **Dependency updates.** What Renovate and Dependabot opened. Those that passed can be reviewed in one go: **Review n
   together** opens the first, and the next one each time you post your vote. Leave a review, and it stops there. An
   update that failed or conflicts says so and is reviewed by itself.
-- **Your drafts.**
+- **Your drafts.** Nobody is asked to review them yet. [Mark one ready](#mark-your-draft-ready) from here.
 
 The sentence on top names the one to review next, how many of your own need you, and, while
 Claude reads them, how far it is. Once it has read them it says about how long the reviews take.
@@ -119,6 +119,21 @@ When something is in the way of one of your own that Claude can work on, pick it
 
 MoonVane shows the pull request's session and tells Claude what to do there. Nothing is pushed or sent: that stays with
 you, as [work through comments on your pull request](work-through-comments-on-your-pr.md) says.
+
+## Mark your draft ready
+
+MoonVane opens your pull requests as drafts. When one is ready for review, press M on it under *Your drafts*, or **Mark
+ready…** in the panel. MoonVane asks first: the dialog says whether the build passed, what is in the way, and who is asked
+for a review. **Mark ready** (⌘↵) sends it, and Esc leaves it a draft.
+
+When a session on this computer works on the branch, the dialog also says whether everything is pushed. Your reviewers
+don't see what isn't.
+
+Azure DevOps asks the reviewers once the pull request is ready. GitHub asks them while it is still a draft, and adds the code
+owners once it is ready, where the repository has any.
+
+The row says *Marked ready* until the next sync. While the list is an old one, as when you are offline, the panel says
+*Mark ready when synced*.
 
 ## Merge your own
 

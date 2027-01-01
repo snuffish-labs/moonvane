@@ -11,7 +11,7 @@ import { narrowTo, useNarrowed } from "../places/narrowed.js";
 import { stepTabs } from "../tabs.js";
 import type { CameFrom } from "../window/came-from.js";
 import { foundIn, wordsOf } from "./find.js";
-import type { NextStep } from "./NextStep.js";
+import type { Step } from "./NextStep.js";
 import { keyOf, type NextGroup, type NextPull } from "./next.js";
 import { canFold, type Folds, foldKey, type Line, linesOf, type Room, unfolded } from "./PullList.js";
 import { inView, readView, repositoriesIn, repositoryOf, sectionsOf, shows, type View, writeView } from "./view.js";
@@ -48,13 +48,13 @@ function findKey(e: KeyboardEvent, finding: boolean): Act | null {
   return finding && e.key === "Escape" && !e.metaKey && !e.ctrlKey ? "clear" : null;
 }
 
-/** What the keys do that the view does; `step` is null while the picked line has no button for its next step. */
+/** What the keys do that the view does; `steps` are the buttons the picked line has for what comes next. */
 type LineActs = {
   review: (pull: InboxPull) => void;
   /** Null while the picked line has no part to leave out: you haven't reviewed it, or nothing was pushed since. */
   whole: (() => void) | null;
   together: (pulls: InboxPull[]) => void;
-  step: Exclude<NextStep, string>;
+  steps: readonly Step[];
 };
 
 /** An open menu, a row's or View's, has keys of its own, and they reach the list too. */
@@ -288,7 +288,8 @@ export function usePullLines(
     if (typing(e.target) || inMenu(e.target)) return;
     const values = TABS.map((t) => t.value);
     if (stepTabs(e, values, tabOn, setTab)) return setMoved((n) => n + 1);
-    const step = { "pulls.merge": null, "pulls.start": null, ...(on.step && { [on.step.shortcut]: "step" as const }) };
+    const stepOn = on.steps.find((s) => isKey(e.nativeEvent, s.shortcut));
+    const step = { "pulls.merge": null, "pulls.start": null, ...(stepOn && { [stepOn.shortcut]: "step" as const }) };
     const act = findKey(e, finding) ?? listKey(e, at, { ...can, ...step, "pulls.whole": on.whole && "whole" });
     if (!act) return;
     e.preventDefault();
@@ -297,7 +298,7 @@ export function usePullLines(
       review: () => at?.pull && on.review(at.pull),
       whole: () => on.whole?.(),
       together: () => at?.together && on.together(at.together),
-      step: () => on.step?.run(),
+      step: () => stepOn?.run(),
     };
     all[act]();
   };

@@ -1,5 +1,5 @@
-// Merging from the list (plan PL12 and GH7, decision 0061): which pull requests have it, and what stands for it on
-// their rows.
+// Merging from the list (plan PL12 and GH7, decision 0061), and marking a draft ready (decision 2915): which pull
+// requests have it, and what stands for it on their rows.
 
 import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import { onGitHub } from "./host.js";
@@ -38,4 +38,21 @@ export function mergeOf(entry: NextPull, inbox: Inbox, sent: readonly string[]):
   if (inbox.state !== "synced" || isOld(pull, inbox) || head === null) return "Merge when synced";
   if (isSent({ ...pull, head }, sent)) return "Merge sent";
   return { ...pull, head };
+}
+
+/** What stands for a draft the host has marked ready, until the list has it so. */
+export const MARKED = "Marked ready" as const;
+
+/**
+ * The same of marking your own draft ready, or `can` when the dialog may ask; null for one that isn't a draft of yours. `marked` (by `keyOf`) has those the
+ * host took, which stay drafts in the list until a sync.
+ */
+export function draftOf(
+  { pull, group }: NextPull,
+  inbox: Inbox,
+  marked: readonly string[],
+): "can" | typeof MARKED | "Mark ready when synced" | null {
+  if (group !== "drafts") return null;
+  if (marked.includes(keyOf(pull))) return MARKED;
+  return inbox.state !== "synced" || isOld(pull, inbox) ? "Mark ready when synced" : "can";
 }

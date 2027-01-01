@@ -2399,6 +2399,10 @@ After a Post, a Push or a change of the tag the class asks for a sync, so the in
 reads the pull request first and sends nothing when the branch has a commit the window didn't show. It sends the merge
 once, then looks for up to ten seconds until Azure DevOps says how it went. The class asks for a sync afterwards.
 
+**Marking a draft ready.** `post.ts` marks your own draft ready for review on either host
+([decision 2915](decisions/2915-a-draft-is-marked-ready-from-the-list.md)), only as you press Mark ready in its dialog. Without
+an answer it reads the pull request again and says what it finds, and the class asks for a sync afterwards.
+
 **Opening a pull request.** `open-pull.ts` opens a draft for a coordinator's session, only as you press Push in this order
 ([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)), and for a cloud session, only as you press Open pull request. It first looks whether one is open from that branch into
 that target, and looks again when Azure DevOps gave no answer, so a second press never opens a second one. The class asks for a

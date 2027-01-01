@@ -151,6 +151,7 @@ import { buildFixWords, fixMessage } from "./pulls/fix-message.js";
 import { bothInboxes, hostOf as hostOfPull, numberOf, onGitHub } from "./pulls/host.js";
 import { keepPage } from "./pulls/keep-page.js";
 import { useUnseen } from "./pulls/late-push.js";
+import { leftHere } from "./pulls/left-here.js";
 import { keyOf, standingOf } from "./pulls/next.js";
 import type { OwnStep } from "./pulls/own-step.js";
 import { asEnter, askedOf, type OpenAt } from "./pulls/place.js";
@@ -2155,7 +2156,7 @@ function yoursActions(
   showNew: (session: string, pull: InboxPull, thread: number | null) => void,
   notice: (text: string) => void,
 ): YoursActions {
-  const { seen, read, reply, fixState, push, bringIn, setWaiting, suggest } = bridge().pulls;
+  const { seen, read, reply, fixState, push, bringIn, setWaiting, suggest, markReady, sessionPull } = bridge().pulls;
   const toSession = async (
     pull: InboxPull,
     what: string,
@@ -2176,7 +2177,13 @@ function yoursActions(
     return id;
   };
   return {
-    ...{ seen, read, reply, fixState, push, bringIn, setWaiting, suggest },
+    ...{ seen, read, reply, fixState, push, bringIn, setWaiting, suggest, markReady },
+    leftHere: (pull) =>
+      leftHere(
+        pull,
+        sessions.map((s) => s.info),
+        sessionPull,
+      ),
     failedBuilds: waitingBuilds(bothBuilds(azure, gitHub)),
     buildsTrouble: (pull) => buildsTrouble(onGitHub(pull) ? waitsOnGitHub(gitHub).builds : azure),
     fix: (pull, thread, oneLine) => toSession(pull, "comment", () => fixMessage(pull, thread, oneLine), thread.id),

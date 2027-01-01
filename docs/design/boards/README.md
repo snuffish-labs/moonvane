@@ -132,6 +132,11 @@ answer.
 top*, that Snuffish picked from [three](https://claude.ai/artifact/2FGcwbmHTj4ibEbHU33D2V) for
 [#2261](https://github.com/snuffish-labs/moonvane/issues/2261).
 
+`PL-draft` is the list with a draft of yours picked, drawn over the build, and `PL-mark-ready` the dialog that asks before it is
+marked ready, taken from the build that matched its drawing, both on 2027-01-01 after direction 1A, *In Pull requests, asks first*, that Snuffish picked from
+[three](https://claude.ai/artifact/GvZXajpEFyxh5uD1DvjjJ5) for
+[#2657](https://github.com/snuffish-labs/moonvane/issues/2657).
+
 `V-Review` and `CL-review` were taken from the build on 2026-12-26, after D3 of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): Unified or Split in the header, `/` on the filter, and the keys at
 the foot. In a narrow window both open their file list as `F-Narrow-pr` does.

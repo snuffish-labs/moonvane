@@ -173,7 +173,7 @@ more than one press.
 | / | Find a pull request; ↑ and ↓ move among them, ↵ goes to one, Esc clears | `pulls.find` |
 | R | Sync with Azure DevOps now; have Claude read again, on an open pull request whose read failed | `pulls.sync` |
 | S | Have Claude start on what is in the way of your own: a conflict, a failed build or comments | `pulls.start` |
-| M | Merge your own that is ready, once you confirm it | `pulls.merge` |
+| M | Merge your own that is ready, or mark your draft ready for review, once you confirm it | `pulls.merge` |
 | S | See what was pushed after the approval, when Merge asks | `pulls.seePush` |
 | L / H | Open the row or folded group, or close the row, then fold its group | |
 | Esc | Go back to the work item or session whose link led here | |
