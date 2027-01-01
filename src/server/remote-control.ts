@@ -1,8 +1,10 @@
 // `moonvane --remote-control`: MoonVane's sessions on a server, in plain Node. No Electron import here.
 
 import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import { claudePath } from "@moonvane/core/env";
 import { PAGE_ORIGIN } from "../main/app/shell.js";
+import { Tailscale } from "../main/phone/tailscale.js";
 import { whereIs } from "../main/sessions/repository.js";
 import { workLeftIn } from "../main/sessions/work-left.js";
 import { aboutHere } from "./about.js";
@@ -10,7 +12,7 @@ import { accountsHere, signOutHere } from "./accounts.js";
 import { clearHalves, cloneInto, deleteFrom } from "./clones.js";
 import { install, uninstall } from "./install.js";
 import { bridge, LINE_SOCKET } from "./line.js";
-import { canServe, check, commitsAs, logs, remove, setUp, signIn, update } from "./look-after.js";
+import { canServe, check, commitsAs, logs, pair, remove, setUp, signIn, update } from "./look-after.js";
 import { REMOTE_WORDS } from "./remote-words.js";
 import { leftIn, placedIn, placeFor, placesIn } from "./repositories.js";
 import { COMMAND_SOCKET, wordText } from "./words.js";
@@ -25,19 +27,25 @@ const REMOTE_USAGE = [
 const FIRST = 3;
 
 /** Where the service listens and keeps what is its own, as systemd says it. */
-export function serviceOf(env: NodeJS.ProcessEnv, pid: number): { line: number; command: number; folder: string } {
-  if (env.LISTEN_PID !== String(pid) || env.LISTEN_FDS !== "2")
-    throw new Error("systemd starts this, with two sockets that the service's own user can't open.");
+export function serviceOf(
+  env: NodeJS.ProcessEnv,
+  pid: number,
+): { line: number; command: number; phone: number; folder: string } {
+  if (env.LISTEN_PID !== String(pid) || env.LISTEN_FDS !== "3")
+    throw new Error(
+      "systemd starts this, with two sockets that the service's own user can't open, and the phones' port.",
+    );
   if (!env.STATE_DIRECTORY) throw new Error("The service needs a StateDirectory.");
-  return { line: FIRST, command: FIRST + 1, folder: env.STATE_DIRECTORY };
+  return { line: FIRST, command: FIRST + 1, phone: FIRST + 2, folder: env.STATE_DIRECTORY };
 }
 
 async function serve(): Promise<void> {
-  const service = serviceOf(process.env, process.pid);
+  const { phone, ...service } = serviceOf(process.env, process.pid);
   // They are for this process, and its sessions' commands would get them too.
   for (const name of ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"]) delete process.env[name];
   const { serveOnServer } = await import("@moonvane/core/session-host");
   const { reviewsIn } = await import("./reviews.js");
+  const { phonesHere } = await import("./phone.js");
   const places = placesIn(homedir(), service.folder);
   clearHalves(places.folder);
   serveOnServer({
@@ -53,6 +61,13 @@ async function serve(): Promise<void> {
     remove: (ask, working) => deleteFrom(places.folder, ask, working),
     placeFor: (repository, task) => placeFor(repository, task, places),
     reviews: await reviewsIn(service.folder),
+    phones: await phonesHere({
+      state: service.folder,
+      // Beside the command, in the package as in the repository.
+      webDist: join(dirname(dirname(process.argv[1] ?? "")), "dist/renderer"),
+      listens: { fd: phone },
+      tailscale: new Tailscale(),
+    }),
   });
 }
 
@@ -73,6 +88,7 @@ const LOOKS_AFTER: Record<
   setup: [[0], () => setUp(COMMAND_SOCKET)],
   update: [[0], () => update(COMMAND_SOCKET)],
   "sign-in": [[1], ([which = ""]) => signIn(which, COMMAND_SOCKET)],
+  pair: [[0], () => pair(COMMAND_SOCKET)],
   "commits-as": [[2], ([name = "", email = ""]) => commitsAs(name, email)],
   remove: [[0, 1], ([sure]) => remove(sure, COMMAND_SOCKET)],
   // What MoonVane runs here over SSH.

@@ -7,7 +7,14 @@ import { basename } from "node:path";
 import { createInterface } from "node:readline";
 import { MAX_ANSWER } from "../cards/cards.js";
 import { isObject } from "../json-file.js";
-import { type HostMsg, type LatestTurn, PERMISSION_MODES, type PermissionMode, type RateLimit } from "../protocol.js";
+import {
+  type HostMsg,
+  type LatestTurn,
+  type MainMsg,
+  PERMISSION_MODES,
+  type PermissionMode,
+  type RateLimit,
+} from "../protocol.js";
 import type { AskedOf, ServerRepository } from "./host-line.js";
 import type { Kept, KeptSessions } from "./kept-sessions.js";
 import { answerTo, type Given, givenOf, tooLong, type Waits, waitsOf } from "./server-look.js";
@@ -19,6 +26,7 @@ export type ServerAsk =
   | { word: "status" | "accounts" }
   | { word: "pause" | "resume" | "about" }
   | { word: "sign-out"; account: SignIn }
+  | PhonesAsk
   /** What Review asks of a session's folder, as it is asked of one on the computer MoonVane runs on. */
   | { word: "review"; session: string; call: string; given: unknown[] }
   /** What the view shows, with more of the session it has open. */
@@ -29,6 +37,9 @@ export type ServerAsk =
   /** Until it is `sure` it only says what would be lost. */
   | { word: "delete"; repository: string; sure: boolean }
   | ({ word: "start"; repository: string; task: string } & StartPicks);
+
+/** `pair` gives a code for one more phone. */
+export type PhonesAsk = { word: "phones" | "pair" } | { word: "unpair"; phone: string };
 
 /** What a session starts with, where that isn't as Claude Code's settings on the server say. */
 export type StartPicks = { mode?: PermissionMode | null; model?: string | null };
@@ -87,6 +98,31 @@ type Did = {
   cloned?: string;
   deletes?: Deletes;
   about?: ServerAbout;
+  phones?: ServerPhones;
+};
+
+/** The phones that may reach the server. Times are in ms since the epoch. */
+export type ServerPhones = {
+  /** The name their address has, or why they can't reach it. */
+  way: { host: string } | { why: string };
+  /** What pairs one more now. */
+  code: { code: string; until: number } | null;
+  phones: { id: string; name: string; pairedAt: number; seenAt: number }[];
+};
+
+/** What a phone's page is made from, and does. */
+export type PhoneSide = {
+  /** As for `reviews`. */
+  heard: (id: string, its: { folder: string; msg: HostMsg | undefined } | null) => void;
+  /** How all of them are. */
+  are: (status: ServerStatus) => void;
+  asks: (ask: PhonesAsk) => Promise<ServerPhones>;
+};
+/** What that needs of the sessions. */
+export type ForPhones = {
+  tell: (id: string, msg: MainMsg) => void;
+  /** You may be at a computer that shows the same. */
+  isShown: () => boolean;
 };
 
 /** What `mine` runs, and the newest there is, or why that isn't known. */
@@ -109,7 +145,7 @@ const TELLS_MS = 100;
 const GO_ON = "I paused you, and you can go on now. Look first at what the step you were in has done.";
 
 /** The words that say it all. */
-const BARE = ["status", "pause", "resume", "accounts", "about"] as const;
+const BARE = ["status", "pause", "resume", "accounts", "about", "phones", "pair"] as const;
 
 export function askOf(value: unknown): ServerAsk | null {
   const { word, session, asked, given } = isObject(value) ? value : {};
@@ -120,10 +156,8 @@ export function askOf(value: unknown): ServerAsk | null {
   }
   const bare = BARE.find((one) => one === word);
   if (bare) return { word: bare };
-  if (word === "review") return reviewAskOf(value as Record<string, unknown>);
-  if (word === "sign-out") return signOutOf(value as Record<string, unknown>);
-  if (word === "start") return startOf(value as Record<string, unknown>);
-  if (word === "clone" || word === "delete") return repositoryAskOf(value as Record<string, unknown>);
+  const parsed = typeof word === "string" && Object.hasOwn(ASKS, word) ? ASKS[word] : undefined;
+  if (parsed) return parsed(value as Record<string, unknown>);
   return word === "stop" && typeof session === "string" ? { word, session } : null;
 }
 
@@ -137,6 +171,9 @@ function signOutOf({ account }: Record<string, unknown>): ServerAsk | null {
   return known ? { word: "sign-out", account: known } : null;
 }
 
+const unpairOf = ({ phone }: Record<string, unknown>): ServerAsk | null =>
+  typeof phone === "string" ? { word: "unpair", phone } : null;
+
 function repositoryAskOf({ word, address, repository, sure }: Record<string, unknown>): ServerAsk | null {
   if (word === "clone") return typeof address === "string" ? { word, address } : null;
   return typeof repository === "string" && typeof sure === "boolean" ? { word: "delete", repository, sure } : null;
@@ -148,6 +185,16 @@ function startOf({ repository, task, mode = null, model = null }: Record<string,
   if (known !== mode || (model !== null && typeof model !== "string")) return null;
   return { word: "start", repository, task, mode: known, model };
 }
+
+/** The words that need more looking at. */
+const ASKS: Record<string, (value: Record<string, unknown>) => ServerAsk | null> = {
+  review: reviewAskOf,
+  "sign-out": signOutOf,
+  start: startOf,
+  unpair: unpairOf,
+  clone: repositoryAskOf,
+  delete: repositoryAskOf,
+};
 
 /** How a session is doing, by what it said that still holds. */
 export function stateOf(said: readonly HostMsg[]): SessionState {
@@ -189,6 +236,7 @@ export type ControlOpts = {
     heard: (id: string, its: { folder: string; msg: HostMsg | undefined } | null) => void;
     asks: (id: string, call: string, given: unknown[]) => Promise<unknown>;
   };
+  phones: (sessions: ForPhones) => PhoneSide;
   /** What Claude Code calls a conversation; null while it has no name. */
   titleOf: (conversation: string, folder: string) => Promise<string | null>;
 };
@@ -204,6 +252,9 @@ export class ServerControl implements HostControl {
   private lastTurn: Promise<unknown> = Promise.resolve();
   private holds: ReturnType<typeof setInterval> | undefined;
   private limits: RateLimit[] = [];
+  private readonly phones: PhoneSide;
+  /** Those that phones have open. */
+  private readonly onPhones = new Set<string>();
   /** The sessions that a view has open, which tell their last turn meanwhile. */
   private readonly open = new Map<string, { latest: LatestTurn | null; closes?: ReturnType<typeof setTimeout> }>();
   /** What each was called last: a conversation that just began has no name yet, and `start` gave it one. */
@@ -220,8 +271,13 @@ export class ServerControl implements HostControl {
     private readonly sessions: HostSessions,
     private readonly opts: ControlOpts,
   ) {
-    // All at once: where the reviews of one start is dropped once it isn't among those that were heard of.
-    for (const { id, cwd } of opts.kept.all()) opts.reviews.heard(id, { folder: cwd, msg: undefined });
+    this.phones = opts.phones({
+      tell: (id, msg) => (msg.type === "follow" ? this.followOnPhones(id, msg.on) : this.sessions.tell(id, msg)),
+      isShown: () => this.sessions.isHeard(),
+    });
+    // All at once: what is kept of one, such as where its reviews start, is dropped once it isn't among those heard of.
+    for (const { id, cwd } of opts.kept.all())
+      for (const side of [opts.reviews, this.phones]) side.heard(id, { folder: cwd, msg: undefined });
     if (opts.kept.paused) this.pause();
   }
 
@@ -257,7 +313,9 @@ export class ServerControl implements HostControl {
     this.telling = this.telling
       .then(async () => {
         const from = Date.now();
-        const { paused, sessions } = await this.status(SOON_MS);
+        const status = await this.status(SOON_MS);
+        const { paused, sessions } = status;
+        this.phones.are(status);
         // Its name and what git says may be older than what the session just did, which can be its last for hours.
         if (sessions.some(({ id }) => (this.read.get(id)?.at ?? from) < from))
           this.tellsLater ??= setTimeout(() => {
@@ -288,16 +346,18 @@ export class ServerControl implements HostControl {
     const open = this.open.get(id);
     if (msg?.type === "latest" && open) open.latest = msg.turn;
     // Started again, its new process doesn't know that it is looked at.
-    if (msg?.type === "ready" && open) this.sessions.tell(id, { type: "follow", on: true });
+    if (msg?.type === "ready" && open) this.follow(id);
     const session = this.sessions.all().find((one) => one.id === id);
     const folder = session && this.keptAs(id)?.cwd;
-    this.opts.reviews.heard(id, folder === undefined ? null : { folder, msg });
+    const its = folder === undefined ? null : { folder, msg };
+    for (const side of [this.opts.reviews, this.phones]) side.heard(id, its);
     if (!session) {
       this.states.delete(id);
       this.told.delete(id);
       this.ending.delete(id);
       this.read.delete(id);
       this.names.delete(id);
+      this.onPhones.delete(id);
       return;
     }
     this.tellFirst(id, session.said);
@@ -338,6 +398,10 @@ export class ServerControl implements HostControl {
         return { deletes: await this.remove(ask) };
       case "about":
         return { about: await this.opts.about() };
+      case "phones":
+      case "pair":
+      case "unpair":
+        return { phones: await this.phones.asks(ask) };
       case "sign-out":
         await this.opts.signOut(ask.account);
         return {};
@@ -401,10 +465,21 @@ export class ServerControl implements HostControl {
     this.open.set(id, open);
     open.closes = setTimeout(() => {
       this.open.delete(id);
-      this.sessions.tell(id, { type: "follow", on: false });
+      this.follow(id);
     }, SOON_MS).unref();
-    if (!before) this.sessions.tell(id, { type: "follow", on: true });
+    if (!before) this.follow(id);
     return open.latest;
+  }
+
+  private followOnPhones(id: string, on: boolean): void {
+    if (on) this.onPhones.add(id);
+    else this.onPhones.delete(id);
+    this.follow(id);
+  }
+
+  /** A session tells its last turn while the view or a phone shows it: one that stops must not end it for the other. */
+  private follow(id: string): void {
+    this.sessions.tell(id, { type: "follow", on: this.open.has(id) || this.onPhones.has(id) });
   }
 
   /** Answers what session `id` waits with, when that is still what you saw. */

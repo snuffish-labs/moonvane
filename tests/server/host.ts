@@ -5,7 +5,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostMsg } from "@moonvane/core/protocol";
-import type { ServerAccounts } from "@moonvane/core/server-control";
+import type { ControlOpts, ServerAccounts } from "@moonvane/core/server-control";
 import { afterEach, expect, vi } from "vitest";
 import { KeptSessions } from "../../packages/core/src/runtime/kept-sessions.js";
 import type { SessionRunOpts } from "../../packages/core/src/runtime/pool.js";
@@ -38,8 +38,15 @@ export const LATE = "--late";
 /** Where a server keeps what is its own. */
 export const stateFolder = () => mkdtempSync(join(tmpdir(), "moonvane-server-"));
 
+/** For a server that no phone is to reach. */
+const noPhones: ControlOpts["phones"] = () => ({
+  heard: () => undefined,
+  are: () => undefined,
+  asks: () => Promise.reject(new Error("This server has no way in for phones.")),
+});
+
 /** A server with a repository on it. `starts` starts a session there as MoonVane does. `before`: how it was left. */
-export function server(before?: object, folder = stateFolder()) {
+export function server(before?: object, folder = stateFolder(), phones = noPhones) {
   const repo = join(folder, "repo");
   execFileSync("git", ["init", "-q", repo]);
   if (before) writeFileSync(join(folder, "sessions.json"), JSON.stringify(before));
@@ -87,6 +94,7 @@ export function server(before?: object, folder = stateFolder()) {
             heard: (id, its) => void reviews.then((all) => all.heard(id, its)),
             asks: async (id, call, given) => (await reviews).asks(id, call, given),
           },
+          phones,
         });
         ends.push(
           serveControl(
@@ -112,5 +120,5 @@ export function server(before?: object, folder = stateFolder()) {
     return runs[Number(id) - 1] as Run;
   };
   const says = (...words: string[]) => wordText(words, command);
-  return { folder, repo, command, runs, kept, starts, says };
+  return { folder, repo, line, command, runs, kept, starts, says };
 }

@@ -5,9 +5,11 @@ import { existsSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import type { Account, ServerAccounts, ServerStatus, SignIn } from "@moonvane/core/server-control";
+import { PHONE_PORT } from "../main/phone/phone-link.js";
+import { carryTo, Tailscale } from "../main/phone/tailscale.js";
 import { asRoot, asService, ownerHere, PROGRAM, SERVICE_HOME, SERVICE_USER, selfAsRoot } from "./install.js";
 import { fromGitHub, type Get, newestPackage, versionHere, withPackage } from "./update.js";
-import { askServer, count, NotRunning } from "./words.js";
+import { askServer, count, NotRunning, pairText } from "./words.js";
 
 const THIS = "moonvane --remote-control";
 /** Room for a few repositories with what their builds make. */
@@ -200,6 +202,31 @@ export async function signIn(which: string, socket: string): Promise<void> {
   if (which === "github") asService("gh", "auth", "setup-git");
   if (which === "azure") asService("git", "config", "--global", "credential.https://dev.azure.com.helper", AZURE_TOKEN);
   await check(socket);
+}
+
+/** Gives the server an address that your phone reaches, when it has none yet, and shows a code that lets one phone in. */
+export async function pair(
+  socket: string,
+  tailscale: Pick<Tailscale, "state" | "looks"> = new Tailscale(),
+): Promise<void> {
+  // Before anything is asked of Tailscale: a server that doesn't run can't let a phone in.
+  await askServer({ word: "phones" }, socket);
+  const now = await tailscale.state();
+  if (now.state === "missing")
+    throw new Error(
+      "Your iPhone comes over Tailscale, which isn't on this server. Install it from https://tailscale.com/download/linux.",
+    );
+  if (now.state === "stopped")
+    throw new Error("Tailscale isn't signed in on this server. `sudo tailscale up` does that.");
+  const goes = await tailscale.looks(now.host, PHONE_PORT);
+  if (goes.state === "failed") throw new Error(goes.why);
+  if (goes.state === "free") {
+    process.stdout.write(
+      `Root has Tailscale bring your own devices, and nobody else, to MoonVane at https://${now.host}.\n`,
+    );
+    asRoot("tailscale", ...carryTo(PHONE_PORT));
+  }
+  process.stdout.write(`${await pairText(socket, process.stdout.isTTY === true)}\n`);
 }
 
 /** Has the sessions' commits say `name` and `email`. */

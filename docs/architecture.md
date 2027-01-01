@@ -248,6 +248,15 @@ the line, as one word of the command (`review` in `server-control.ts`) that name
 `serveSessions` sends each `review:` channel to the one or the other by the session's id. Your comments are kept here, by the
 server, id and folder, until MoonVane quits, and Claude's answers to them are taken in here too (`src/shared/sent-comments.ts`).
 
+**The server's page for your phones.** `phonesHere` (`src/server/phone.ts`) runs the parts of [Phone](#phone) in the
+host: the same `PhoneDoor`, `NeedsYou` and lists, fed by what its sessions say (`PhoneSide` in `server-control.ts`).
+systemd has the port open from the start and hands it on as a third socket, so a session can't take the port and get
+what a phone sends. Only root has Tailscale carry the address there, for `pair`, and the host reads whether it does
+([decision NNNN](decisions/NNNN-a-server-serves-its-own-phone-page.md)). `phones.json`, `phone-push.json` and
+`phone-messages.json` are in the service's state folder. With a MoonVane on the line, a phone is told of something
+once it has waited for a minute. A session tells its last turn while a phone or the server's view has it open, and
+`ServerControl.follow` keeps the one from ending it for the other.
+
 **Settings › Your server.** The page has what the host tells anyway: its sessions, its repositories and since when it runs. For
 the rest it asks (`own-server:ask`, `PageAsk` in `server-sessions.ts`), and main lets only those asks through. Who the server
 is signed in as, its newest version and how often systemd started it again take it seconds (`src/server/about.ts`), so they are

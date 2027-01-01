@@ -40,6 +40,12 @@ as_service git -C repos/acme/api commit -q --allow-empty -m "One"
 says "Session s1 starts on it" "${command[@]}" start api Say hi
 says "Say hi" "${command[@]}" status
 
+# The phones' port is systemd's, and the host answers there once a phone is asked for.
+says "No phone is paired" "${command[@]}" phones
+says "Not MoonVane's address" curl -s --max-time 5 http://127.0.0.1:47831/
+says "isn't on this server" "${command[@]}" pair
+sudo test -f /opt/moonvane/dist/renderer/phone.html
+
 says "Say hi" full_screen moonvane
 says "It left" full_screen moonvane
 

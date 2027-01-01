@@ -161,7 +161,7 @@ import { PHONE_PORT, PhoneLink } from "./phone/phone-link.js";
 import { cardIdOf, linkOf, phoneShownOf, sessionOf, takesMessages } from "./phone/phone-list.js";
 import { PhoneMessages } from "./phone/phone-messages.js";
 import { PhonePushes } from "./phone/phone-pushes.js";
-import { phoneSends } from "./phone/phone-sends.js";
+import { NOT_RUNNING, phoneSends } from "./phone/phone-sends.js";
 import { Phones } from "./phone/phones.js";
 import { servePhone } from "./phone/serve-phone.js";
 import { Tailscale } from "./phone/tailscale.js";
@@ -2295,12 +2295,12 @@ const phoneMessages = new PhoneMessages(join(app.getPath("userData"), "phone-mes
   changed: () => phoneLink.listChanged(),
   onError: (err) => log.error("keeping what you wrote on your phone", err),
 });
-/** Takes what you wrote on a phone to a session; false when it doesn't run. */
-function writeTo(link: string, text: string): boolean {
+/** Takes what you wrote on a phone to a session, or says why it can't. */
+function writeTo(link: string, text: string): string | null {
   const info = byLink(link);
-  if (!info || !takesMessages(info)) return false;
+  if (!info || !takesMessages(info)) return NOT_RUNNING;
   phoneMessages.write(link, text, new Set(sessions?.list().flatMap((s) => s.link ?? [])));
-  return true;
+  return null;
 }
 const keepAwake = new KeepAwake(powerSaveBlocker, {
   settings: () => settingsStore.current,

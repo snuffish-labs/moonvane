@@ -231,7 +231,7 @@ describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
       sessionOf: (link) => link,
       write: (session, text) => {
         sent.push([session, text]);
-        return true;
+        return null;
       },
     });
     await door.open(port);

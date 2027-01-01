@@ -5,12 +5,15 @@ import { connect, type Socket } from "node:net";
 import { hostname } from "node:os";
 import { text } from "node:stream/consumers";
 import {
+  type PhonesAsk,
   type ServerAnswer,
   type ServerAsk,
+  type ServerPhones,
   type ServerSession,
   type ServerStatus,
   SIGN_INS,
 } from "@moonvane/core/server-control";
+import { renderUnicodeCompact } from "uqr";
 
 /** Where systemd opens the command's socket. */
 export const COMMAND_SOCKET = "/run/moonvane/command";
@@ -173,9 +176,60 @@ async function signOut(named: string, socket: string): Promise<string> {
   return `The server is signed out of ${account}.`;
 }
 
+type ServerPhone = ServerPhones["phones"][number];
+
+/** Enough of its id to tell it from your others, and to type. */
+const numberOf = ({ id }: ServerPhone) => id.slice(0, 4);
+
+function phonesText({ way, phones }: ServerPhones, now: number): string {
+  const rows = phones.map((phone) => [
+    numberOf(phone),
+    phone.name,
+    `here ${lasted(now - phone.seenAt)} ago`,
+    `paired ${lasted(now - phone.pairedAt)} ago`,
+  ]);
+  if (rows.length === 0) return "No phone is paired. `moonvane --remote-control pair` lets one in.";
+  const comes = "host" in way ? `They reach it at https://${way.host}.` : `They can't reach it now. ${way.why}`;
+  return [...table(rows), comes].join("\n");
+}
+
+async function askPhones(ask: PhonesAsk, socket: string): Promise<ServerPhones> {
+  const { phones } = await askServer(ask, socket);
+  if (!phones) throw new Error("The server's MoonVane doesn't say which phones it has.");
+  return phones;
+}
+
+async function unpair(named: string, socket: string): Promise<string> {
+  const { phones } = await askPhones({ word: "phones" }, socket);
+  const byNumber = phones.filter((phone) => numberOf(phone) === named);
+  const [only, other] = byNumber.length > 0 ? byNumber : phones.filter(({ name }) => name === named);
+  if (!only) throw new Error(`No phone is called "${named}". \`moonvane --remote-control phones\` lists them.`);
+  if (other) throw new Error(`More than one phone is called "${named}". Give its number instead.`);
+  await askPhones({ word: "unpair", phone: only.id }, socket);
+  return `"${only.name}" can't reach the server any more.`;
+}
+
+/** What pairs a phone, for a terminal. `colors`: it can show a code to scan, which has to be dark on light for a camera. */
+export async function pairText(socket: string, colors: boolean): Promise<string> {
+  const { way, code } = await askPhones({ word: "pair" }, socket);
+  if ("why" in way) throw new Error(way.why);
+  if (!code) throw new Error("The server's MoonVane gave no code.");
+  const scan = renderUnicodeCompact(`https://${way.host}/#${code.code}`, { border: 2 })
+    .split("\n")
+    .map((line) => `\x1b[38;5;231;48;5;16m${line}\x1b[0m`);
+  return [
+    ...(colors
+      ? [...scan, "", "Scan it with the iPhone's camera, or open this page there:"]
+      : ["Open this page on the iPhone:"]),
+    `https://${way.host}`,
+    `It asks for a code: ${code.code}. That works once, for two minutes.`,
+    "Tailscale has to run on the iPhone too, signed in with the same account as here.",
+  ].join("\n");
+}
+
 /** The words that take one thing. */
 const OF_ONE: Record<string, (named: string, socket: string) => Promise<string>> = {
-  ...{ stop, clone },
+  ...{ stop, clone, unpair },
   "sign-out": signOut,
   delete: (named, socket) => remove(named, false, socket),
 };
@@ -189,6 +243,7 @@ export async function wordText(words: readonly string[], socket: string): Promis
   if (word === "start" && named !== undefined && more.length > 0) return start(named, more.join(" "), socket);
   if (word === "delete" && named !== undefined && more.join(" ") === "--yes") return remove(named, true, socket);
   if (named !== undefined) return null;
+  if (word === "phones") return phonesText(await askPhones({ word }, socket), Date.now());
   if (word === "status") return statusText((await askServer({ word }, socket)).status, Date.now());
   if (word === "pause") {
     await askServer({ word }, socket);

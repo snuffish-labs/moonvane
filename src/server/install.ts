@@ -1,4 +1,4 @@
-// What a server gets from the setup: the service's user, the program, and the service with its two sockets. It runs as
+// What a server gets from the setup: the service's user, the program, and the service with its sockets. It runs as
 // root, which `asRoot` sees to.
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -6,6 +6,8 @@ import { chmodSync, cpSync, existsSync, readFileSync, renameSync, rmSync, symlin
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { isObject } from "@moonvane/core/json-file";
+import { PHONE_PORT } from "../main/phone/phone-link.js";
+import { Tailscale } from "../main/phone/tailscale.js";
 
 /** Runs the sessions. It has no admin rights, and isn't who you sign in as (decision 2871). */
 export const SERVICE_USER = "moonvane";
@@ -20,13 +22,15 @@ const SERVICE_UNIT = "/etc/systemd/system/moonvane.service";
 /** Groups whose members can become root, so a session's commands could too. */
 const ADMINS = ["root", "sudo", "wheel", "admin", "docker", "lxd", "incus-admin", "libvirt", "disk"];
 
-// The host takes the sockets in this order (`serviceOf`).
+// The host takes the sockets in this order (`serviceOf`). The last is the phones': systemd has the port from the start and
+// for good, so a session can't take it and get what a phone sends.
 const socketUnit = (owner: string) => `[Unit]
 Description=The way to MoonVane's sessions
 
 [Socket]
 ListenStream=/run/moonvane/line
 ListenStream=/run/moonvane/command
+ListenStream=127.0.0.1:${PHONE_PORT}
 SocketUser=${owner}
 SocketMode=0600
 RemoveOnStop=yes
@@ -143,10 +147,18 @@ export function install(who: string): void {
 }
 
 /** Takes the program and the service away. What the sessions made stays, in the service's home. */
-export function uninstall(): void {
+export async function uninstall(): Promise<void> {
+  await takePhonesAddress();
   if (existsSync(SERVICE_UNIT)) run("systemctl", "disable", "--quiet", "--now", "moonvane.service", "moonvane.socket");
   for (const path of [SOCKET_UNIT, SERVICE_UNIT, LINK, PROGRAM]) rmSync(path, { recursive: true, force: true });
   run("systemctl", "daemon-reload");
+}
+
+/** Before the port is free: whoever has that next would get what the phones send. */
+async function takePhonesAddress(): Promise<void> {
+  const tailscale = new Tailscale();
+  const now = await tailscale.state();
+  if (now.state === "running") await tailscale.stop(now.host, PHONE_PORT);
 }
 
 const isRoot = () => process.getuid?.() === 0;

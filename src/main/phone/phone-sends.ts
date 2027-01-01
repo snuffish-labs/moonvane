@@ -14,11 +14,12 @@ type Deps = {
   needsYou: Pick<NeedsYou, "card" | "hold" | "undo">;
   /** The session a phone names by its link; null once it is archived. */
   sessionOf: (link: string) => string | null;
-  /** Gives a session, by its link, a message of the user's; false when it doesn't run. */
-  write: (link: string, text: string) => boolean;
+  /** Gives a session, by its link, a message of the user's. Says why when it can't, and null when it did. */
+  write: (link: string, text: string) => string | null;
 };
 
 const GONE = "This no longer waits. It was answered on your computer, or its session went on without it.";
+export const NOT_RUNNING = "This session doesn't run, so it can't take a message until it does on your computer.";
 const NOT_HERE = "This one is answered in MoonVane on your computer.";
 
 /** The answers to a card's questions, each of them with words; null for anything else. */
@@ -84,9 +85,8 @@ export function phoneSends({
         return { status: 400, why: "MoonVane got a message it can't read." };
       if (sent.text.length > MESSAGE_CHARS)
         return { status: 400, why: `A message can have ${MESSAGE_CHARS} characters at most.` };
-      return write(sent.session, sent.text)
-        ? null
-        : { status: 409, why: "This session doesn't run, so it can't take a message until it does on your computer." };
+      const why = write(sent.session, sent.text);
+      return why === null ? null : { status: 409, why };
     },
   };
 }

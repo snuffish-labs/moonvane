@@ -44,6 +44,8 @@ export type HostSessions = {
   stop: (id: string) => void;
   /** Starts one under an id of its own, which it gives back. */
   start: (session: Omit<Kept, "type" | "id">) => string;
+  /** A MoonVane is there that hears them. */
+  isHeard: () => boolean;
   /** Says how they are to the MoonVane that is there, if one is. */
   news: (news: ServerNews) => void;
 };
@@ -193,6 +195,7 @@ export function serveSessions(opts: SessionServerOpts): (reason: string) => void
       if (!line) left.push({ id, said: [] });
       return id;
     },
+    isHeard: () => line !== null,
     news: (news) => line?.({ to: "host", word: { type: "server", ...news } }),
   });
 
