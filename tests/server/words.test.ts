@@ -246,7 +246,7 @@ it("starts a session on a branch of its own from origin's newest commit, and giv
   // Nothing here would hand the next session an answer to remember.
   expect(run.opts.argv).toContain("--trust-once");
   await vi.waitFor(() => expect(run.told).toEqual([{ type: "write", id: "first", text: "Add order export" }]));
-  expect(await says("status")).toContain("○ s1  Add order export");
+  expect(await says("status")).toContain("◆ s1  Add order export");
   // Until Claude has it, a restart gives it again.
   expect(kept.all()[0]?.first).toBe("Add order export");
   run.say({ type: "session", id: "11111111-2222-3333-4444-555555555555" });

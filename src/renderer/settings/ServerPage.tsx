@@ -590,7 +590,7 @@ function Version({ version, onUpdate }: Pick<ServerAbout, "version"> & { onUpdat
       ? `Can't tell whether there is a newer one. ${version.why}`
       : isNewest
         ? "The newest there is."
-        : `${version.newest} is ready. Sessions that work stop for it, and go on after.`;
+        : `${version.newest} is ready. Sessions that work finish first.`;
   const says = "why" in version ? "can't tell" : isNewest ? "the newest" : `${version.newest} ready`;
   return (
     <Group title="Version" says={says}>

@@ -54,6 +54,11 @@ it("shows each limit with what there is on either side of it", () => {
   expect(text).toContain("│   Go on without you for             ‹  8 hours  ›\n");
   expect(text).toContain("│   Start nothing new at              ‹  80%      ›\n");
   expect(text).toContain(" j k choose   h l change   esc back to the menu   : command   q leave");
+  expect(text).toContain("│  Updates\n");
+  expect(text).toContain("│   MoonVane and Claude Code          ‹  ask me   ›\n");
+  expect(text).toContain("│   Repositories                      /var/lib/moonvane/repos\n");
+  expect(shown({ item: "Settings", inside: true, row: 3 })).not.toContain("h l change");
+  expect(shown({ item: "Settings", inside: true, row: 4 }, {}, 48, 20)).toContain("\n /var/lib/moonvane/repos\n");
   expect(shown({ item: "Settings", inside: true }, {}, 48, 20)).toMatch(/Go on without you for +‹ {2}8 hours {2}›/);
 });
 

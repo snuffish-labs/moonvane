@@ -9,7 +9,9 @@ import type {
   ServerVersion,
 } from "@moonvane/core/server-control";
 import { LIMIT_CHOICES } from "../../shared/server-limits.js";
+import { SERVICE_HOME } from "../install.js";
 import type { Part } from "../look-after.js";
+import { placesIn } from "../repositories.js";
 import { count, lasted, numberOf, type ServerPhone } from "../words.js";
 import type { Typed } from "./text.js";
 
@@ -113,9 +115,17 @@ export function settled({ data, state }: Pick<Model, "data" | "state">): State {
 /**
  * An item's rows that can be chosen, each with what ↵ does there: a word to run, or one to go on writing. `first`: what
  * it does, when the word only stands on the command line then, for one more ↵. `turns`: the words for less and for more
- * of what it says, in place of one for ↵.
+ * of what it says, in place of one for ↵; null for a setting that is only told. `under`: the heading it begins.
  */
-export type Row = { name: string; says: string; mark?: Part["state"]; word?: string; first?: string; turns?: Turns };
+export type Row = {
+  name: string;
+  says: string;
+  mark?: Part["state"];
+  word?: string;
+  first?: string;
+  turns?: Turns | null;
+  under?: string;
+};
 export type Turns = { less: string | null; more: string | null };
 
 /** A phone that has the page open says so at least each minute. */
@@ -152,6 +162,7 @@ function beside(to: number | null, choices: readonly (number | null)[], word: (t
 
 const limitRows = ({ atOnce, hours, plan }: ServerLimits): Row[] => [
   {
+    under: "Limits",
     ...{ name: "Sessions at the same time", says: atOnce === null ? "no limit" : `${atOnce}` },
     turns: beside(atOnce, LIMIT_CHOICES.atOnce, (to) => `limits at-once ${to ?? "none"}`),
   },
@@ -163,6 +174,13 @@ const limitRows = ({ atOnce, hours, plan }: ServerLimits): Row[] => [
     ...{ name: "Start nothing new at", says: `${plan}%` },
     turns: beside(plan, LIMIT_CHOICES.plan, (to) => `limits plan ${to}`),
   },
+];
+
+const settingRows = ({ limits }: ServerStatus): Row[] => [
+  ...limitRows(limits),
+  // Claude Code comes with MoonVane, and root alone can put another in place, so neither updates by itself.
+  { under: "Updates", name: "MoonVane and Claude Code", says: "ask me", turns: { less: null, more: null } },
+  { under: "Folders", name: "Repositories", says: placesIn(SERVICE_HOME, SERVICE_HOME).folder, turns: null },
 ];
 
 const repositoryRows = (names: readonly string[]): Row[] => [
@@ -186,7 +204,7 @@ export function rowsOf(item: Item, { status, look, parts, versions, devices }: D
 /** The rows of what is set on the server as a whole. */
 function ofServer(item: Item, status: ServerStatus | null): Row[] {
   if (item === "Stop or remove") return stopRows(status);
-  return item === "Settings" && status ? limitRows(status.limits) : [];
+  return item === "Settings" && status ? settingRows(status) : [];
 }
 
 function stopRows(status: ServerStatus | null): Row[] {

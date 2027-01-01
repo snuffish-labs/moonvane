@@ -28,4 +28,5 @@ export const LIMIT_SAYS: { [Limit in keyof ServerLimits]: (to: ServerLimits[Limi
 export const HELD_SAYS: Record<HeldBack, string> = {
   others: "Waits until another is idle",
   plan: "Waits for the plan's limit",
+  update: "Waits for the server's update",
 };

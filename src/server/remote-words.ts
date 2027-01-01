@@ -14,7 +14,7 @@ export const REMOTE_WORDS: readonly (readonly [typed: string, does: string])[] =
   ["check", "How each part of the server is, and how to mend it"],
   ["logs", "The last 200 lines the service logged"],
   ["setup", "Put MoonVane on this server, or do so again"],
-  ["update", "Get the newest release"],
+  ["update [--now]", "Get the newest release, once the sessions that work are done"],
   ["sign-in <account>", "Sign the server in to claude, github or azure"],
   ["sign-out <account>", "Sign the server out of one of them"],
   ["pair", "Let your iPhone reach the server, over Tailscale"],

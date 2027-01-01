@@ -26,7 +26,7 @@ and git. To set a server up, unpack the file there and run `bin/moonvane --remot
 | `check` | How each part of the server is, and how to mend it |
 | `logs` | The last 200 lines the service logged |
 | `setup` | Put MoonVane on this server, or do so again |
-| `update` | Get the newest release |
+| `update [--now]` | Get the newest release, once the sessions that work are done |
 | `sign-in <account>` | Sign the server in to claude, github or azure |
 | `sign-out <account>` | Sign the server out of one of them |
 | `pair` | Let your iPhone reach the server, over Tailscale |
@@ -76,7 +76,8 @@ and an item opens over it.
 - **Devices** says whether a MoonVane is connected from your computer, and when each paired phone was here last. ↵ on
   *Pair an iPhone* shows a code to scan. ↵ on a phone writes `unpair` and its number on the command line, and a second ↵
   takes it off.
-- **Settings** has the server's [limits](#limits). h and l change the chosen one.
+- **Settings** has the server's [limits](#limits). h and l change the chosen one. Under them it says that an update waits
+  for your word, and where the repositories are.
 - **A key you press within half a second after a question comes up doesn't answer it,** since you pressed it for what stood
   there before.
 - `start`, `stop`, `pause`, `resume`, `limits`, `clone`, `sign-out` and `unpair` say under the view what came of them. The other
@@ -110,9 +111,10 @@ and an item opens over it.
   asks for your password, through `sudo`. It does nothing while a session works or waits for your answer, since the
   service starts again. The server stays that of the user who set it up first, also when root does it again.
 - **`update`** gets the package of the newest [release](https://github.com/snuffish-labs/moonvane/releases/latest), and uses
-  it only when it holds what GitHub says it does. The service starts again for it, so Claude is stopped in the sessions that
-  work and goes on after. While a session waits for your answer it does nothing, since that question would be lost.
-  Nothing updates by itself.
+  it only when it holds what GitHub says it does. The service starts again for it, so it first waits until the sessions
+  that work are done. No session begins meanwhile, and ⌃C ends the wait and leaves the server as it is. With `--now` Claude
+  is stopped in those sessions and goes on after. While a session waits for your answer it does nothing, since that question
+  would be lost. Claude Code comes with MoonVane, so this updates it too. Nothing updates by itself.
 - **`view`** opens [the view](#the-view) with the logs in front, with `clone` ready for an address, or with another word done
   first. MoonVane runs it for the buttons under Settings › **Your server**. It needs a terminal.
 - **`check`** exits with 1 when something is wrong that sessions can't work without. GitHub, Azure DevOps

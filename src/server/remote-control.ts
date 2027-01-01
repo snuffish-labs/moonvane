@@ -86,7 +86,7 @@ const LOOKS_AFTER: Record<
   check: [[0], () => check(COMMAND_SOCKET)],
   logs: [[0], logs],
   setup: [[0], () => setUp(COMMAND_SOCKET)],
-  update: [[0], () => update(COMMAND_SOCKET)],
+  update: [[0, 1], ([now]) => update(now, COMMAND_SOCKET)],
   "sign-in": [[1], ([which = ""]) => signIn(which, COMMAND_SOCKET)],
   pair: [[0], () => pair(COMMAND_SOCKET)],
   "commits-as": [[2], ([name = "", email = ""]) => commitsAs(name, email)],

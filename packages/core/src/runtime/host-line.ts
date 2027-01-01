@@ -12,7 +12,7 @@ import {
   type SessionState,
   SIGN_INS,
 } from "./server-control.js";
-import { limitsIn, type ServerLimits } from "./server-limits.js";
+import { HELD_BACK, limitsIn, type ServerLimits } from "./server-limits.js";
 
 /**
  * Which messages the two know. A host can outlive the build it came from, so raise this when a build can no longer read
@@ -100,7 +100,7 @@ function isServerSession(value: unknown): value is ServerSession {
     (repository === null || typeof repository === "string") &&
     STATES.some((one) => one === state) &&
     typeof since === "number" &&
-    (held === undefined || held === "others" || held === "plan") &&
+    (held === undefined || HELD_BACK.some((one) => one === held)) &&
     (onlyHere === null || (typeof commits === "number" && typeof files === "number"))
   );
 }

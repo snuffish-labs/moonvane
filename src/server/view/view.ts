@@ -24,7 +24,7 @@ const CLOSES_MS = 5000;
 /** Those that the host does, whose answer is a line. The others take the terminal: they ask, or print more. */
 const IN_VIEW = ["start", "stop", "pause", "resume", "clone", "sign-out", "unpair", "limits"];
 /** After these the view would be of a MoonVane that is no longer there. */
-const ENDS = ["update", "remove --yes"];
+const ENDS = ["update", "update --now", "remove --yes"];
 
 /** The computer's own readings. */
 function computer(): Pick<Data, "memory" | "disk"> {

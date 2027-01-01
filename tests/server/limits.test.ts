@@ -2,6 +2,7 @@
 // of them once nobody has looked for too long.
 import { tmpdir } from "node:os";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { askServer } from "../../src/server/words.js";
 import { type Run, server } from "./host.js";
 
 const MINUTE = 60_000;
@@ -88,6 +89,20 @@ it("starts nothing new once the plan is used up to where you said, until its lim
   await vi.waitFor(async () => expect(await says("status")).toMatch(/s2 .*waits for the plan's limit/));
   expect(heard(runs)).toEqual(["A", ""]);
   vi.advanceTimersByTime(31 * MINUTE);
+  await vi.waitFor(() => expect(heard(runs)).toEqual(["A", "B"]));
+});
+
+it("begins what waited for an update that no longer asks", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { runs, command, works } = await serverWith(["A", "B"], { atOnce: 1 });
+  await vi.waitFor(() => expect(heard(runs)).toEqual(["A", ""]));
+  works(0, "turn");
+  await askServer({ word: "hold" }, command);
+  works(0, "idle");
+  vi.advanceTimersByTime(5000);
+  expect(heard(runs)).toEqual(["A", ""]);
+  vi.advanceTimersByTime(6000);
   await vi.waitFor(() => expect(heard(runs)).toEqual(["A", "B"]));
 });
 

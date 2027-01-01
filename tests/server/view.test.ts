@@ -140,6 +140,10 @@ it("stays after an update that failed, so that you can read why", async () => {
   updates.input.write("x");
   await updates.left;
   await opened(command, undefined, ["update"]).left;
+  const now = opened(command);
+  await now.shows("No sessions.");
+  now.input.write(":update --now\r");
+  await now.left;
 });
 
 it("takes a paste as text, and only where text goes", async () => {

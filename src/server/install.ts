@@ -210,6 +210,9 @@ function inTerminal(command: readonly string[]): void {
 
 export const asRoot = (...command: string[]) => inTerminal(isRoot() ? command : ["sudo", ...command]);
 
+/** Has `sudo` go on without the password for a while longer, where it may. */
+export const staysRoot = (): void => void (isRoot() || spawnSync("sudo", ["-n", "-v"], { stdio: "ignore" }));
+
 /** Runs this command again as root, with `words`. */
 export const selfAsRoot = (...words: string[]) =>
   asRoot(process.execPath, process.argv[1] ?? "", "--remote-control", ...words);

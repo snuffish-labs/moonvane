@@ -3062,6 +3062,9 @@ Snuffish on 2026-12-16. Each item is one PR.
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
 
+- **Your server updates by itself**, after SV11: at an hour you pick, once its sessions are done. Root would have to run it,
+  with nobody to see what came of it.
+
 - **A shorter prompt for surfaces**, after FM8 and FM11: MoonVane adds 6 to 11 % to a request, read from the cache
   after a session's first, and the surfaces eval is at its floor, so not yet.
 
