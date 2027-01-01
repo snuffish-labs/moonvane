@@ -129,6 +129,17 @@ describe("the shelf of a worktree MoonVane made", () => {
     expect((await its(tree)).shared).toEqual(["late.kdl", "ships.kdl", "slowest.kdl"]);
   });
 
+  it("counts one that only its own macros mend as the worktree's own, though both files say the same", async () => {
+    put(shop, "ships.kdl", '# template: How an order ships\nsurface "s" title="S" { orderCard name="An order" }');
+    commit(shop);
+    const tree = await worktree();
+    expect((await its(tree)).shared).toEqual(["slowest.kdl"]);
+    put(tree, "macros.kdl", 'define "orderCard" params=["name"] { text $param.name }');
+    const shelf = await its(tree);
+    expect(shelf.templates.map((t) => t.problem)).toEqual([null, null]);
+    expect(shelf.shared).toEqual(["slowest.kdl"]);
+  });
+
   it("comes only for such a worktree: not for the repository, a worktree of yours, or a list that names none", async () => {
     const yours = join(root, "code", "yours");
     git(shop, "worktree", "add", "-q", yours);
