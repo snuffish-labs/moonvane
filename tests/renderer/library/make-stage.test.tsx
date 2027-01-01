@@ -361,12 +361,15 @@ describe("the stage of a session that makes a template", () => {
       expect(await window.moonvane.templates.read(AT)).toBe(was);
     });
 
-    it("writes nothing over one that was changed outside, and has Save as a new template", async () => {
+    it("writes nothing over one that was changed outside, and offers both versions to compare", async () => {
       await change("What it held once");
       const was = await window.moonvane.templates.read(AT);
       fireEvent.click(button(/^Save/));
-      expect((await screen.findByRole("alert")).textContent).toContain("outside MoonVane since you began");
-      expect(button("Save as a new template")).toBeTruthy();
+      expect((await screen.findByRole("status")).textContent).toContain("Changed on disk since you started");
+      expect(screen.getByRole("region", { name: "Compare both versions" })).toBeTruthy();
+      expect(button("Keep mine")).toBeTruthy();
+      expect(button("Keep theirs")).toBeTruthy();
+      expect(button("Keep both")).toBeTruthy();
       expect(await window.moonvane.templates.read(AT)).toBe(was);
     });
   });

@@ -2867,8 +2867,7 @@ shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
 - ✓ **LB6.** Use a template in a new session or the one you are in
   ([#2779](https://github.com/snuffish-labs/moonvane/issues/2779)).
 
-- **LB7.** Change a template in the app ([#2780](https://github.com/snuffish-labs/moonvane/issues/2780)). Left: what
-  the view offers when the template's file was changed outside since.
+- ✓ **LB7.** Change a template in the app ([#2780](https://github.com/snuffish-labs/moonvane/issues/2780)).
 
 - ✓ **LB8.** See the project's macros and tokens ([#2781](https://github.com/snuffish-labs/moonvane/issues/2781)).
 

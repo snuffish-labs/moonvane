@@ -217,16 +217,21 @@ describe("changing a template", () => {
     expect(await templates.read(LATE)).toBe(was);
   });
 
-  it("writes nothing over a template that was changed outside, says so, and keeps the change as a new one", async () => {
+  it("compares both versions side by side when changed outside, and lets you keep both as a new template", async () => {
     const { templates, drafts, outside } = await changed();
-    await act(() => outside('# template: Late orders by week\nsurface "late" title="Theirs" {\n}\n'));
-    fireEvent.click(button(/^Save/));
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Couldn't save the change: someone changed “Late orders by week” outside MoonVane since you began. The template stays as they left it.",
+    await act(() =>
+      outside('# template: Late orders by week\nsurface "late" title="Theirs" {\n  text "Updated on disk."\n}\n'),
     );
+    fireEvent.click(button(/^Save/));
+    const compare = await screen.findByRole("region", { name: "Compare both versions" });
+    expect(screen.getByRole("status").textContent).toContain("Changed on disk since you started.");
+    expect(within(compare).getByText("Your draft")).toBeTruthy();
+    expect(within(compare).getByText("On disk")).toBeTruthy();
+    expect(within(compare).getByText("Updated on disk.")).toBeTruthy();
+    expect(button(/^Save/)).toHaveProperty("disabled", true);
     expect(await templates.read(LATE)).toContain("Theirs");
     const save = vi.spyOn(drafts, "save");
-    fireEvent.click(button("Save as a new template"));
+    fireEvent.click(within(compare).getByRole("button", { name: "Keep both" }));
     const sheet = await screen.findByRole("dialog", { name: "Save as template" });
     // It begins with what the draft says of itself, and not with the surface's title alone.
     const says = (name: string) => within(sheet).getByRole<HTMLInputElement>("textbox", { name }).value;
@@ -236,6 +241,33 @@ describe("changing a template", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: /^Save/ }));
     await waitFor(() => expect(save.mock.calls[0]?.[2]).toMatchObject({ name: "Late, with a total" }));
     await waitFor(async () => expect(await drafts.list()).toEqual([]));
+  });
+
+  it("lets you keep yours over the disk version, and checks again if disk changed a third time", async () => {
+    const { templates, drafts, outside, text } = await changed();
+    await act(() => outside('# template: Late orders by week\nsurface "late" title="Theirs" {\n  text "V2"\n}\n'));
+    fireEvent.click(button(/^Save/));
+    const compare = await screen.findByRole("region", { name: "Compare both versions" });
+    expect(within(compare).getByText("V2")).toBeTruthy();
+    // Disk changes again before clicking Keep mine: refuses and refreshes the comparison.
+    await act(() => outside('# template: Late orders by week\nsurface "late" title="Theirs" {\n  text "V3"\n}\n'));
+    fireEvent.click(within(compare).getByRole("button", { name: "Keep mine" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("It changed again on disk while you looked.");
+    expect(await within(compare).findByText("V3")).toBeTruthy();
+    // Confirming Keep mine now saves over V3.
+    fireEvent.click(within(compare).getByRole("button", { name: "Keep mine" }));
+    await waitFor(async () => expect(await templates.read(LATE)).toBe(text));
+    expect(await drafts.list()).toEqual([]);
+  });
+
+  it("lets you keep the disk version and discard your draft", async () => {
+    const { templates, drafts, outside } = await changed();
+    await act(() => outside('# template: Late orders by week\nsurface "late" title="Theirs" {\n  text "Kept"\n}\n'));
+    fireEvent.click(button(/^Save/));
+    const compare = await screen.findByRole("region", { name: "Compare both versions" });
+    fireEvent.click(within(compare).getByRole("button", { name: "Keep theirs" }));
+    await waitFor(async () => expect(await drafts.list()).toEqual([]));
+    expect(await templates.read(LATE)).toContain("Kept");
   });
 
   it("says on the shelf that a change couldn't be saved, and where it can be", async () => {

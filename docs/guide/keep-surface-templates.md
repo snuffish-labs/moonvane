@@ -130,7 +130,8 @@ surface can start from it until it is mended, which **Edit** does. A drawing wit
 - **The name and when to use it** are the lines `# template:` and `# when:` that the source begins with.
 - **Finish later** (Esc) keeps the change as a draft. Until you save it the template stays as it was, and its panel says
   that a change waits, with **Discard** and **Save it**.
-- **When the file changed outside MoonVane meanwhile**, such as by a pull, nothing is written over, and the view says so.
+- **When the file changed outside MoonVane meanwhile**, such as by a pull, nothing is written over. Both versions show
+  side by side as pictures, with **Keep mine**, **Keep theirs** and **Keep both**.
 - **A template that uses the project's macros** no longer does once Claude has drawn it and you save, in whatever folder
   Claude works: what the macros drew is written out in it. To keep them, change the source yourself.
 
