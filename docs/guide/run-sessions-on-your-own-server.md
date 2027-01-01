@@ -86,7 +86,8 @@ beside **Sessions**.
 - **Delete** takes a repository off the server, with its sessions' folders. It first says which commits, files and stashes are
   only there. **Delete it for good** deletes them too, and nothing brings them back.
 - **Read them** under **Logs** shows what the service wrote last.
-- **Update** gets the newest MoonVane for the server, when there is one. It may ask for your password there.
+- **Update** gets the newest MoonVane for the server, when there is one, and the Claude Code that comes with it. It may ask for
+  your password there. Sessions that work finish first, so leave that view open until it is done.
 
 Sign in, Clone, Read them and Update open the server's own view, the same as `moonvane --remote-control` shows in a terminal
 there. **Its view**, at the top of the page, opens it without one of them: press ⇥ on **Your server** in the list. ⇧⇥ goes
@@ -125,6 +126,24 @@ phone hears of something only once it has waited for a minute, since you may be 
 
 **Devices** in the server's menu lists the phones, and ↵ twice on one shuts it out. `phones` and `unpair` do the same
 from a script.
+
+## What is yours to look after
+
+MoonVane looks after its own service and sessions. They start with the server, so they also go on after a reboot. The rest of
+the server is yours:
+
+- **Its system.** Install its updates, and restart it when they ask for that. A restart cuts off what Claude is doing at that
+  moment, so press **Pause** first and **Go on** after.
+- **MoonVane and Claude Code there.** Nothing updates by itself. **Version** says when there is a newer one.
+- **Room on its disk.** Each session has a folder of its own, which stays when the session ends. The server's view says how much
+  is free, and **Delete** takes a repository away with those folders.
+- **Work that is only there.** MoonVane makes no backup. What a session has pushed is safe, and the view says under each
+  session what isn't.
+- **The tools your projects need,** such as Node or Python. The sessions use what is in `/usr/local/bin` and `/usr/bin`, and
+  have no admin rights to install more there.
+- **Who gets in.** Whoever can use `sudo` there can read all that the sessions have, and use what the server is signed in to.
+- **Its sign-ins.** They can run out. **Accounts** has **Sign in** for each, after **Sign out** when it still says that it is
+  signed in.
 
 ## When MoonVane can't reach it
 

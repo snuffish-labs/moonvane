@@ -7,7 +7,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import type { Account, ServerAccounts, ServerStatus, SignIn } from "@moonvane/core/server-control";
 import { PHONE_PORT } from "../main/phone/phone-link.js";
 import { carryTo, Tailscale } from "../main/phone/tailscale.js";
-import { asRoot, asService, ownerHere, PROGRAM, SERVICE_HOME, SERVICE_USER, selfAsRoot } from "./install.js";
+import { asRoot, asService, ownerHere, PROGRAM, SERVICE_HOME, SERVICE_USER, selfAsRoot, staysRoot } from "./install.js";
 import { fromGitHub, type Get, newestPackage, versionHere, withPackage } from "./update.js";
 import { askPhones, askServer, count, NotRunning, pairText } from "./words.js";
 
@@ -16,6 +16,9 @@ const THIS = "moonvane --remote-control";
 const ROOM_GB = 5;
 /** How long the service gets to start on a slow server. */
 const STARTS_MS = 15_000;
+/** How often an update looks at the sessions it waits for. */
+const LOOKS_MS = 3_000;
+const MINUTE_MS = 60_000;
 
 /**
  * One line of `check`. A part that is wrong stops sessions from working; one that is left out may be meant so. `word`: what
@@ -163,23 +166,49 @@ async function runs(socket: string): Promise<void> {
   }
 }
 
+/** Resolves once no session works. Nothing new begins meanwhile, and for a moment after. */
+export async function haveFinished(socket: string, looksMs = LOOKS_MS): Promise<void> {
+  for (let isSaid = false; ; await wait(looksMs)) {
+    const { status } = await askServer({ word: "hold" }, socket);
+    refusesCut(status, false);
+    const works = status.sessions.filter(({ state }) => state === "working").length;
+    if (works === 0) return;
+    if (!isSaid)
+      process.stdout.write(
+        `${count(works, "session works", "sessions work")}. The update waits until they are done, and nothing new begins.\n` +
+          `⌃C leaves the server as it is. \`${THIS} update --now\` stops them for it instead.\n`,
+      );
+    isSaid = true;
+  }
+}
+
+/** Waits for the sessions that work, for as long as that takes. */
+async function finishes(socket: string): Promise<void> {
+  // A host that doesn't run has none, and may need just this release.
+  if (!(await statusNow(socket))) return;
+  // The password was asked for before, and nobody may be there to type it again.
+  const stays = setInterval(staysRoot, MINUTE_MS);
+  await haveFinished(socket).finally(() => clearInterval(stays));
+}
+
 /**
- * Puts the newest release in this one's place. The service starts again for that, so the sessions that work are stopped
- * first and go on after.
+ * Puts the newest release in this one's place. The service starts again for that, so the sessions that work finish
+ * first. With `--now` they are stopped, and go on after.
  */
-export async function update(socket: string, get: Get = fromGitHub): Promise<void> {
+export async function update(now: string | undefined, socket: string, get: Get = fromGitHub): Promise<void> {
+  if (now !== undefined && now !== "--now") throw new Error(`\`update\` takes --now, not ${now}.`);
   const [mine, newest] = [versionHere(), await newestPackage(get)];
   if (newest.version === mine) {
     process.stdout.write(`${mine} is the newest.\n`);
     return;
   }
-  const now = await statusNow(socket);
-  if (now) refusesCut(now, false);
-  // Before the sessions stop: they would else stand still for as long as the password takes.
+  const before = await statusNow(socket);
+  if (before) refusesCut(before, false);
+  // Before anything waits or stops for it: nobody may be there to type the password later.
   asRoot("true");
   process.stdout.write(`Getting ${newest.version}. This server has ${mine}.\n`);
-  await withPackage(newest, get, async (folder) => {
-    // A host that doesn't run has no session to stop, and may need just this release.
+  const isTime = async () => (now ? undefined : finishes(socket));
+  await withPackage(newest, get, isTime, async (folder) => {
     const status = await statusNow(socket);
     if (status) refusesCut(status, false);
     const pauses = status !== null && !status.paused;

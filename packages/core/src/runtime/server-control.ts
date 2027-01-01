@@ -27,6 +27,8 @@ export type { Given, Waits } from "./server-look.js";
 export type ServerAsk =
   | { word: "status" | "accounts" }
   | { word: "pause" | "resume" | "about" }
+  /** An update waits for the sessions that work, so nothing new begins for a moment. It asks again until they are done. */
+  | { word: "hold" }
   | { word: "sign-out"; account: SignIn }
   | PhonesAsk
   /** What Review asks of a session's folder, as it is asked of one on the computer MoonVane runs on. */
@@ -160,11 +162,13 @@ const SOON_MS = 10_000;
 const MINUTE_MS = 60_000;
 /** What changes within this time is told to MoonVane at once. */
 const TELLS_MS = 100;
+/** An update that waits asks again well within this time. */
+const UPDATE_ASKS_MS = 10_000;
 /** What a session that was working hears when you resume. */
 const GO_ON = "I paused you, and you can go on now. Look first at what the step you were in has done.";
 
 /** The words that say it all. */
-const BARE = ["status", "pause", "resume", "accounts", "about", "phones", "pair"] as const;
+const BARE = ["status", "pause", "resume", "accounts", "about", "hold", "phones", "pair"] as const;
 
 export function askOf(value: unknown): ServerAsk | null {
   const { word, session, asked, given } = isObject(value) ? value : {};
@@ -280,6 +284,8 @@ export class ServerControl implements HostControl {
   /** The start or delete before: each waits for it, so git never does two at once in a clone. */
   private lastTurn: Promise<unknown> = Promise.resolve();
   private holds: ReturnType<typeof setInterval> | undefined;
+  /** Until an update that waits has to ask again. */
+  private updates: ReturnType<typeof setTimeout> | undefined;
   private readings: RateLimit[] = [];
   private readonly phones: PhoneSide;
   /** Those that the server's own phones have open, and those that MoonVane follows for its phones. */
@@ -465,6 +471,9 @@ export class ServerControl implements HostControl {
       case "resume":
         this.resume();
         return {};
+      case "hold":
+        this.hold();
+        return {};
       case "limits":
         this.opts.kept.limit(ask.limits);
         this.tellNext();
@@ -472,6 +481,16 @@ export class ServerControl implements HostControl {
       default:
         return {};
     }
+  }
+
+  /** One that is stopped while it waits says nothing, so what it holds goes on once it no longer asks. */
+  private hold(): void {
+    clearTimeout(this.updates);
+    this.updates = setTimeout(() => {
+      this.updates = undefined;
+      this.tellNext();
+      this.tellSoon();
+    }, UPDATE_ASKS_MS).unref();
   }
 
   private stopAfter(id: string): void {
@@ -595,6 +614,7 @@ export class ServerControl implements HostControl {
 
   /** What holds back a session that hasn't begun; null for nothing. */
   private holdsNew(): HeldBack | null {
+    if (this.updates) return "update";
     const { atOnce, plan } = this.limits;
     // One that waits for your answer does nothing meanwhile, and a night of waiting must not hold up the others.
     const working = this.sessions.all().filter(({ id, said }) => this.begins.has(id) || stateOf(said) === "working");
@@ -708,7 +728,8 @@ export class ServerControl implements HostControl {
       folder: cwd,
       place,
       repository: flagIn(args, "--worktree-of")?.split("/").slice(-2).join("/") ?? null,
-      state,
+      // Told what to do, it works, also before it says so: an update would else start the service again under it.
+      state: this.begins.has(id) ? "working" : state,
       why,
       since,
       stops: this.keptAs(id)?.stops === true && !this.ending.has(id),

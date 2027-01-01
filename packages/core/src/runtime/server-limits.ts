@@ -15,8 +15,12 @@ export type ServerLimits = {
 /** What holds until you choose. */
 export const LIMITS: ServerLimits = { atOnce: 3, hours: 8, plan: 80 };
 
-/** Why a new session doesn't begin yet: as many as may work do, or the plan is used up to where you said. */
-export type HeldBack = "others" | "plan";
+/**
+ * Why a new session doesn't begin yet: as many as may work do, the plan is used up to where you said, or an update waits
+ * for those that work.
+ */
+export const HELD_BACK = ["others", "plan", "update"] as const;
+export type HeldBack = (typeof HELD_BACK)[number];
 
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value > 0;
 const isCountOrNone = (value: unknown): value is number | null => value === null || isCount(value);

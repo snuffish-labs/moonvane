@@ -40,7 +40,7 @@ it("starts the service again only when no session loses its question or its turn
     '"Add order export" waits for your answer, and would lose its question. Answer it first, or stop it with `moonvane --remote-control stop s2`.',
   );
   expect(() => refusesCut(status("working", "idle"), true)).toThrow("1 session would be cut off.");
-  // An update stops those that work itself, and has them go on.
+  // An update lets those that work finish, or stops them itself and has them go on.
   expect(() => refusesCut(status("working", "idle"), false)).not.toThrow();
   expect(() => refusesCut(status("idle", "done", "ended"), true)).not.toThrow();
 });
