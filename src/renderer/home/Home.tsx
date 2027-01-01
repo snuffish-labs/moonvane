@@ -11,6 +11,7 @@ import type { CoordinatorHere, SessionFolder } from "../../main/sessions/session
 import { cloudHost } from "../../shared/cloud-host.js";
 import type { ShortcutId } from "../../shared/default-keys.js";
 import type { EarlyAsk } from "../../shared/early-start.js";
+import type { WorktreeBase } from "../../shared/ipc.js";
 import type { ScheduleAsk, TrustAsk, When } from "../../shared/schedule.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { isAside } from "../../ui/sheet-open.js";
@@ -80,6 +81,8 @@ export function useHomeDraft() {
   const [model, setModel] = useState<string | null>();
   /** Where its message goes, once picked: until then the folder says, by its project's setting. */
   const [where, setWhere] = useState<Place | null>(null);
+  /** Where a new worktree branches from: the folder's HEAD or the repository's default branch. */
+  const [worktreeBase, setWorktreeBase] = useState<WorktreeBase>("head");
   /** When it starts, for one that starts on a schedule; null for now. */
   const [when, setWhen] = useState<When | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +105,7 @@ export function useHomeDraft() {
     setMode(undefined);
     setModel(undefined);
     setWhere(null);
+    setWorktreeBase("head");
     setWhen(null);
     setFrom(null);
     setTemplate(null);
@@ -142,7 +146,7 @@ export function useHomeDraft() {
   };
   return {
     ...{ folder, setFolder, ticked, setTicked, message, setMessage, mode, setMode, model, setModel, error, setError },
-    ...{ where, setWhere, when, setWhen },
+    ...{ where, setWhere, worktreeBase, setWorktreeBase, when, setWhen },
     ...{
       starting,
       setStarting,
@@ -186,7 +190,7 @@ export type HomeProps = {
    * box, which keeps the message. With `coordinate` the message goes to the folder's coordinator, the one its repository
    * has or a new one, in place of a session of its own (decision 0071); with `worktree` its session gets a new one.
    */
-  onStart: (at: StartIn, first: FirstMessage, where: Where) => Promise<void>;
+  onStart: (at: StartIn, first: FirstMessage, where: Where, worktreeBase?: WorktreeBase) => Promise<void>;
   /** The templates a session can start from (`moonvane.templates`); without it the draft's template isn't used. */
   templates?: StartTemplates | undefined;
   /**
@@ -208,7 +212,7 @@ export type HomeProps = {
    */
   onRunPlan: (at: StartIn, first: FirstMessage, file: string | null) => Promise<void>;
   /** New plan: the sheet to make one in for this folder, from `goal`, the message; `first` goes with its phase 1. */
-  onNewPlan: (at: StartIn, first: FirstMessage, goal: string) => void;
+  onNewPlan: (at: StartIn, first: FirstMessage, goal: string, worktree?: boolean) => void;
   /**
    * Run in cloud (decision 1546): opens claude.ai with `task` and the repository of `cwd` filled in
    * (`moonvane.openCloud()`); a rejection is shown over the box, which keeps the message.
@@ -403,6 +407,7 @@ function Said(props: {
   folder: string;
   state: SessionFolder | null;
   place: ReturnType<typeof placeIn>;
+  worktreeBase: WorktreeBase;
   /** The coordinator the message goes to, when it is there already. */
   its: CoordinatorHere | undefined;
   picks: Picked;
@@ -435,6 +440,7 @@ function Said(props: {
               offer={state.worktree}
               where={place.where}
               wanted={place.wanted}
+              worktreeBase={props.worktreeBase}
               changes={state}
               busy={props.busy}
               mac={props.mac}
@@ -625,7 +631,9 @@ export function Home(props: HomeProps) {
     const sent = start.template ? await start.first({ cwd: at.cwd, where }, first) : first();
     setPending(sent);
     try {
-      await props.onStart(at, sent, where);
+      if (where === "worktree" && draft.worktreeBase === "default")
+        await props.onStart(at, sent, where, draft.worktreeBase);
+      else await props.onStart(at, sent, where);
       await start.used();
     } finally {
       setPending(null);
@@ -672,13 +680,13 @@ export function Home(props: HomeProps) {
     if (!wait.when && refusal) setError(refusal);
     return !wait.when && !refusal;
   };
-  const newPlan = (cwd: string) =>
-    props.onNewPlan(
-      { cwd, folders: [...works.others], ...picksOf(draft, undefined) },
-      // The plan keeps the message as its goal, so phase 1 gets only what came with it.
-      { text: withFiles(messageWith("", parts, host).trim(), filePaths()), images: pictures() },
-      draft.message.trim(),
-    );
+  const newPlan = (cwd: string) => {
+    const at = { cwd, folders: [...works.others], ...picksOf(draft, undefined) };
+    const extra = { text: withFiles(messageWith("", parts, host).trim(), filePaths()), images: pictures() };
+    const goal = draft.message.trim();
+    if (place.where === "worktree") props.onNewPlan(at, extra, goal, true);
+    else props.onNewPlan(at, extra, goal);
+  };
 
   const keys: readonly (readonly [ShortcutId, () => void])[] = [
     ["home.folder", () => (recent.length > 0 ? folderButton.current?.click() : browse())],
@@ -720,6 +728,7 @@ export function Home(props: HomeProps) {
               folder={folder}
               state={state}
               place={place}
+              worktreeBase={draft.worktreeBase}
               its={its}
               picks={picks}
               defaultModel={props.defaultModel}
@@ -823,6 +832,32 @@ export function Home(props: HomeProps) {
   );
 }
 
+/** Picks whether a new worktree branches from the folder's current HEAD or the repository's default branch (plan WM3). */
+function WorktreeBaseMenu(props: {
+  branch: string | null;
+  defaultBranch: string;
+  picked: WorktreeBase;
+  onPick: (base: WorktreeBase) => void;
+}) {
+  const { branch, defaultBranch, picked, onPick } = props;
+  const distinct = branch !== null && branch !== defaultBranch;
+  return (
+    <PickMenu
+      name="Branch base"
+      picked={picked}
+      choices={[
+        { value: "head", label: distinct ? `from ${branch}` : "from HEAD", note: "Current folder commit" },
+        {
+          value: "default",
+          label: distinct ? `from ${defaultBranch}` : `from latest ${defaultBranch}`,
+          note: `Fetch and branch from ${defaultBranch}`,
+        },
+      ]}
+      onPick={(value) => onPick(value ?? "head")}
+    />
+  );
+}
+
 /** The buttons along the bottom of New session's message box: folder, mode, model, where and when. */
 function HomeTools(props: {
   mac: boolean;
@@ -850,6 +885,10 @@ function HomeTools(props: {
 }) {
   const { mac, folder, works, recent, folderButton, pick, browse, place, draft, picks, state, wait, first, run } =
     props;
+  const defaultBranch =
+    place.where === "worktree" && !place.away && state?.worktree && !("cant" in state.worktree)
+      ? state.worktree.defaultBranch
+      : undefined;
   return (
     <div className="kd-home-tools">
       <FolderMenu
@@ -883,6 +922,17 @@ function HomeTools(props: {
         written={draft.message.trim() !== ""}
         onNew={() => folder !== null && props.startsNow() && props.onNewPlan(folder)}
       />
+      {defaultBranch && (
+        <WorktreeBaseMenu
+          branch={state?.branch ?? null}
+          defaultBranch={defaultBranch}
+          picked={draft.worktreeBase}
+          onPick={(base) => {
+            draft.setWorktreeBase(base);
+            draft.focus();
+          }}
+        />
+      )}
       <Suspense fallback={null}>
         <WhenMenu
           when={wait.when}

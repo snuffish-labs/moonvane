@@ -702,8 +702,16 @@ function useSetupChecks(
  * Starts a session where home says, in the mode and on the model picked there: the folder's coordinator with `coordinate`,
  * or one in a new worktree, whose branch is named after `text`.
  */
-const startAt = ({ cwd, folders, mode, model }: StartIn, item?: SessionItem, where: Where = "folder", text = "") =>
-  bridge().start(
+const startAt = (
+  { cwd, folders, mode, model }: StartIn,
+  item?: SessionItem,
+  where: Where = "folder",
+  text = "",
+  worktreeBase?: Parameters<ReturnType<typeof bridge>["start"]>[7],
+) => {
+  const base = where === "worktree" ? worktreeBase : undefined;
+  const extra = base === undefined ? ([] as const) : ([base] as const);
+  return bridge().start(
     cwd,
     mode ?? undefined,
     model ?? undefined,
@@ -711,7 +719,9 @@ const startAt = ({ cwd, folders, mode, model }: StartIn, item?: SessionItem, whe
     where === "coordinate",
     where === "worktree" ? text : undefined,
     where === "coordinate" ? undefined : folders,
+    ...extra,
   );
+};
 
 /** Starts a session in a folder without home, in a new worktree named after `words` where that folder always gets one. */
 async function startIn(cwd: string, folders: string[], words: string, item?: SessionItem): Promise<string> {
@@ -722,7 +732,7 @@ async function startIn(cwd: string, folders: string[], words: string, item?: Ses
 /** What home had when a plan was picked: its folder, picks, message and work item. */
 type PlanFrom = { at: StartIn; first: FirstMessage; item: SessionItem | undefined };
 /** For the New plan sheet, home's message apart: it is the plan's goal, and `first` what came with it. */
-type NewPlanFrom = PlanFrom & { goal: string };
+type NewPlanFrom = PlanFrom & { goal: string; worktree?: boolean };
 
 /** Runs a plan's next phase with home's message, if any, after the line naming the phase; home is then blank again. */
 async function runFromHome(
@@ -731,10 +741,13 @@ async function runFromHome(
   file: string | null,
   onStarted: (id: string, message: string, images?: ImageInput[]) => void,
   commitEachPhase?: boolean,
+  worktree?: boolean,
 ): Promise<void> {
   const { text, images } = first;
   const [mode, model] = [at.mode ?? undefined, at.model ?? undefined];
-  const run = await bridge().plan.run(at.cwd, mode, model, item, file, commitEachPhase, at.folders);
+  const run = worktree
+    ? await bridge().plan.run(at.cwd, mode, model, item, file, commitEachPhase, at.folders, true)
+    : await bridge().plan.run(at.cwd, mode, model, item, file, commitEachPhase, at.folders);
   if (!run) return;
   onStarted(run.id, text ? `${run.message}\n\n${text}` : run.message, images);
   draft.clear();
@@ -805,9 +818,10 @@ function OpenNewPlan(props: Parameters<typeof NewPlan>[0] & { from: NewPlanFrom 
       picks={{ mode, model }}
       goal={from.goal}
       beside={from.first.text}
+      initialWorktree={from.worktree}
       notice={notice}
-      start={(file, next, _where, commitEachPhase) =>
-        runFromHome(draft, { ...from, at: { ...from.at, ...next } }, file, onStarted, commitEachPhase)
+      start={(file, next, _where, commitEachPhase, worktree) =>
+        runFromHome(draft, { ...from, at: { ...from.at, ...next } }, file, onStarted, commitEachPhase, worktree)
       }
       onClose={() => {
         onClose();
@@ -819,7 +833,10 @@ function OpenNewPlan(props: Parameters<typeof NewPlan>[0] & { from: NewPlanFrom 
 
 /** The New plan sheet on the folder `cwd`. */
 function PlanSheet(
-  props: Pick<ComponentProps<typeof NewPlanSheet>, "from" | "picks" | "goal" | "start" | "onClose"> & {
+  props: Pick<
+    ComponentProps<typeof NewPlanSheet>,
+    "from" | "picks" | "goal" | "initialWorktree" | "start" | "onClose"
+  > & {
     cwd: string;
     /** What Claude gets to read after the goal; the plan doesn't keep it. */
     beside: string;
@@ -899,13 +916,13 @@ function HomeView(
         earlyStart={earlyStart}
         templates={bridge().templates}
         templateTiles={offersTemplates}
-        onStart={async (at, { text, images }, where) => {
+        onStart={async (at, { text, images }, where, worktreeBase) => {
           const from = home.draft.from;
           const item =
             from?.item && from.blockAdoTools && from.adoTools?.length
               ? { ...from.item, blockAdoTools: from.adoTools }
               : (from?.item ?? undefined);
-          const id = await startAt(at, item, where, text);
+          const id = await startAt(at, item, where, text, worktreeBase);
           const info = views.getSnapshot().find((s) => s.info.id === id)?.info;
           // One that works in several folders can't tell which you picked here. A worktree isn't one it knows.
           const its =
@@ -3699,7 +3716,15 @@ function App({ views }: { views: SessionViews }) {
               lastFolder={last.folder}
               covered={overlay !== null}
               newPlan={newPlan}
-              onNewPlan={(at, first, goal) => setNewPlan({ at, first, goal, item: homeDraft.from?.item ?? undefined })}
+              onNewPlan={(at, first, goal, worktree) =>
+                setNewPlan({
+                  at,
+                  first,
+                  goal,
+                  item: homeDraft.from?.item ?? undefined,
+                  ...(worktree && { worktree }),
+                })
+              }
               views={views}
               onStarted={started}
               onCloud={(id) => go({ view: "cloud", id })}

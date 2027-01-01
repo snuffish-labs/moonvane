@@ -41,7 +41,19 @@ export type { PostAt, PostComment, PostOutcome, PostReply, PostSettle } from "./
 export { WAITING_FOR_REVIEWER } from "./review/reviewer-tag.js";
 export type { PullThread, ThreadComment, ThreadStatus } from "./review/threads.js";
 export type { ViewedFile } from "./review/viewed.js";
-export type { PipelineRun, RunDetails, RunJob, RunKey, RunLog, RunPart, RunState, RunsRead } from "./runs/runs.js";
+export type {
+  PipelineRun,
+  PipelineRunAsk,
+  RunDetails,
+  RunJob,
+  RunKey,
+  RunLog,
+  RunnablePipeline,
+  RunPart,
+  RunState,
+  RunsRead,
+  TriggeredRun,
+} from "./runs/runs.js";
 export { failedPart, isGoing, lastOfEach, queueOf, runKey } from "./runs/runs.js";
 export type { ReplyDraft, Summary } from "./waits/discussion-words.js";
 export { loginsOf } from "./waits/logins.js";

@@ -129,6 +129,29 @@ const aboutText = (folder: string, of: "goal" | "drafted" | "own", git: boolean)
     own: `In ${folder}. Each phase runs in its own session${git ? ", and a handoff joins them" : ""}.`,
   })[of];
 
+/** Whether a plan started in a new session runs in this folder or in a new worktree (plan WM3). */
+function WorktreeChoice(props: { value: boolean; disabled: boolean; set: (worktree: boolean) => void }) {
+  return (
+    <section className="kd-run-phase-group" aria-label="Where the plan runs">
+      <h3 className="kd-handoff-caps">Worktree</h3>
+      <label className="kd-run-phase-place" data-disabled={props.disabled || undefined}>
+        <input
+          type="checkbox"
+          checked={props.value}
+          disabled={props.disabled}
+          onChange={(e) => props.set(e.target.checked)}
+        />
+        <span>
+          <b>Start in a new worktree</b>
+          <span className="kd-sheet-note">
+            Phase 1 starts on a new branch and every later phase stays in that worktree.
+          </span>
+        </span>
+      </label>
+    </section>
+  );
+}
+
 /** Beside the plan: what it is for, where phase 1 runs and what a new session starts with, and what follows a phase. */
 function Side(
   props: {
@@ -137,12 +160,26 @@ function Side(
     session: FromSession | null;
     where: RunPlace;
     setWhere: (where: RunPlace) => void;
+    worktree: boolean;
+    setWorktree: (worktree: boolean) => void;
     commitEachPhase: boolean;
     setCommitEachPhase: (commitEachPhase: boolean) => void;
     busy: boolean;
   } & Omit<Parameters<typeof StartsWith>[0], "title">,
 ) {
-  const { goal, ending, session, where, setWhere, commitEachPhase, setCommitEachPhase, busy, ...starts } = props;
+  const {
+    goal,
+    ending,
+    session,
+    where,
+    setWhere,
+    worktree,
+    setWorktree,
+    commitEachPhase,
+    setCommitEachPhase,
+    busy,
+    ...starts
+  } = props;
   return (
     <aside className="kd-handoff-side" aria-label="How the plan runs">
       {goal && (
@@ -153,6 +190,7 @@ function Side(
       )}
       {session && <RunIn session={session} folder={starts.folder} where={where} disabled={busy} set={setWhere} />}
       {where === "new" && <StartsWith title="Phase 1 starts with" {...starts} />}
+      {where === "new" && ending?.git && <WorktreeChoice value={worktree} disabled={busy} set={setWorktree} />}
       <CommitChoice value={commitEachPhase} disabled={busy} set={setCommitEachPhase} />
       <section className="kd-handoff-next">
         <h3 className="kd-handoff-caps">When a phase is done</h3>
@@ -273,8 +311,10 @@ export function NewPlanSheet(props: {
   save: (draft: PlanDraft, file: string | null) => Promise<string>;
   /** Says where the plan went, once Save only has saved it. */
   onSaved: (said: News) => void;
+  /** Whether Start in a new worktree starts checked (e.g. opened from Home with New worktree picked). */
+  initialWorktree?: boolean | undefined;
   /** Runs phase 1 of the saved plan, in the session the sheet was opened from or a new one on `next`. */
-  start: (file: string, next: Next, where: RunPlace, commitEachPhase: boolean) => Promise<void>;
+  start: (file: string, next: Next, where: RunPlace, commitEachPhase: boolean, worktree?: boolean) => Promise<void>;
   onClose: () => void;
 }) {
   const { mac, folder, from, onClose } = props;
@@ -285,12 +325,17 @@ export function NewPlanSheet(props: {
   const { step, goal, words, drafted, failure } = drafting;
   const [next, setNext] = useState(props.picks);
   const [picked, setPicked] = useState<RunPlace>(from?.where ?? "new");
+  const [worktree, setWorktree] = useState(props.initialWorktree ?? false);
   const [commitEachPhase, setCommitEachPhase] = useState(true);
   const where = placeOf(from, picked);
   const [asking, setAsking] = useState<keyof typeof ASKS | null>(null);
+  const gitRef = useRef(false);
   const { file, saved, busy, error, setError, save, start } = useSaving({
     ...{ draft, main, next, save: props.save, onSaved: props.onSaved, onClose },
-    start: (kept, next) => props.start(kept, next, where, commitEachPhase),
+    start: (kept, next) =>
+      where === "new" && gitRef.current && worktree
+        ? props.start(kept, next, where, commitEachPhase, true)
+        : props.start(kept, next, where, commitEachPhase),
   });
   const changing = useChanging({
     ...{ editing, words, setWords: drafting.setWords, setError, ask: props.change, cancel: props.cancelDraft },
@@ -298,6 +343,7 @@ export function NewPlanSheet(props: {
   const locked = busy !== null || changing.running;
   const ending = useEnding(props.ending, setError);
   const git = ending?.git ?? false;
+  gitRef.current = git;
   const lacks = missing(draft);
 
   const keep = () => {
@@ -372,6 +418,8 @@ export function NewPlanSheet(props: {
               session={from}
               where={where}
               setWhere={setPicked}
+              worktree={worktree}
+              setWorktree={setWorktree}
               commitEachPhase={commitEachPhase}
               setCommitEachPhase={setCommitEachPhase}
               busy={busy !== null}

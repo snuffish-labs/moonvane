@@ -6,7 +6,7 @@ import { type KeyboardEvent, useRef, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
 
 export function PickMenu<T extends string>(props: {
-  name: "Mode" | "Model";
+  name: "Mode" | "Model" | "Branch base";
   /** Null stands for the one in the user's Claude Code settings. `title` is what the row says on hover. */
   choices: { value: T | null; label: string; note: string; title?: string }[];
   picked: T | null;

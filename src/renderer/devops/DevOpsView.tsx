@@ -943,7 +943,7 @@ function RunsPage(
   return (
     <Body read={runs} what="your pipelines" empty={null} onReadNow={onReadNow} onSignIn={onSignIn}>
       {runs.state === "synced" && (
-        <Pipelines {...rest} root={view} runs={runs.items} partly={runs.failures.length > 0} />
+        <Pipelines {...rest} root={view} runs={runs.items} partly={runs.failures.length > 0} onReadNow={onReadNow} />
       )}
     </Body>
   );

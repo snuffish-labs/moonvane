@@ -1,10 +1,10 @@
 # Watch your pipelines
 
-See what your pipelines run on GitHub and in Azure DevOps, whoever started them, and read the log of a step that failed,
-without a browser. MoonVane only reads them: it never starts, cancels or repeats a run.
+See what your pipelines run on GitHub and in Azure DevOps, whoever started them, read the log of a step that failed, and
+re-run, cancel or start runs manually without leaving MoonVane. Every action asks you to confirm on a sheet first.
 
-You need an [Azure DevOps sign-in](see-your-work-in-azure-devops.md#sign-in) that may read builds, or
-[repositories you track on GitHub](work-with-github.md#connect-it).
+You need an [Azure DevOps sign-in](see-your-work-in-azure-devops.md#sign-in) that may read builds (and queue builds to
+re-run, cancel or start runs), or [repositories you track on GitHub](work-with-github.md#connect-it).
 
 ## See how they do from anywhere
 
@@ -50,9 +50,19 @@ While you look and a run goes on, the list is read every 15 seconds, and otherwi
 O opens the run where it ran. Where Settings › Accounts keeps Claude from a repository's code, W and S are away and you still
 see the log.
 
+## Act on a pipeline
+
+Every write to GitHub or Azure DevOps opens a confirmation sheet first, showing the repository, pipeline and branch before
+anything is sent.
+
+- **Re-run failed (R):** on a failed run's panel, page or right-click menu, press **Re-run failed** (or R) to retry its failed
+  jobs on GitHub or failed stages in Azure DevOps.
+- **Cancel run (X):** on a queued or running run's panel, page or right-click menu, press **Cancel run** (or X) to stop it.
+- **Run pipeline… (N):** press **Run pipeline…** (or N) in Pipelines to pick a workflow or pipeline definition, enter a branch
+  and optional inputs or template parameters, and start a manual run.
+
 ## What isn't there
 
-- **Start, cancel or run again.** Do that where the pipeline runs: press O.
 - **Classic release pipelines** in Azure DevOps.
 - **The log of a job that still runs on GitHub.** GitHub gives it when the job ends.
 

@@ -48,6 +48,10 @@ const bridgeOf = (over: Partial<PipelinesBridge> = {}) => ({
   jobs: vi.fn<PipelinesBridge["jobs"]>(async () => FAILED_JOBS),
   log: vi.fn<PipelinesBridge["log"]>(async () => FAILED_LOG),
   explain: vi.fn<PipelinesBridge["explain"]>(never),
+  rerun: vi.fn<PipelinesBridge["rerun"]>(async () => undefined),
+  cancel: vi.fn<PipelinesBridge["cancel"]>(async () => undefined),
+  definitions: vi.fn<PipelinesBridge["definitions"]>(async () => []),
+  run: vi.fn<PipelinesBridge["run"]>(async () => ({ id: null, url: null })),
   ...over,
 });
 

@@ -18,6 +18,21 @@ export async function answerTo(path: string, token: string, get: typeof fetch): 
   return res;
 }
 
+/** Sends a POST to GitHub's REST API, throwing `Offline`, `SignInRefused`, `RateLimited`, or `GitHubRefused` on failure. */
+export async function postRest(path: string, body: unknown, token: string, get: typeof fetch): Promise<Response> {
+  const headers = { ...headersOf(token), "Content-Type": "application/json" };
+  const res = await get(`https://api.github.com${path}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(60_000),
+  }).catch((err: unknown) => {
+    throw noAnswer(err);
+  });
+  await refuse(res);
+  return res;
+}
+
 /** The last answer to each question, with the tag GitHub gave it. */
 export type KnownAnswers = Map<string, { tag: string; body: unknown }>;
 

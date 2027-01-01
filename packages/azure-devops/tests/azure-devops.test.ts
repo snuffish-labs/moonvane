@@ -4475,4 +4475,53 @@ describe("the builds of every pipeline", () => {
     await expect(d.runs()).rejects.toThrow(wait);
     expect(asked).toEqual([]);
   });
+
+  it("re-runs, cancels, lists runnable definitions and triggers manual runs for reached organizations", async () => {
+    const calls: string[] = [];
+    const { site } = withBuilds(() => Response.json({ value: [BUILD] }));
+    const routes: [string, unknown][] = [
+      ["/timeline", { records: [{ type: "Stage", identifier: "Test", result: "failed" }] }],
+      ["/stages/", {}],
+      [
+        "/build/definitions",
+        { value: [{ id: 3, name: "api-ci", path: "\\", queueStatus: "enabled", repository: { id: "r1" } }] },
+      ],
+      ["/git/repositories", { value: [{ id: "r1", name: "shop-api", defaultBranch: "refs/heads/main" }] }],
+      ["/pipelines/3/runs", { id: 99 }],
+    ];
+    const withActions = ((url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      calls.push(`${method} ${new URL(url).pathname}`);
+      if (url.includes("/build/builds/7?") && method === "PATCH") return Promise.resolve(Response.json({}));
+      const hit = routes.find(([part]) => url.includes(part));
+      return hit ? Promise.resolve(Response.json(hit[1])) : site(url, init);
+    }) as typeof fetch;
+    const { d } = devOps(withActions);
+    expect(await d.runnablePipelines()).toEqual([]);
+    await d.signIn({ kind: "token", token: "good" });
+    await d.runs();
+    await d.rerunRun(KEY);
+    await d.cancelRun(KEY);
+    expect(await d.runnablePipelines()).toEqual([
+      {
+        organization: "shop",
+        project: "Payments",
+        repository: "shop-api",
+        id: 3,
+        name: "api-ci",
+        path: null,
+        defaultBranch: "main",
+      },
+    ]);
+    expect(await d.triggerRun({ organization: "shop", project: "Payments", pipelineId: 3, branch: "main" })).toEqual({
+      id: 99,
+      url: "https://dev.azure.com/shop/Payments/_build/results?buildId=99",
+    });
+    await expect(
+      d.triggerRun({ organization: "other", project: "Payments", pipelineId: 3, branch: "main" }),
+    ).rejects.toThrow("doesn't reach other");
+    expect(calls).toContain("PATCH /shop/Payments/_apis/build/builds/7/stages/Test");
+    expect(calls).toContain("PATCH /shop/Payments/_apis/build/builds/7");
+    expect(calls).toContain("POST /shop/Payments/_apis/pipelines/3/runs");
+  });
 });

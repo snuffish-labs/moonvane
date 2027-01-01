@@ -411,6 +411,10 @@ const bridge: MoonVaneBridge = {
       ipcRenderer.invoke("pipelines:log", { organization, project, id }, job, step),
     explain: ({ organization, project, id }, job, step) =>
       ipcRenderer.invoke("pipelines:explain", { organization, project, id }, job, step),
+    rerun: ({ organization, project, id }) => ipcRenderer.invoke("pipelines:rerun", { organization, project, id }),
+    cancel: ({ organization, project, id }) => ipcRenderer.invoke("pipelines:cancel", { organization, project, id }),
+    definitions: () => ipcRenderer.invoke("pipelines:definitions"),
+    run: (ask) => ipcRenderer.invoke("pipelines:run", ask),
   },
   sprint: {
     onTeam: (fn, onError) => subscribe("sprint:team-changed", "sprint:team", fn, onError),

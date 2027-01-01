@@ -605,6 +605,9 @@ const devops: Row[] = [
   fixed("app", "Esc", "Leave the run for the list, in Pipelines", ["pipelines"]),
   change("pipelines.all", "Show all of them in Work, from the pipelines under the title bar", ["short pipelines"]),
   change("devops.why", "Have Claude say why the picked run failed, in Pipelines", ["pipelines"]),
+  change("pipelines.rerun", "Re-run the failed jobs or stages of the picked run, in Pipelines", ["pipelines"]),
+  change("pipelines.cancel", "Cancel the running pipeline, in Pipelines", ["pipelines"]),
+  change("pipelines.run", "Start a manual pipeline run, in Pipelines", ["pipelines"]),
   change(
     "devops.log",
     "Open the log of the failed build, in My work and on a work item's page, or the run where it ran, in Pipelines",

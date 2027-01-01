@@ -1,6 +1,7 @@
 // What home's message box says of a new worktree, under its buttons (decision 1601).
 
 import type { Named, SessionFolder, WorktreeOffer } from "../../main/sessions/session-folder.js";
+import type { WorktreeBase } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { useKeys } from "../bound-keys.js";
 import { folderName } from "../window/sessions.js";
@@ -19,12 +20,14 @@ export function WorktreeNote(props: {
   where: Where;
   /** New worktree is picked, or the project always starts in one. */
   wanted: boolean;
+  /** Whether the worktree starts from the repository's default branch instead of HEAD. */
+  worktreeBase?: WorktreeBase | undefined;
   changes: Changes;
   busy: readonly Busy[];
   mac: boolean;
   onPick: () => void;
 }) {
-  const { offer, where, wanted, changes, busy } = props;
+  const { offer, where, wanted, worktreeBase, changes, busy } = props;
   const name = folderName(props.folder);
   if (wanted && "cant" in offer)
     return (
@@ -33,7 +36,8 @@ export function WorktreeNote(props: {
       </p>
     );
   if ("cant" in offer) return null;
-  if (where === "worktree") return <PickedNote left={leftBehind(changes, offer.misses)} {...offer} />;
+  if (where === "worktree")
+    return <PickedNote left={leftBehind(changes, offer.misses)} worktreeBase={worktreeBase} {...offer} />;
   const beside = where === "folder" ? busy.filter((s) => offer.beside.includes(s.id)) : [];
   return beside.length > 0 ? <Suggestion {...{ name, beside }} mac={props.mac} onPick={props.onPick} /> : null;
 }
@@ -42,11 +46,24 @@ export function WorktreeNote(props: {
  * With New worktree picked (board WT-on): its branch, what Archive does, which files git ignores come along, and what of
  * the folder it won't have, with how to bring the rest.
  */
-function PickedNote({ left, brings, misses }: { left: readonly string[]; brings: Named; misses: Named }) {
+function PickedNote({
+  left,
+  brings,
+  misses,
+  defaultBranch,
+  worktreeBase,
+}: {
+  left: readonly string[];
+  brings: Named;
+  misses: Named;
+  defaultBranch?: string | undefined;
+  worktreeBase?: WorktreeBase | undefined;
+}) {
   const named = misses.names.find((path) => path !== "node_modules");
+  const from = worktreeBase === "default" && defaultBranch ? ` from latest ${defaultBranch}` : "";
   return (
     <div className="kd-home-note">
-      <p>On a new branch named after your message. Archive removes the folder and keeps the branch.</p>
+      <p>On a new branch{from} named after your message. Archive removes the folder and keeps the branch.</p>
       {brings.names.length > 0 && <p>Copied to it, as .worktreeinclude asks: {listed(wordsOf(brings))}.</p>}
       {left.length > 0 && <p data-warns="">Not in the worktree: {listed(left)}.</p>}
       {named && (

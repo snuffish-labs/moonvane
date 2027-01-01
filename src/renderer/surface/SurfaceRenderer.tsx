@@ -14,8 +14,19 @@ import {
   sourcesOf,
   validateSurface,
 } from "@moonvane/dsl";
-import { type KeyboardEvent, type ReactNode, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "../../ui/components/Button.js";
+import { isAside, layerOpen } from "../../ui/sheet-open.js";
 import { isKey } from "../bound-keys.js";
 import { typing } from "../keys.js";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
@@ -324,6 +335,63 @@ function useSurfaceCommandTarget(opts: SurfaceCommandTargetOpts) {
   }, [commandSessionId, readOnly, summaryId, hasPrevious, state, acceptRecommended, copyReply]);
 }
 
+/** Whether a key pressed on an ancestor of the shown surface (such as `<main>` after ⌘1) acts on this surface. */
+function isAncestorKey(e: globalThis.KeyboardEvent, el: HTMLElement | null): boolean {
+  if (!el || e.defaultPrevented || typing(e.target) || isAside(el) || layerOpen(el)) return false;
+  if (el.closest("[data-quiet], [hidden], [inert]") !== null) return false;
+  return e.target instanceof Node && e.target !== el && e.target.contains(el);
+}
+
+type WindowSurfaceActs = {
+  summary: SurfaceSummary | null;
+  state: SurfaceStateApi;
+  acceptRecommended: () => void;
+  sendReply: () => void;
+};
+
+/** Runs 1–9, the recommended shortcut, or ⌘↵ on the active surface when focus rests on one of its ancestors. */
+function handleWindowSurfaceKey(e: globalThis.KeyboardEvent, acts: WindowSurfaceActs): void {
+  const { summary, state, acceptRecommended, sendReply } = acts;
+  if (!summary) return;
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === "Enter") {
+    e.preventDefault();
+    if (!e.repeat) sendReply();
+    return;
+  }
+  if (summary.recommended && isKey(e, "question.recommended")) {
+    e.preventDefault();
+    if (!e.repeat) acceptRecommended();
+    return;
+  }
+  const choice = !e.metaKey && !e.ctrlKey && !e.altKey ? choiceAt(e.key, summary) : undefined;
+  if (!choice) return;
+  e.preventDefault();
+  if (!e.repeat) state.togglePick(choice.id, choice.multi);
+}
+
+/** Lets the shown stage surface answer 1–9, the recommended key, and ⌘↵ right after ⌘1 before focus enters the stage. */
+function useSurfaceWindowKeys(
+  opts: WindowSurfaceActs & {
+    root: RefObject<HTMLElement | null>;
+    commandSessionId: string | null | undefined;
+    readOnly: boolean;
+    instead: ReactNode;
+  },
+) {
+  const { root, commandSessionId, readOnly, instead, summary, state, acceptRecommended, sendReply } = opts;
+  const active = commandSessionId !== undefined && !readOnly && !instead && summary !== null;
+  const latest = useRef<WindowSurfaceActs>({ summary, state, acceptRecommended, sendReply });
+  latest.current = { summary, state, acceptRecommended, sendReply };
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (isAncestorKey(e, root.current)) handleWindowSurfaceKey(e, latest.current);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [root, active]);
+}
+
 const isPlain = (e: KeyboardEvent<HTMLElement>) => !e.metaKey && !e.ctrlKey && !e.altKey;
 
 /** Whether a press sends the recommended option: its shortcut, or ↵. */
@@ -476,6 +544,10 @@ export function SurfaceRenderer({
     }
   }, [node, summary, readOnly, state.draft, state.initialUi, state.initialTokens, onHostAction]);
 
+  const root = useRef<HTMLElement>(null);
+  const viewingPrevious = state.draft.revView === "previous" && previousSurface !== null;
+  const effectiveReadOnly = readOnly || viewingPrevious;
+
   useSurfaceCommandTarget({
     commandSessionId,
     readOnly,
@@ -484,6 +556,17 @@ export function SurfaceRenderer({
     state,
     acceptRecommended,
     copyReply,
+  });
+
+  useSurfaceWindowKeys({
+    root,
+    commandSessionId,
+    readOnly: effectiveReadOnly,
+    instead,
+    summary,
+    state,
+    acceptRecommended,
+    sendReply,
   });
 
   const handleAgentAction = useCallback(
@@ -546,11 +629,9 @@ export function SurfaceRenderer({
     return <EmptySurfaceView streaming={streaming} diagnostics={resolved.diagnostics} />;
   }
 
-  const viewingPrevious = state.draft.revView === "previous" && previousSurface !== null;
   const shown = viewingPrevious
     ? { surface: previousSurface, summary: extractSurfaceSummary(previousSurface), data: previousData }
     : { surface: node, summary, data };
-  const effectiveReadOnly = readOnly || viewingPrevious;
 
   const ctx: RenderCtx = {
     ...shown,
@@ -568,6 +649,7 @@ export function SurfaceRenderer({
 
   return (
     <section
+      ref={root}
       className="kd-surf"
       data-slot={summary.slot}
       data-mode={state.draft.mode}
