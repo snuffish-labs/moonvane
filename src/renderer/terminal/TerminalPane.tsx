@@ -65,6 +65,7 @@ function Screen(props: {
 function useTerminals(session: string, onNone: () => void, onError: (err: unknown) => void) {
   const [list, setList] = useState<readonly Terminal[]>();
   const [picked, setPicked] = useState<string | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
   /** The times you picked one or opened another. */
   const [picks, setPicks] = useState(0);
   const [size, setSize] = useState<TerminalSize | null>(null);
@@ -95,8 +96,14 @@ function useTerminals(session: string, onNone: () => void, onError: (err: unknow
     if (size)
       bridge()
         .terminal.start(session, size)
-        .then((id) => pick(id), onError);
-  }, [session, size, pick, onError]);
+        .then((id) => setPending(id), onError);
+  }, [session, size, onError]);
+  // Wait for the new terminal in `list` before taking focus, or the previous one consumes `picks` while still shown.
+  useEffect(() => {
+    if (pending === null || !list?.some(({ id }) => id === pending)) return;
+    setPending(null);
+    pick(pending);
+  }, [list, pending, pick]);
   useEffect(() => {
     if (list?.length !== 0 || !size || had.current) return;
     had.current = true;
