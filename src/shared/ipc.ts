@@ -315,7 +315,11 @@ export type PastDecision = StoredSurfaceDecision;
 export type TemplateDraftsBridge = {
   /** Your drafts, the one changed last first. One whose file can't be read lists with why, so it can be deleted. */
   list(): Promise<TemplateDraft[]>;
-  /** Starts a draft from what you want the template to show, and resolves with its id. Rejects for no words. */
+  /**
+   * Starts a draft from what you want the template to show, and resolves with its id. With nothing said yet it is a
+   * blank one, which needs its session: that waits for your first message, which the draft then keeps as `asked`, and a
+   * draft that is still blank goes when its session is archived.
+   */
   start(asked: string): Promise<string>;
   /**
    * The draft that changes the template `at`, by its id: the one there is, else a new one with the template's source,

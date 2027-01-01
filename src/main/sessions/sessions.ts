@@ -2242,19 +2242,19 @@ export class Sessions {
   /**
    * The session in which you and Claude make the template draft `makes`: the open one, as `making` has it, else a new
    * one in `cwd`, called `title`, that goes on with the Claude Code session `resume`, or that gets `asked` as your
-   * first message.
+   * first message, or with null waits for one.
    * Resolves and rejects as `start` does.
    */
   startMaking(
     cwd: string,
     makes: string,
     title: string,
-    talk: { asked: string } | { resume: string },
+    talk: { asked: string | null } | { resume: string },
   ): Promise<string> {
     // Looked for and listed in one go: asked for twice at once, it is still one session.
     const open = this.maker(makes);
     if (open) return this.again(open);
-    const from = "resume" in talk ? { resume: talk.resume } : { firstMessage: talk.asked };
+    const from = "resume" in talk ? { resume: talk.resume } : talk.asked !== null && { firstMessage: talk.asked };
     return this.begin({ ...FRESH, cwd, title, ...from, makes }, null);
   }
 

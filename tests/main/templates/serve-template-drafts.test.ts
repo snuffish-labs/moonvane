@@ -42,10 +42,10 @@ function served(
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   const changed = vi.fn();
   // Which session it is, and in which folder, is main-sessions' own too: here it answers with what it was asked for.
-  const talk = async (id: string, begin: () => string, past: unknown, cwd: unknown) =>
+  const talk = async (id: string, begin: () => string | null, past: unknown, cwd: unknown) =>
     JSON.stringify([id, past ?? begin(), cwd]);
   const edited = vi.fn();
-  const { keep } = serveTemplateDrafts({
+  const { keep, left } = serveTemplateDrafts({
     handle: (channel, answer) => void handlers.set(channel, answer),
     dir,
     save,
@@ -61,7 +61,7 @@ function served(
   const ask = async (channel: string, ...args: unknown[]) => handlers.get(channel)?.(...args);
   const list = async () => (await ask("template-drafts:list")) as TemplateDraft[];
   const start = async (asked: string) => String(await ask("template-drafts:start", asked));
-  return { root, dir, trash, library, changed, edited, ask, list, start, keep, again: () => served(root, save) };
+  return { root, dir, trash, library, changed, edited, ask, list, start, keep, left, again: () => served(root, save) };
 }
 
 it("keeps a draft from the first sentence, with no name and no shelf, and has it after a restart", async () => {
@@ -88,6 +88,28 @@ it("keeps a draft from the first sentence, with no name and no shelf, and has it
   const after = s.again();
   expect(await after.list()).toMatchObject([{ id, title: "Late orders by week", drawn: true, problem: null }]);
   expect(await after.ask("template-drafts:read", id)).toEqual({ dsl: LATE, shown: null, others: [] });
+});
+
+it("keeps what you say first in a blank draft's session, and drops one that is still blank when that goes", async () => {
+  const s = served();
+  const id = await s.start("  ");
+  expect(await s.list()).toMatchObject([{ id, asked: "", drawn: false, of: null, problem: null }]);
+  // Its session begins with no message of yours.
+  expect(await s.ask("template-drafts:talk", id, "/work/shop-web")).toBe(JSON.stringify([id, null, "/work/shop-web"]));
+  await s.keep(id, { asked: "Which weeks did orders run late?" });
+  await s.keep(id, { asked: "Mark the worst day" });
+  expect(await s.list()).toMatchObject([{ id, asked: "Which weeks did orders run late?" }]);
+  await s.left(id);
+  expect(await s.list()).toHaveLength(1);
+
+  const blank = await s.start("");
+  await s.left(blank);
+  expect(await s.list()).toMatchObject([{ id }]);
+  // Drawn by you in the source, it holds something of yours.
+  const drawn = await s.start("");
+  await s.ask("template-drafts:write", drawn, LATE);
+  await s.left(drawn);
+  expect(await s.list()).toHaveLength(2);
 });
 
 it("knows the source you wrote yourself until its session draws, also after a restart", async () => {
@@ -324,7 +346,6 @@ it("takes only a draft's id, and only text, where they enter main", async () => 
   await expect(s.ask("template-drafts:read", 7)).rejects.toThrow("A draft's id must be text");
   await expect(s.ask("template-drafts:write", id, { dsl: LATE })).rejects.toThrow("A surface's source must be text");
   await expect(s.ask("template-drafts:start", null)).rejects.toThrow("What a draft is for must be text");
-  await expect(s.ask("template-drafts:start", "  \n")).rejects.toThrow("starts from what you want");
   await expect(s.ask("template-drafts:start", "a".repeat(16_001))).rejects.toThrow("more than a draft keeps");
   await expect(s.ask("template-drafts:write", id, "a".repeat(1_000_001))).rejects.toThrow("more than a draft keeps");
   expect(readdirSync(s.dir)).toEqual([`${id}.json`]);

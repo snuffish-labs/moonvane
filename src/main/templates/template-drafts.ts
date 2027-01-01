@@ -95,10 +95,12 @@ function keep(path: string, kept: Kept): void {
   renameSync(`${path}.tmp`, path);
 }
 
+const TOO_MUCH_ASKED = `That is more than a draft keeps: ${MOST_ASKED} characters`;
+
 /** What you ask for, as it is kept: a talk begins with it, so it isn't blank. */
 function askedFor(asked: string, missing: string): string {
   if (asked.trim() === "") throw new Error(missing);
-  if (asked.length > MOST_ASKED) throw new Error(`That is more than a draft keeps: ${MOST_ASKED} characters`);
+  if (asked.length > MOST_ASKED) throw new Error(TOO_MUCH_ASKED);
   return asked;
 }
 
@@ -111,13 +113,26 @@ function begin(dir: string, kept: Pick<Kept, "asked" | "dsl" | "of">): string {
   return id;
 }
 
-/** Starts a draft from what you asked for, and returns its id. */
-export const startDraft = (dir: string, asked: string): string =>
-  begin(dir, {
-    asked: askedFor(asked, "A draft starts from what you want the template to show"),
-    dsl: "",
-    of: null,
-  });
+/** Starts a draft from what you asked for, and returns its id. Nothing asked yet makes a blank one. */
+export function startDraft(dir: string, asked: string): string {
+  if (asked.length > MOST_ASKED) throw new Error(TOO_MUCH_ASKED);
+  return begin(dir, { asked: asked.trim() === "" ? "" : asked, dsl: "", of: null });
+}
+
+/** One that holds nothing of yours: its session is open, and neither of you said or drew anything in it yet. */
+const isBlank = ({ asked, dsl, of }: Kept): boolean => asked === "" && dsl.trim() === "" && of === null;
+
+/** What you said first in the session of a blank draft is what you ask for there. */
+export function askFirst(dir: string, id: string, text: string): void {
+  const kept = readDraft(dir, id);
+  if (isBlank(kept)) keep(draftPath(dir, id), { ...kept, asked: text.slice(0, MOST_ASKED) });
+}
+
+/** Removes the draft `id` if it is blank: with its session gone nothing would show it again. */
+export function dropBlank(dir: string, id: string): void {
+  const kept = draftOrNull(dir, id);
+  if (kept && isBlank(kept)) dropDraft(dir, id);
+}
 
 /**
  * The draft that changes the template at `path`, which holds `text`: the one there is, else a new one. One in which
@@ -259,11 +274,12 @@ function inMessage(source: string): string[] {
 /**
  * Begins the talk of the draft `id`: with `words`, in place of what you asked for before, or with null with that.
  * Returns your first message, which has what is drawn already for Claude to go on from, and says so when it changes a
- * template you have.
+ * template you have. Null for a blank draft: its session waits for what you say there.
  */
-export function beginTalk(dir: string, id: string, words: string | null): string {
+export function beginTalk(dir: string, id: string, words: string | null): string | null {
   const path = draftPath(dir, id);
   const kept = keptIn(path);
+  if (words === null && isBlank(kept)) return null;
   const asked = askedFor(words ?? kept.asked, "Say first what Claude should change");
   const { of, dsl } = kept;
   const message =

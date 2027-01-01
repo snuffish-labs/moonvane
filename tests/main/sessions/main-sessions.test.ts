@@ -2100,6 +2100,31 @@ describe("serveSessions History channels", () => {
     expect(h.sessions.startMaking).toHaveBeenCalledTimes(2);
   });
 
+  it("starts a blank draft's session with no message, keeps your first one, and drops it with its session", async () => {
+    const h = createHarness({ kept: [] });
+    await h.invoke("session:start", { cwd: h.repoA });
+    const drafts = async () => (await h.invoke("template-drafts:list")) as TemplateDraft[];
+    const id = String(await h.invoke("template-drafts:start", ""));
+    expect(await h.invoke("template-drafts:talk", id, h.repoA)).toBe("5");
+    expect(h.sessions.startMaking).toHaveBeenCalledExactlyOnceWith(h.repoA, id, "New template", { asked: null });
+    h.sessions.list.mockReturnValue([{ id: "5", cwd: h.repoA, makes: id }]);
+    h.api.heardMaking("5", { type: "sent", text: "Refunds a month" });
+    await vi.waitFor(async () => expect(await drafts()).toMatchObject([{ id, asked: "Refunds a month" }]));
+    await h.invoke("session:archive", "5", false);
+    expect(await drafts()).toHaveLength(1);
+
+    const blank = String(await h.invoke("template-drafts:start", ""));
+    h.sessions.list.mockReturnValue([{ id: "6", cwd: h.repoA, makes: blank }]);
+    await h.invoke("session:archive", "6", false);
+    expect(await drafts()).toMatchObject([{ id }]);
+
+    // A session that couldn't start leaves none behind.
+    const failed = String(await h.invoke("template-drafts:start", ""));
+    h.sessions.startMaking.mockRejectedValueOnce(new Error("Claude Code isn't installed"));
+    await expect(h.invoke("template-drafts:talk", failed, h.repoA)).rejects.toThrow("Claude Code isn't installed");
+    expect(await drafts()).toMatchObject([{ id }]);
+  });
+
   it("reopens the talk of a template draft from History as that draft's session, until the draft is gone", async () => {
     const kept: StoredSession[] = [];
     const h = createHarness({ kept });
