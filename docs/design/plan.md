@@ -2862,7 +2862,7 @@ shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
 
 - ✓ **LB4.** Saving asks for a name and a shelf ([#2777](https://github.com/snuffish-labs/moonvane/issues/2777)).
 
-- **LB5.** A place to find, see and manage templates ([#2778](https://github.com/snuffish-labs/moonvane/issues/2778)).
+- ✓ **LB5.** A place to find, see and manage templates ([#2778](https://github.com/snuffish-labs/moonvane/issues/2778)).
 
 - ✓ **LB6.** Use a template in a new session or the one you are in
   ([#2779](https://github.com/snuffish-labs/moonvane/issues/2779)).
@@ -2870,9 +2870,9 @@ shows them as a list or as pictures, picked on 2026-12-31. The tracking issue is
 - **LB7.** Change a template in the app ([#2780](https://github.com/snuffish-labs/moonvane/issues/2780)). Left: what
   the view offers when the template's file was changed outside since.
 
-- **LB8.** See the project's macros and tokens ([#2781](https://github.com/snuffish-labs/moonvane/issues/2781)).
+- ✓ **LB8.** See the project's macros and tokens ([#2781](https://github.com/snuffish-labs/moonvane/issues/2781)).
 
-- **LB9.** The guide page and the Tour ([#2782](https://github.com/snuffish-labs/moonvane/issues/2782)).
+- ✓ **LB9.** The guide page and the Tour ([#2782](https://github.com/snuffish-labs/moonvane/issues/2782)).
 
 - **LB10.** Try whether Claude picks a fitting template, on a real account
   ([#2783](https://github.com/snuffish-labs/moonvane/issues/2783)).

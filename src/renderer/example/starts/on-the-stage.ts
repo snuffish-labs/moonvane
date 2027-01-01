@@ -2,6 +2,7 @@
 
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import { SWITCH } from "../demo-data.js";
+import { drawsDraft } from "../drafts-data.js";
 import { libraryShelves } from "../library-data.js";
 import {
   changed,
@@ -119,5 +120,18 @@ export const starts: Record<string, () => Start> = {
   "templates you kept": () => {
     const { data } = twoAnswers();
     return { data: { ...data, templates: libraryShelves(Date.now()) } };
+  },
+  "a template to make": () => {
+    const { data } = twoAnswers();
+    const { shelves, sources } = libraryShelves(Date.now());
+    // The one that Claude draws isn't kept yet.
+    const projects = shelves.projects.map((p) => ({
+      ...p,
+      templates: p.templates.filter((t) => t.file !== "late-orders-by-week.kdl"),
+    }));
+    return {
+      data: { ...data, templates: { sources, shelves: { ...shelves, projects } } },
+      happens: { "Claude draws the draft": drawsDraft },
+    };
   },
 };

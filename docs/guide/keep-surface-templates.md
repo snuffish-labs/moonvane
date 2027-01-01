@@ -1,8 +1,8 @@
 # Keep a surface as a template
 
 A template is a surface you saved to start from again, such as the chart that showed last week's late orders. Claude
-hears of your templates as a session starts, and you can start from one yourself. To make the first one, you need a
-session with a surface on the stage.
+hears of your templates as a session starts, and you can start from one yourself. You save a surface you have, or
+[make one with Claude](#make-one-with-claude) from nothing.
 
 ## Save a surface
 
@@ -28,6 +28,28 @@ From a session in a worktree MoonVane made, the project's shelf is the worktree'
 template is there for this session at once, and for the repository's other sessions
 [once the branch is merged](#use-a-template-in-a-worktree). Pick **Yours, in every project** to have it everywhere right
 away.
+
+## Make one with Claude
+
+You don't need a surface to begin. In the Library (⇧⌘Y):
+
+1. Press **New template**, or run **Make a template** from ⌘K.
+2. Say what the template should show, such as "A week's late orders, as bars a day". The line under the box names the
+   folder Claude works in, and **Another folder** picks one.
+3. Press **Ask** (⌘↵). Claude draws it at the right, and may ask you something first.
+4. Say what to change, or change it yourself under **Source**. The picture follows.
+5. With **Try it with** over the picture, see it with other data that Claude made up for it.
+6. Press **Name and save** (⌘S), and give it a name, a line on when to use it, and a shelf.
+
+![The view for making a template: its steps, the talk with Claude, and the picture at the right](images/template-make.png#gh-dark-mode-only)
+![The view for making a template: its steps, the talk with Claude, and the picture at the right](images/template-make-latte.png#gh-light-mode-only)
+
+It is a draft until you save it, and no session hears of it. **Finish later** (Esc) leaves it on the Library's
+**Drafts** shelf, where ↵ opens it again. Delete there moves it to the system's trash.
+
+**Show as a session** goes to the same draft and the same talk as a session, with the chat large and the draft on its
+stage. **Show as a view** (⇧⌘Y) goes back. **Start over**, on the stage, begins a new draft with a talk of its own, and
+the old one stays in Drafts.
 
 ## Use a template in a session
 
@@ -90,7 +112,27 @@ The panel at the right shows the picked template whole. L goes from the list int
 ![The Library as pictures, each template drawn with its example data](images/library-pictures-latte.png#gh-light-mode-only)
 
 A template whose file has a mistake stays listed with a warning. The panel says what is wrong and on which line, and no
-surface can start from it until it is mended. A drawing with code doesn't run while you look through the Library.
+surface can start from it until it is mended, which **Edit** does. A drawing with code doesn't run while you look through the Library.
+
+## Change a template
+
+1. Pick it in the Library and press **Edit** (E). On the stage's Templates tab it is under **More**, and in a card's
+   right-click menu.
+2. Change its source at the left, or say under it what Claude should change. The picture at the right follows.
+3. Press **Save** (⌘S). It takes the template's place, and what that held goes to the system's trash.
+
+![Edit template: the source of Late orders by week at the left, and its picture at the right](images/template-edit.png#gh-dark-mode-only)
+![Edit template: the source of Late orders by week at the left, and its picture at the right](images/template-edit-latte.png#gh-light-mode-only)
+
+- **A mistake** stands under its line. Save waits until it is right, and **Fix line 7** asks Claude to mend it.
+- **The name and when to use it** are the lines `# template:` and `# when:` that the source begins with.
+- **Finish later** (Esc) keeps the change as a draft. Until you save it the template stays as it was, and its panel says
+  that a change waits, with **Discard** and **Save it**.
+- **When the file changed outside MoonVane meanwhile**, such as by a pull, nothing is written over, and the view says so.
+- **A template that uses the project's macros** no longer does once Claude has drawn it and you save, in whatever folder
+  Claude works: what the macros drew is written out in it. To keep them, change the source yourself.
+
+A template that only a worktree's branch has can't be changed here until the repository's folder has it.
 
 ## Rename, copy, move or delete one
 

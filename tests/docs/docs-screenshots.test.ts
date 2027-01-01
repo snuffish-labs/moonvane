@@ -96,6 +96,8 @@ const PICTURES = [
   ["devops-threads", "compare/build/threads"],
   ["devops-all-items", "compare/build/all-items"],
   ["template-save", "compare/build/LB-save"],
+  ["template-make", "compare/build/LB-make-view"],
+  ["template-edit", "compare/build/LB-edit"],
   ["template-use", "compare/build/LB-stage"],
   ["template-worktree", "compare/build/LB-stage-worktree"],
   ["template-new-session", "compare/build/LB-home"],
