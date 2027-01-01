@@ -31,6 +31,8 @@ Open Work (⇧⌘D) and press ⇥ until **Pipelines** shows, or click it.
 
 A build that Azure DevOps has no commit message for is called after its pipeline, with its number under it.
 
+**Took** leaves out the time a build in Azure DevOps stood still for an approval or a check.
+
 To see one repository or project alone, press ⇧F and pick it.
 
 While you look and a run goes on, the list is read every 15 seconds, and otherwise every minute.

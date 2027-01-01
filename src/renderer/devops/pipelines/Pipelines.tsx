@@ -137,7 +137,7 @@ export function Pipelines(
         onOpen={openIt}
         columns={COLUMNS}
         cells={[
-          r.finished ? lasted(r.started, r.finished) : r.started ? ageSince(r.started, now) : null,
+          r.finished ? lasted(r.started, r.finished, r.waited) : r.started ? ageSince(r.started, now) : null,
           r.finished ? ageSince(r.finished, now) : null,
         ]}
         menu={{

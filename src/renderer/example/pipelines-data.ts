@@ -34,7 +34,7 @@ function run(now: number, { ago, took, ...its }: Its): PipelineRun {
     pipelineId: its.pipeline.length,
     number: String(id),
     ...{ branch: "main", fork: null, onDefault: its.pull == null, pull: null, scheduled: false, commit: "7c1e09b4d2" },
-    ...{ jobs: null, failedIn: null },
+    ...{ jobs: null, failedIn: null, waited: 0 },
     queued: at(queued),
     started: its.state === "queued" ? null : at(queued),
     finished: took === undefined ? null : at(queued + took),

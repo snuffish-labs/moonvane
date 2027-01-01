@@ -17,7 +17,7 @@ export const OWN_SERVER: FeatureGroup = {
     {
       id: "look-after-your-server",
       name: "Look after your server",
-      does: "Shows how your server is, also in Settings' list: its sessions, its accounts, its repositories and its version. You can pause it, sign it out and delete a repository there, once you have read what only the server has of it.",
+      does: "Shows how your server is, also in Settings' list: its sessions, its accounts, its repositories and its version. You can pause it, sign it out and delete a repository there, once you have read what only the server has of it. Where you trust a repository's settings for good, its row says so and takes that back.",
       wayIn: "Settings › Your server.",
       needs: "A server of your own that MoonVane reaches.",
       place: "settings:server",

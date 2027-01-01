@@ -119,6 +119,23 @@ it("runs another program than your shell, and says how that ended also once you 
   expect(text()).toContain("yes, xterm-256color, <>");
 }, 15_000);
 
+it("shows all that a program wrote before it ended, also when that is read late", async () => {
+  const { shells, text, ended } = opened({ args: ["-c", "read n; seq 1 3000; echo The last line"] });
+  shells.write("a", "\r");
+  // The program writes and ends within this time, in which nothing of it is read.
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+  await expect.poll(ended).toEqual({ type: "ended", id: "a", why: null });
+  expect(text()).toMatch(/\r\n2999\r\n3000\r\nThe last line\r\n$/);
+});
+
+it("shows all that a program wrote before it ended, also when the window can't keep up", async () => {
+  // Just enough to be held back, so that the program can still write its last line and end.
+  const args = ["-c", "head -c 200500 /dev/zero | tr '\\0' x; sleep 0.5; echo; echo The last line"];
+  const { text, ended } = opened({ args, reads: false });
+  await expect.poll(ended, { timeout: 10_000 }).toEqual({ type: "ended", id: "a", why: null });
+  expect(text()).toMatch(/\r\nThe last line\r\n$/);
+}, 15_000);
+
 it("keeps MoonVane's own settings from the shell, and gives it a language on a Mac", () => {
   const env = { PATH: "/bin", ELECTRON_RUN_AS_NODE: "1", MOONVANE_PAGE_ORIGIN: "x" };
   expect(shellEnv(env, "linux")).toEqual({ PATH: "/bin", COLORTERM: "truecolor", TERM_PROGRAM: "MoonVane" });

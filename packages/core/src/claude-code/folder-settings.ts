@@ -205,12 +205,26 @@ export function folderSettings(folder: string): FolderSettings {
  * template does not.
  */
 export function trustFingerprint(folder: string): string {
+  return fingerprintOf(folderReading(folder));
+}
+
+function folderReading(folder: string): Reading {
   const cwd = realpathSync(folder);
   const { files, failed } = projectFiles(cwd);
-  return fingerprintOf(
-    files.map((name) => ({ name, path: join(cwd, name) })),
-    failed,
-  );
+  return { files: files.map((name) => ({ name, said: saidIn(name, join(cwd, name)) })), failed };
+}
+
+/**
+ * The fingerprints that a template MoonVane is about to save in `folder`, which has no kit yet, makes of its settings:
+ * `now`, and `withKit` once the kit is there and nothing else changed. Both are of one reading, so that what changes
+ * while the template is saved is in neither, and asks. For the folder itself, or as `worktreeFingerprint` has it.
+ */
+export function fingerprintsBeforeKit(folder: string, as: "folder" | "worktrees"): { now: string; withKit: string } {
+  const reading = as === "folder" ? folderReading(folder) : worktreeReading(folder, folder);
+  const own = reading.files.filter(({ name }) => PROJECT_FILES.includes(name));
+  const rest = reading.files.filter(({ name }) => !PROJECT_FILES.includes(name));
+  const files = [...own, { name: KIT_DIR, said: [] }, ...rest];
+  return { now: fingerprintOf(reading), withKit: fingerprintOf({ ...reading, files }) };
 }
 
 /**
@@ -245,6 +259,10 @@ const OWN_ORDER = [...PROJECT_FILES, KIT_DIR];
  * its name there. A file from anywhere else goes by its whole path, which no fingerprint of `repository` holds.
  */
 export function worktreeFingerprint(folder: string, repository: string): string {
+  return fingerprintOf(worktreeReading(folder, repository));
+}
+
+function worktreeReading(folder: string, repository: string): Reading {
   const cwd = realpathSync(folder);
   const inside = (dir: string, path: string): string | null => {
     const name = relative(dir, path);
@@ -259,20 +277,26 @@ export function worktreeFingerprint(folder: string, repository: string): string 
     .map((file) => join(cwd, file))
     .map((path) => ({ name: inside(cwd, path) ?? inside(realpathSync(repository), path) ?? path, path }))
     .filter((file, i, all) => !isSettingsFile(file.name) || all.findIndex((other) => copied(other, file)) === i);
-  return fingerprintOf(
-    files.sort((a, b) => place(a.name) - place(b.name)),
-    failed,
-  );
+  files.sort((a, b) => place(a.name) - place(b.name));
+  return { files: files.map(({ name, path }) => ({ name, said: saidIn(name, path) })), failed };
+}
+
+/** The files a fingerprint holds to, each with what it says that runs or allows something; `failed` as `projectFiles` has it. */
+type Reading = { files: { name: string; said: (string | Buffer)[] }[]; failed: string | null };
+
+/** What the file or folder at `path`, which goes by `name`, says that runs or allows something. */
+function saidIn(name: string, path: string): (string | Buffer)[] {
+  if (isSettingsFile(name) || isMcpFile(name)) return [bytesOf(path), "\0"];
+  // Only those that run or allow something, so a folder without any keeps the answer it had.
+  return isSkillDir(name) ? skillSettingsIn(path).map(({ file, text }) => `${name}/${file}\0${text}\0`) : [];
 }
 
 /** With `failed`, why some files couldn't be looked for, it is another one than without: what they hold isn't known. */
-function fingerprintOf(files: { name: string; path: string }[], failed: string | null): string {
+function fingerprintOf({ files, failed }: Reading): string {
   const hash = createHash("sha256");
-  for (const { name, path } of files) {
+  for (const { name, said } of files) {
     hash.update(`${name}\0`);
-    if (isSettingsFile(name) || isMcpFile(name)) hash.update(bytesOf(path)).update("\0");
-    // Only those that run or allow something, so a folder without any keeps the answer it had.
-    if (isSkillDir(name)) for (const { file, text } of skillSettingsIn(path)) hash.update(`${name}/${file}\0${text}\0`);
+    for (const part of said) hash.update(part);
   }
   if (failed !== null) hash.update(failed);
   return hash.digest("hex");
@@ -310,9 +334,18 @@ function bytesOf(path: string): Buffer | string {
   }
 }
 
+/**
+ * Whether what is remembered for a folder, or for your pull requests in a repository, holds for the settings
+ * `fingerprint` stands for. It can hold more than one: a folder whose first template MoonVane saved has two.
+ */
+export const holdsFor = (kept: string | undefined, fingerprint: string): boolean =>
+  kept !== undefined && kept.split(" ").includes(fingerprint);
+
 /** Whether the user trusted `folder` (a real path) with the settings `fingerprint` stands for, also through a link to it. */
 function isRemembered(remembered: ReadonlyMap<string, string>, folder: string, fingerprint: string): boolean {
-  return [...remembered].some(([dir, fp]) => fp === fingerprint && existsSync(dir) && realpathSync(dir) === folder);
+  return [...remembered].some(
+    ([dir, kept]) => holdsFor(kept, fingerprint) && existsSync(dir) && realpathSync(dir) === folder,
+  );
 }
 
 /** Whose a folder is and what you trusted there in this session before, as main says. */
@@ -331,7 +364,7 @@ export const repositoryIn = (trustFor: string) => trustFor.slice(trustFor.lastIn
 /** Whether `repository` was remembered on a worktree's card with the settings that `cwd`, it or a worktree of it, loads. */
 function inWorktrees(remembered: ReadonlyMap<string, string>, cwd: string, repository: string): boolean {
   const kept = remembered.get(worktreesOf(repository));
-  return kept !== undefined && kept === worktreeFingerprint(cwd, repository);
+  return kept !== undefined && holdsFor(kept, worktreeFingerprint(cwd, repository));
 }
 
 /** Why the folder's settings, which `fp` stands for, need no asking: what the chat says then. Null when they do. */
@@ -342,11 +375,11 @@ export function trustedAlready(
   planTrusted: ReadonlyMap<string, string>,
   fp: string,
 ): string | null {
-  if (remembered.get(cwd) === fp) return "Trusted this folder's project settings, as you asked to remember.";
+  if (holdsFor(remembered.get(cwd), fp)) return "Trusted this folder's project settings, as you asked to remember.";
   const root = realpathSync(cwd);
   if (inWorktrees(remembered, root, root))
     return "Trusted this folder's project settings: they are the ones you asked to remember for it and its worktrees.";
-  if (trustFor !== null && remembered.get(trustFor)?.split(" ").includes(fp))
+  if (trustFor !== null && holdsFor(remembered.get(trustFor), fp))
     return `Trusted this pull request's project settings: they are the ones you asked to remember for ${repositoryIn(trustFor)}.`;
   // Main says whose worktree it made; whether its settings are the ones trusted there is read from the files here.
   if (

@@ -10,6 +10,8 @@ export const REMOTE_WORDS: readonly (readonly [typed: string, does: string])[] =
   ["limits [at-once 3] [hours 8] [plan 80]", "How much goes on at once, without you, and of your plan"],
   ["clone <address>", "Put a repository on the server"],
   ["delete <repository> [--yes]", "Delete one there, with its worktrees. It says first what is only there"],
+  ["trusted", "The repositories whose settings load without asking"],
+  ["forget <repository>", "Have its new sessions ask again before they load its settings"],
   ["view <word>", "The full-screen view, opened on a word such as logs or clone"],
   ["check", "How each part of the server is, and how to mend it"],
   ["logs", "The last 200 lines the service logged"],

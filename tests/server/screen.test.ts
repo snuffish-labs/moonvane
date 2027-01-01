@@ -188,6 +188,11 @@ it("shows the rows of the other items", () => {
   expect(shown({ item: "Accounts" }, { parts: out })).not.toContain("systemd");
   expect(shown({ item: "Check" }, { parts: out })).toMatch(/Check +1 to mend/);
   expect(shown({ item: "Repositories" })).toContain("acme/api");
+  const trusted = { status: statusOf({ trusted: ["acme/shop-web"] }) };
+  const at = (row: number) => shown({ item: "Repositories", inside: true, row }, trusted);
+  expect(at(1)).toMatch(/acme\/shop-web +Its settings load without asking/);
+  expect(at(1)).toContain("↵ start a session   f forget trust");
+  expect(at(0)).not.toContain("forget trust");
   expect(shown({ item: "Update" })).toContain("Get 0.10.0");
   expect(shown({ item: "Update" }, { versions: { mine: "1.0.0", newest: "1.0.0" } })).toContain("1.0.0 is the newest.");
   expect(shown({ item: "Logs" }, { logs: ["one", "two"], restarts: 2 })).toMatch(/two[\s\S]*restarted 2×/);

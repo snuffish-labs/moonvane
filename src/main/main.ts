@@ -2948,6 +2948,8 @@ app.whenReady().then(async () => {
       templates: {
         library: libraryDir(),
         changed: () => win?.webContents.send(TEMPLATES_CHANGED),
+        trusted: () => settingsStore.current.trustedFolders,
+        keepTrust: (held) => settingsStore.keepTrust(held),
         drafts: {
           dir: templateDraftsDir(),
           trash: (path) => shell.trashItem(path),
@@ -3146,6 +3148,7 @@ app.whenReady().then(async () => {
       library: libraryDir(),
       projects: () => settingsStore.projectFolders(),
       trusted: () => settingsStore.current.trustedFolders,
+      keepTrust: (held) => settingsStore.keepTrust(held),
       untold: () => settingsStore.current.untoldTemplates,
       changeUntold: (change) => settingsStore.changeUntoldTemplates(change),
       uses: templateUses,

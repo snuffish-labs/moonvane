@@ -56,6 +56,7 @@ export const GROUPS: readonly Group[] = [
     pages: guide(
       "use-the-keyboard",
       "find-anything",
+      "keep-surface-templates",
       "change-settings",
       "use-your-claude-ai-connectors",
       "add-servers-and-plugins",

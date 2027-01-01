@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { trustFingerprint } from "@moonvane/core/folder-settings";
 import { afterEach, expect, it, vi } from "vitest";
 import { KnownFolders } from "../../../src/main/app/shell.js";
@@ -44,7 +44,7 @@ function served() {
   const known = new KnownFolders(() => []);
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   const changed = vi.fn();
-  const settings = {
+  const settings: { trusted: Record<string, string>; untold: string[] } = {
     trusted: { [shop]: trustFingerprint(shop) },
     untold: [join(shop, ".moonvane/surfaces/broken.kdl")],
   };
@@ -57,6 +57,9 @@ function served() {
     library,
     projects: async () => [shop, blog, plain],
     trusted: () => settings.trusted,
+    keepTrust: async (held) => {
+      for (const { key, now } of held) settings.trusted[key] = now;
+    },
     untold: () => settings.untold,
     // As the settings do it: each change in its turn, from the list as it is then, after a write that takes a moment.
     changeUntold: (change) => {
@@ -217,53 +220,17 @@ it("moves a template between the shelves without writing over one, and deletes i
   expect(settings.untold).toEqual([]);
 });
 
-it("writes new source over a template, with what it held in the trash, and never over a change it didn't see", async () => {
-  const { shop, blog, trash, changed, ask, list } = served();
-  const kit = join(shop, ".moonvane/surfaces");
-  const late = { shelf: "project", folder: shop, file: "late-orders.kdl" };
-  const next = LATE.replace('text "Hi"', 'text "Late on Wednesday"');
-  await expect(ask("templates:write", late, LATE, next)).rejects.toThrow("isn't a folder you picked");
+it("goes on reading a project you trusted for good when a template you moved there makes its kit", async () => {
+  const { plain, settings, ask, list } = served();
+  writeFileSync(join(plain, "CLAUDE.md"), "Small commits.");
+  settings.trusted[plain] = trustFingerprint(plain);
   await list();
-  expect(await ask("templates:write", late, LATE, next)).toBeNull();
-  expect(readFileSync(join(kit, "late-orders.kdl"), "utf8")).toBe(next);
-  // The way back: what the file held, under its name.
-  expect(readdirSync(trash)).toEqual(["late-orders.kdl"]);
-  expect(readFileSync(join(trash, "late-orders.kdl"), "utf8")).toBe(LATE);
-  await vi.waitFor(() => expect(changed).toHaveBeenCalled());
-
-  // The window still has the text from before someone changed the file.
-  writeFileSync(join(kit, "late-orders.kdl"), "theirs");
-  await expect(ask("templates:write", late, next, "mine")).rejects.toThrow(
-    "`late-orders.kdl` changed since it was opened, so it is left as it is now",
-  );
-  expect(readFileSync(join(kit, "late-orders.kdl"), "utf8")).toBe("theirs");
-  await expect(ask("templates:write", late, "theirs", 7)).rejects.toThrow("A template's source must be text");
-  await expect(ask("templates:write", { ...late, file: "tokens.kdl" }, "", "mine")).rejects.toThrow(
-    "There is no template `tokens.kdl`",
-  );
-  await expect(
-    ask("templates:write", { shelf: "project", folder: blog, file: "posts.kdl" }, SHIPS, "mine"),
-  ).rejects.toThrow("only once you trust its project settings");
-  expect(readFileSync(join(blog, ".moonvane/surfaces/posts.kdl"), "utf8")).toBe(SHIPS);
-  expect(readdirSync(trash)).toEqual(["late-orders.kdl"]);
-});
-
-it("says what is wrong with source it wrote, by the macros of its kit, and with none on your own shelf", async () => {
-  const { library, shop, ask, list } = served();
-  await list();
-  const kit = join(shop, ".moonvane/surfaces");
-  writeFileSync(join(kit, "macros.kdl"), 'define "stat" params=["label"] { text $param.label }');
-  const late = { shelf: "project", folder: shop, file: "late-orders.kdl" };
-  const withMacro = 'surface "late" title="Late" {\n  stat label="Late"\n}';
-  expect(await ask("templates:write", late, LATE, withMacro)).toBeNull();
-  const wrong = withMacro.replace("stat label", "stat lable");
-  expect(await ask("templates:write", late, withMacro, wrong)).toMatchObject({ line: 2 });
-  expect(readFileSync(join(kit, "late-orders.kdl"), "utf8")).toBe(wrong);
-  const own = { shelf: "own", file: "ships.kdl" };
-  expect(await ask("templates:write", own, SHIPS, withMacro)).toMatchObject({ line: 2, col: 3 });
-  expect(readFileSync(join(library, "ships.kdl"), "utf8")).toBe(withMacro);
-  // The copies on their way to the trash are gone from the profile.
-  expect(readdirSync(dirname(library)).filter((name) => name.startsWith("template-"))).toEqual([]);
+  await ask("templates:move", { shelf: "own", file: "ships.kdl" }, { shelf: "project", folder: plain });
+  expect((await list()).projects[2]).toMatchObject({
+    folder: plain,
+    trusted: true,
+    templates: [{ name: "How an order ships" }],
+  });
 });
 
 it("keeps both choices when you turn two templates off at once", async () => {

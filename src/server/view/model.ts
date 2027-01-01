@@ -125,6 +125,8 @@ export type Row = {
   first?: string;
   turns?: Turns | null;
   under?: string;
+  /** What `f` writes on the command line: a word that takes the trust in it back. */
+  forget?: string;
 };
 export type Turns = { less: string | null; more: string | null };
 
@@ -183,8 +185,13 @@ const settingRows = ({ limits }: ServerStatus): Row[] => [
   { under: "Folders", name: "Repositories", says: placesIn(SERVICE_HOME, SERVICE_HOME).folder, turns: null },
 ];
 
-const repositoryRows = (names: readonly string[]): Row[] => [
-  ...names.map((name) => ({ name, says: "", word: `start ${name} <task>` })),
+const repositoryRows = (names: readonly string[], trusted: readonly string[]): Row[] => [
+  ...names.map((name): Row => {
+    const row = { name, says: "", word: `start ${name} <task>`, first: "start a session" };
+    return trusted.includes(name)
+      ? { ...row, says: "Its settings load without asking", forget: `forget ${name}` }
+      : row;
+  }),
   { name: "Clone one", says: "From GitHub, Azure DevOps or elsewhere", word: "clone <address>" },
 ];
 
@@ -194,7 +201,7 @@ export function rowsOf(item: Item, { status, look, parts, versions, devices }: D
   if (item === "Devices") return devices ? devicesOf(devices, now) : [];
   if (item === "Accounts") return (parts ?? []).filter(({ name }) => !notAccounts.includes(name)).map(ofPart);
   if (item === "Check") return (parts ?? []).map(ofPart);
-  if (item === "Repositories") return repositoryRows(look?.repositories ?? []);
+  if (item === "Repositories") return repositoryRows(look?.repositories ?? [], status?.trusted ?? []);
   if (item === "Update" && versions && "newest" in versions && versions.newest !== versions.mine)
     return [{ name: `Get ${versions.newest}`, says: `This server has ${versions.mine}`, word: "update" }];
   if (item === "Logs") return [{ name: "Read the last 200 lines", says: "", word: "logs" }];

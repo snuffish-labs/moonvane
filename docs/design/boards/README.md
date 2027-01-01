@@ -738,3 +738,6 @@ server's own terminal view. They are drawn over the build in Mocha and Latte on 
 [#2864](https://github.com/snuffish-labs/moonvane/issues/2864). `SV-server` and `SV-view` follow *F · Settings' menu says how it is*, a mix
 of three directions that Snuffish picked on 2026-12-31. `SV-server` is 1440px tall, so all its groups show. Its *Limits* come
 with SV11, and so do those in `SV-view`.
+
+Forget trust in `SV-server`, and `SV-repositories`, which is the server's own view in the terminal, follow *A · On the
+repository's row*, which Snuffish picked on 2027-01-01 ([#2921](https://github.com/snuffish-labs/moonvane/issues/2921)).

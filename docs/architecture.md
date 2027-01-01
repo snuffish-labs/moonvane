@@ -217,7 +217,9 @@ what it waits for, and an answer to that names the card it is for, so it never l
 (`src/server/view/`, [decision 2893](decisions/2893-the-servers-view-is-plain-node.md)): `view.ts` looks every 2 seconds, `terminal.ts`
 owns the terminal, `keys.ts` says what a key changes, and `screen.ts` turns that into lines. Until the
 server can work it goes through the setup instead (`set-up.ts` and `steps.ts`). A pause, and a session's task until Claude has it,
-are in `sessions.json` too, so both hold through a restart. A session that the command starts gets its folder from
+are in `sessions.json` too, so both hold through a restart. So is `trusted`, what you asked to remember on a trust card there: the host keeps it,
+hands it to each session it starts and tells it to those that run
+([decision 2934](decisions/2934-a-server-keeps-its-own-trust.md)). A session that the command starts gets its folder from
 `src/server/repositories.ts`, and `src/server/clones.ts` puts a repository there and takes one off. `src/server/install.ts` makes the service's user, the program, the service and the sockets,
 and `src/server/look-after.ts` has the words for that. The host's Node may be run but not read by the service's user, so
 that Linux keeps a session's command out of the host's memory, and the host refuses to run where nothing does
@@ -1358,7 +1360,10 @@ The window gets the shelves from main (`templates:list`, `listShelves`): your ow
 Code worked in, as Settings › Projects has them (`MainSettings.projectFolders`). Main reads a kit only where
 `trustedFolders` has the fingerprint the folder's settings have now, for the folder or for it and its worktrees
 (`remembersTrust`); any other kit lists as not trusted, with none of its files read
-([decision 2795](decisions/2795-the-window-lists-a-kit-only-where-trust-is-remembered.md)). A template with an error is
+([decision 2795](decisions/2795-the-window-lists-a-kit-only-where-trust-is-remembered.md)). A template that MoonVane
+saves or moves to a project can make that kit, which changes the fingerprint. `keepingTrust` then has the trust that held
+right before hold on: it works out the new fingerprint before the write, so anything else that changed still asks
+([decision 2933](decisions/2933-trust-holds-over-the-first-template-moonvane-saves.md)). A template with an error is
 listed with what is wrong and where. `serveTemplates` watches the folders of the shelves it last listed and sends
 `templates:changed` when their files change, also outside MoonVane, 100 ms after the first of a run of changes.
 
@@ -2207,7 +2212,9 @@ in the sync: it answers only when it is asked. A project where nothing was asked
 5 minutes, since most projects of a large organization are quiet. A project that can't be read is named in `missing` and
 keeps what was read before; without the Build (Read) scope the answer says so. While Azure DevOps wants to be left alone
 (`Retry-After`) nothing more is asked. A build's jobs and steps come from its timeline, and its logs are cut as a failed
-build's are. Only a build in a project that a read has brought can be opened. GitHub's are in the same shape
+build's are. So does `waited`, how long it stood still for an approval or a check while no job ran: its `Checkpoint`
+records say when each wait began and ended, and Azure DevOps counts them in the build's own time. It is read once for the
+last build of each pipeline and branch, for at most 50 that passed at a time. Only a build in a project that a read has brought can be opened. GitHub's are in the same shape
 (`packages/pulls/src/runs/runs.ts`), under [GitHub](#github). A pipeline that builds a repository outside Azure Repos has its
 builds listed too, but MoonVane doesn't know which of its branches is the main one.
 `servePipelines` in main asks both hosts at once and gives the window a list for each. When one can't be read, it gives

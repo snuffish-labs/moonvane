@@ -105,10 +105,10 @@ export function runsWords(read: Kept<PipelineRun>): TabWords {
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
-/** How long something took: `41s`, `4m 6s`, `1h 20m`. */
-export function lasted(from: string | null, to: string | null): string {
+/** How long something took without the `waited` milliseconds it stood still: `41s`, `4m 6s`, `1h 20m`. */
+export function lasted(from: string | null, to: string | null, waited = 0): string {
   if (from === null || to === null) return "";
-  const s = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
+  const s = Math.max(0, Math.round((Date.parse(to) - Date.parse(from) - waited) / 1000));
   if (s < MINUTE) return `${s}s`;
   const [big, small, unit, part] = s < HOUR ? [Math.floor(s / MINUTE), s % MINUTE, "m", "s"] : hours(s);
   return small === 0 ? `${big}${unit}` : `${big}${unit} ${small}${part}`;

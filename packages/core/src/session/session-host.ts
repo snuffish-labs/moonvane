@@ -123,8 +123,6 @@ type ParsedArgs = {
   trustFor: string | null;
   /** The fingerprint of the folder's settings you trusted in this session before it was started again; null for none. */
   trustedBefore: string | null;
-  /** It runs on a server, where nothing keeps an answer about the folder's settings for another session. */
-  trustOnce: boolean;
   /** The review skill MoonVane started it with, whose own rules hold as long as it runs; null for any other session. */
   reviewSkill: string | null;
   /** Tool specs disallowed for this session via `--disallow-tool`. */
@@ -221,7 +219,6 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     worktreeOf: null,
     trustFor: null,
     trustedBefore: null,
-    trustOnce: hasFlag(argv, "--trust-once"),
     reviewSkill: null,
     userSettings: hasFlag(argv, "--user-settings"),
     title: null,
@@ -551,7 +548,7 @@ function trustedMeanwhile(
 async function askFolderTrust(
   hub: SessionHub,
   cwd: string,
-  whose: Whose & Pick<ParsedArgs, "trustOnce">,
+  whose: Whose,
   remembered: ReadonlyMap<string, string>,
   planTrusted: ReadonlyMap<string, string>,
   onTrust: (said: Omit<Extract<HostMsg, { type: "trust" }>, "type">) => void,
@@ -571,7 +568,7 @@ async function askFolderTrust(
     // The next worktree you remember replaces what is kept there, and this session's own answer stands.
     () => onTrust({ cwd: at, fingerprint: as, remember: true, own: { cwd, fingerprint: fp } }),
     () => onTrust({ cwd, fingerprint: fp, remember: false }),
-    whose.trustOnce ? { once: true } : named,
+    named,
   );
 }
 

@@ -8,7 +8,7 @@ import { SERVER_VIEW } from "../../../src/shared/terminal.js";
 const lost = { since: 5, why: "no route" };
 const state = {
   ...{ address: "sam@north", name: "north", reached: false, paused: false, lost },
-  ...{ repositories: null, since: null, limits: null, sessions: [] },
+  ...{ repositories: null, since: null, limits: null, trusted: [], sessions: [] },
 };
 
 /** What the page asks of main. The terminals' own process is a stand-in. */

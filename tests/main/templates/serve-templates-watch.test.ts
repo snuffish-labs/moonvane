@@ -30,6 +30,7 @@ it("lists the shelves all the same when a folder can't be followed, and says why
     library,
     projects: async () => [],
     trusted: () => ({}),
+    keepTrust: async () => undefined,
     untold: () => [],
     changeUntold: async () => undefined,
     uses: new TemplateUses(join(root, "template-uses.json")),

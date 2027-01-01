@@ -165,14 +165,9 @@ function entering(model: Model): Pressed {
 
 const BY: Record<string, number> = { j: 1, down: 1, k: -1, up: -1, pagedown: 10, pageup: -10 };
 
-/** What the letters and signs do. */
-function lettered(model: Model, sequence: string): Pressed {
-  const { state, data } = model;
-  if (sequence === "q") return { state, act: { does: "leave" } };
-  if (sequence === ":") return { state: commanding(state, "") };
-  if (sequence === "n") return { state: commanding(state, "start ") };
-  if (sequence === "p" && data.status)
-    return { state, act: { does: "run", words: [data.status.paused ? "resume" : "pause"] } };
+/** What they do with the chosen session. */
+function ofSession(model: Model, sequence: string): Pressed {
+  const { state } = model;
   // In a narrow terminal the menu doesn't show what the chosen one asks, or which it is.
   const shows = state.item === "Sessions" && (state.inside || model.columns >= NARROW);
   const open = shows ? openSession(model) : null;
@@ -182,6 +177,20 @@ function lettered(model: Model, sequence: string): Pressed {
   if (sequence === "v") return { state: { ...state, inside: true, reading: 0 } };
   const choice = /^[1-9]$/.test(sequence) && state.reading === null && choicesOf(model)[Number(sequence) - 1];
   return choice ? choosing(model, choice) : { state };
+}
+
+/** What the letters and signs do. */
+function lettered(model: Model, sequence: string): Pressed {
+  const { state, data } = model;
+  if (sequence === "q") return { state, act: { does: "leave" } };
+  if (sequence === ":") return { state: commanding(state, "") };
+  if (sequence === "n") return { state: commanding(state, "start ") };
+  if (sequence === "p" && data.status)
+    return { state, act: { does: "run", words: [data.status.paused ? "resume" : "pause"] } };
+  const { forget } =
+    (state.inside && state.item !== "Sessions" && rowsOf(state.item, data, model.now)[state.row]) || {};
+  if (sequence === "f" && forget) return { state: commanding(state, forget) };
+  return ofSession(model, sequence);
 }
 
 /** What ← and → do on a row with a value: less or more of it. Null on any other. */
