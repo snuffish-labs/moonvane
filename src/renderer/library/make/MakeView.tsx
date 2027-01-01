@@ -14,7 +14,7 @@ import { modKey } from "../../keys.js";
 import type { SessionViews } from "../../session/session-views.js";
 import { NameAndSave } from "../../surface/SaveTemplateButton.js";
 import { shortPath } from "../../window/sessions.js";
-import { type Drew, draftTitle } from "../drafts.js";
+import { type Drew, draftTitle } from "../read-drafts.js";
 import { type Bench, BenchSide, fixOf, NothingDrawn, Picture, type Side, SourceSays, useBench } from "./bench.js";
 import "./make.css";
 import { ViewSteps } from "./Steps.js";

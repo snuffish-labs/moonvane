@@ -1422,7 +1422,8 @@ Claude gave that, beside the other sets. When
 the draft is saved or deleted, main takes it from the session and tells the host (`template-draft-gone`), and the
 tools' answers then tell Claude that nothing more is kept.
 
-You can change a draft's source in the window too. `template-drafts:write` writes the file, and main hands the same
+You can change a draft's source in the window too
+([decision 2944](decisions/2944-your-change-to-a-drafts-source-reaches-its-session.md)). `template-drafts:write` writes the file, and main hands the same
 text to the draft's session (`template-draft-edited`, `Sessions.draftEdited`), which puts it on the draft's surface
 (`takeEdit`, `SurfaceBroker.rewrite`), so Claude goes on from it and not from what it drew last. A session gets the
 file's source at each start as well, once its stage is back. Claude hears of the change with your next message, from a

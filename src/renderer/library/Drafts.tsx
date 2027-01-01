@@ -15,10 +15,10 @@ import { modKey } from "../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
 import { NameAndSave } from "../surface/SaveTemplateButton.js";
 import { Drawn } from "./Drawn.js";
-import { changedAgo, changedCell, type Drew, draftSays, draftTitle } from "./drafts.js";
 import { NothingDrawn } from "./make/bench.js";
 import type { Maker } from "./make/MakeView.js";
 import { Card, CardShelf, CardShelves } from "./Pictures.js";
+import { changedAgo, changedCell, type Drew, draftSays, draftTitle } from "./read-drafts.js";
 import { problemText } from "./shelves.js";
 
 /** What can be done to a draft, from its panel, its menu and the keys. */

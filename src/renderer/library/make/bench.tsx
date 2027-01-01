@@ -6,7 +6,7 @@ import type { TemplateDraftsBridge } from "../../../shared/ipc.js";
 import type { TemplateDraft } from "../../../shared/templates.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Drawn } from "../Drawn.js";
-import { type Drew, draftTitle } from "../drafts.js";
+import { type Drew, draftTitle } from "../read-drafts.js";
 import { type Mistake, mistakesIn } from "../shelves.js";
 import { SourceField } from "./SourceField.js";
 import { StepLines, ViewSteps } from "./Steps.js";

@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
+- **Amended by:** [2944. Your change to a draft's source reaches its session, and Claude draws nothing over it unseen](2944-your-change-to-a-drafts-source-reaches-its-session.md)
 
 ## Context
 
