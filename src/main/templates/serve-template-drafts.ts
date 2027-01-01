@@ -6,7 +6,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { KIT_DIR, readTemplate, templateProblem, writeTemplate } from "@moonvane/core/surface-kit";
-import type { DraftDrawn, Template, TemplateRef } from "../../shared/templates.js";
+import type { DraftDrawn, TemplateRef } from "../../shared/templates.js";
 import { refOf } from "./serve-templates.js";
 import {
   beginTalk,
@@ -29,10 +29,6 @@ function textOf(value: unknown, what: string): string {
 const idOf = (value: unknown) => textOf(value, "A draft's id");
 
 const said = (err: unknown) => (err instanceof Error ? err.message : String(err));
-
-/** A mistake in a template's source, with its line where the DSL says. */
-const mistakeText = ({ message, line, col }: NonNullable<Template["problem"]>) =>
-  line === null ? message : `Line ${line}, column ${col}: ${message}`;
 
 export function serveTemplateDrafts(deps: {
   handle: (channel: string, answer: (...args: unknown[]) => unknown) => void;
@@ -186,7 +182,10 @@ export function serveTemplateDrafts(deps: {
       if (of === null) throw new Error("This draft changes no template, so it is saved with a name and a shelf");
       const at = refAt(of.path);
       const problem = templateProblem(kitFor(at), dsl);
-      if (problem) throw new Error(`The template stays as it is until this is right. ${mistakeText(problem)}`);
+      if (problem) {
+        const where = problem.line === null ? "" : `Line ${problem.line}, column ${problem.col}: `;
+        throw new Error(`The template stays as it is until this is right. ${where}${problem.message}`);
+      }
       const now = await writeTemplate(dirname(of.path), at.file, { was: of.was, text: dsl }, keepHeld(at.file));
       if (now !== null) return now;
       shelves.changed();
