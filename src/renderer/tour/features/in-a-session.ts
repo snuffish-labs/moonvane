@@ -833,7 +833,7 @@ export const IN_A_SESSION: FeatureGroup = {
           {
             says: "Give to Claude puts what it shows, or what you selected in it, in your message.",
             does: [{ click: "Give to Claude", in: "Terminal" }],
-            shows: "```",
+            shows: "Remove code block",
           },
           {
             says: "The same key folds it from inside, or goes back to it. What runs in it goes on.",

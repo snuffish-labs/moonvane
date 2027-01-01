@@ -36,6 +36,15 @@
   font-weight: 400;
   white-space: normal;
 }
+.kd-msg-user .kd-inline-code {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-1);
+  background: var(--surface-high);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-ligatures: none;
+}
 
 /* A question from Review: the lines it is about over the words, and their code under them when you open it. */
 .kd-ask-about {

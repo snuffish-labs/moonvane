@@ -117,7 +117,7 @@
   border-radius: var(--radius-2);
   background: var(--surface-raised);
 }
-.kd-composer-frame:has(.kd-composer-box:focus) {
+.kd-composer-frame:has(.kd-composer-box:focus-within) {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--rule));
 }
@@ -125,7 +125,7 @@
   border-color: var(--waiting);
   outline: var(--rule) solid var(--waiting);
 }
-.kd-composer-frame[data-shell]:has(.kd-composer-box:focus) {
+.kd-composer-frame[data-shell]:has(.kd-composer-box:focus-within) {
   outline: var(--focus-width) solid var(--waiting);
 }
 .kd-composer-frame[data-line] {
@@ -452,4 +452,113 @@
       clip-path: inset(50%);
     }
   }
+}
+
+/* Live inline code pills and Direction D sunken code blocks inside the ProseMirror composer (issue 3014). */
+.kd-composer-rich-host {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.kd-composer-rich {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-y: auto;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+}
+.kd-composer-rich > p {
+  margin: 0;
+}
+.kd-composer-rich[data-placeholder] > p:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--fg-3);
+  pointer-events: none;
+}
+.kd-composer-inline {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-1);
+  background: var(--surface-high);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-ligatures: none;
+}
+.kd-composer-code {
+  position: relative;
+  margin: var(--space-1) 0;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface-sunken);
+}
+.kd-composer-code > pre {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: none;
+  overflow-x: auto;
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-mono);
+  font-variant-ligatures: none;
+  color: var(--fg);
+  white-space: pre;
+}
+.kd-composer-code-body {
+  display: block;
+  min-height: 1lh;
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+.kd-composer-code-corner {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-1);
+  background: var(--surface-sunken);
+  color: var(--fg-3);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  user-select: none;
+}
+.kd-composer-code-lang,
+.kd-composer-code-remove {
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  cursor: pointer;
+}
+.kd-composer-code-lang[data-empty] {
+  color: var(--fg-3);
+}
+.kd-composer-code-lang:hover,
+.kd-composer-code-remove:hover {
+  background: var(--surface-high);
+  color: var(--fg);
+}
+.kd-composer-code-lang:focus-visible,
+.kd-composer-code-remove:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--rule));
+}
+.kd-composer-code-lang-input {
+  width: 6ch;
+  padding: 0 var(--space-1);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: inherit;
+  outline: none;
+}
+.kd-composer-code-lang-input:focus {
+  border-color: var(--focus);
 }

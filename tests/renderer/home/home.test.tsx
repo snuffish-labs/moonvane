@@ -264,7 +264,7 @@ describe("Claude Code that starts as you write", () => {
   it("starts for no path in a shell line or a code block, where / lists nothing", async () => {
     const { set } = await writing();
     fireEvent.click(within(await clock()).getByRole("button", { name: /^Every day/ }));
-    for (const text of ["!ls /tmp", "```\n// a note", "src/total.ts"]) type(text);
+    for (const text of ["!ls /tmp", "src/total.ts", "```\n// a note"]) type(text);
     expect(set).not.toHaveBeenCalled();
   });
 

@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { rightClick } from "../../helpers/right-click.js";
 import "../../helpers/setup-ui-sdk.js";
 import { Composer, matchCommands } from "../../../src/renderer/chat/Composer.js";
-import { insideOpenFence } from "../../../src/renderer/chat/fences.js";
+import { parseComposerDoc, serializeComposerDoc } from "../../../src/renderer/chat/composer-editor.js";
+import { insideOpenFence, splitInlineCode } from "../../../src/renderer/chat/fences.js";
 import { namedFiles } from "../../../src/renderer/chat/file-names.js";
 import { attachmentProblem, useAttachments } from "../../../src/renderer/chat/images.js";
 import type { ReadFiles } from "../../../src/renderer/chat/use-file-names.js";
@@ -413,5 +414,68 @@ describe("pasted images", () => {
     render(<Box queued={[{ id: "q1", text: "No BOM in CSV." }, kept]} holdingPhase={2} />);
     expect(screen.getAllByText("Queued · Phase 2 handoff waits until Claude answers this")).toHaveLength(1);
     expect(screen.getByText("Not sent yet")).toBeTruthy();
+  });
+});
+
+describe("inline and fenced code snippets in the message box", () => {
+  it("splits single-line inline code spans and respects matching backtick counts", () => {
+    expect(splitInlineCode("Check `useRecall` here")).toEqual([
+      { kind: "text", text: "Check " },
+      { kind: "code", code: "useRecall" },
+      { kind: "text", text: " here" },
+    ]);
+    expect(splitInlineCode("Use `` `tick` `` safely")).toEqual([
+      { kind: "text", text: "Use " },
+      { kind: "code", code: "`tick`" },
+      { kind: "text", text: " safely" },
+    ]);
+    expect(splitInlineCode("unclosed `span\nnext line`")).toEqual([
+      { kind: "text", text: "unclosed `span\nnext line`" },
+    ]);
+  });
+
+  it("round-trips plain text, inline code, and fenced code blocks through the composer document", () => {
+    const sample = "Check `useRecall` in Composer.tsx:\n```ts\nif (!newline) {\n  return;\n}\n```\nThanks";
+    expect(serializeComposerDoc(parseComposerDoc(sample))).toBe(sample);
+    expect(serializeComposerDoc(parseComposerDoc("! echo `date`", true))).toBe("! echo `date`");
+  });
+
+  it("renders live inline code pills and Direction D code blocks with language edit and remove", async () => {
+    const initial = "Check `useRecall` in Composer.tsx:\n```ts\nif (!newline) {\n  return;\n}\n```";
+    const { container } = render(<Box start={initial} />);
+    await waitFor(() => expect(container.querySelector(".kd-composer-rich")).toBeTruthy());
+    expect(container.querySelector(".kd-composer-inline")?.textContent).toBe("useRecall");
+    expect(container.querySelector(".kd-composer-code")).toBeTruthy();
+    expect(container.querySelector(".kd-composer-code-lines")?.textContent).toBe("3 lines");
+
+    fireEvent.click(container.querySelector(".kd-composer-code-lang") as HTMLButtonElement);
+    const langInput = screen.getByLabelText<HTMLInputElement>("Code block language");
+    fireEvent.change(langInput, { target: { value: "rs" } });
+    fireEvent.keyDown(langInput, { key: "Enter" });
+    expect(container.querySelector(".kd-composer-code-lang")?.textContent).toBe("rs");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+    expect(sent).toHaveBeenCalledWith("Check `useRecall` in Composer.tsx:\n```rs\nif (!newline) {\n  return;\n}\n```");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove code block" }));
+    expect(container.querySelector(".kd-composer-code")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+    expect(sent).toHaveBeenLastCalledWith("Check `useRecall` in Composer.tsx:");
+  });
+
+  it("inserts a newline instead of sending when Enter is pressed inside an unclosed ``` fence", async () => {
+    const { container } = render(<Box start={"```\nls /re"} focus={1} />);
+    await waitFor(() => expect(container.querySelector(".kd-composer-rich")).toBeTruthy());
+    const rich = container.querySelector(".kd-composer-rich") as HTMLElement;
+    fireEvent.keyDown(rich, { key: "Enter" });
+    expect(sent).not.toHaveBeenCalled();
+    expect([...rich.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["```", "ls /re", ""]);
+  });
+
+  it("keeps shell mode plain even when the command contains backticks", async () => {
+    const { container } = render(<Box start="! echo `date`" />);
+    await act(async () => undefined);
+    expect(container.querySelector(".kd-composer-rich")).toBeNull();
+    expect(container.querySelector(".kd-composer-inline")).toBeNull();
   });
 });

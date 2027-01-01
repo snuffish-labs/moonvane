@@ -65,7 +65,7 @@ it("runs a program that asks for input in the session's folder, and shows it aga
 });
 
 it("opens under the conversation with one key, keeps the program's keys, and gives Claude what it shows", async () => {
-  const box = page.locator("textarea.kd-composer-box");
+  const box = page.locator(".kd-composer-box");
   await box.click();
   const terminal = page.getByRole("region", { name: "Terminal", exact: true });
   const rows = terminal.locator(".xterm-rows");
@@ -86,7 +86,7 @@ it("opens under the conversation with one key, keeps the program's keys, and giv
   expect(await hasFocus(".kd-terminal")).toBe(true);
 
   await terminal.getByRole("button", { name: "Give to Claude" }).click();
-  await expect.poll(() => box.inputValue()).toMatch(/^```\n[\s\S]*It is seven\n[\s\S]*\n```\n$/);
+  await expect.poll(() => box.locator(".kd-composer-code-body").textContent()).toMatch(/It is seven/);
   await expect.poll(() => hasFocus(".kd-composer-box")).toBe(true);
 
   await page.keyboard.press("Control+Shift+T");

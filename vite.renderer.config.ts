@@ -60,7 +60,7 @@ export default defineConfig({
             // view's own and that view's rules win. In a file of styles alone, Vite links them after the views'.
             {
               name: "small",
-              test: /src[\\/](ui[\\/](tokens|spark|components)\.css$|ui[\\/]components[\\/](Kbd|Button|Menu|PlanIcon|StatusRing|Divider|EmptyState|KeysFooter|ReportButton)\.tsx?$|renderer[\\/](error-text|fuzzy|lazy-view|in-view|use-gone|panel-size|\w+[\\/]place|settings[\\/]section-names)\.tsx?$|shared[\\/](copied|folders|key-map|landing|limits)\.tsx?$)/,
+              test: /src[\\/](ui[\\/](tokens|spark|components)\.css$|ui[\\/]components[\\/](Kbd|Button|Menu|PlanIcon|StatusRing|Divider|EmptyState|KeysFooter|ReportButton)\.tsx?$|renderer[\\/](error-text|fuzzy|lazy-view|in-view|use-gone|panel-size|\w+[\\/]place|settings[\\/]section-names|chat[\\/](fences|file-names|images))\.tsx?$|shared[\\/](copied|folders|key-map|landing|limits)\.tsx?$)/,
               priority: 1,
             },
             // How a work item's text is read and written, which nothing in the first paint does. Else it goes in the file

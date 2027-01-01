@@ -40,10 +40,13 @@ describe("splitFences", () => {
 });
 
 describe("UserMessage", () => {
-  it("keeps the user's text as typed, with no Markdown", () => {
-    const { container } = render(<UserMessage message={you([{ type: "text", content: "**not bold** <b>x</b>" }])} />);
+  it("keeps the user's text as typed, with no Markdown, while showing inline `code` pills", () => {
+    const { container } = render(
+      <UserMessage message={you([{ type: "text", content: "**not bold** <b>x</b> `useRecall`" }])} />,
+    );
     expect(container.querySelector("strong, b")).toBeNull();
-    expect(container.querySelector(".kd-said")?.textContent).toBe("**not bold** <b>x</b>");
+    expect(container.querySelector(".kd-inline-code")?.textContent).toBe("useRecall");
+    expect(container.querySelector(".kd-said")?.textContent).toBe("**not bold** <b>x</b> useRecall");
   });
 
   it("puts your task on top where a cloud session was brought home, and what else it was told behind a button", () => {
