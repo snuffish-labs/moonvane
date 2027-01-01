@@ -1390,8 +1390,8 @@ draft and nothing starts from one. The window starts, lists, reads, writes and d
 link. A draft's source is text to main: listing parses it for its title and its first error, and nothing in it runs, a
 `sandbox` included. `template-drafts:save` hands the source to the same function that answers `surface:save-template`,
 with a name and a shelf, and removes the draft's file only after the template is written. Main sends
-`template-drafts:changed` after each of these; it doesn't watch the folder. No view uses these yet: the Library's
-Drafts shelf does (plan LB11).
+`template-drafts:changed` after each of these; it doesn't watch the folder. The Library's Drafts shelf lists them
+(`src/renderer/library/Drafts.tsx`), and the view for making a template shows one (`src/renderer/library/make/`).
 
 A draft is made in a session ([decision 2890](decisions/2890-a-session-that-makes-a-template-draws-its-draft.md)).
 `template-drafts:talk` answers with the session that makes a draft: the open one, else one that goes on with the
@@ -1412,7 +1412,15 @@ after a rewind the host hands the draft on as its surface is then. What is said 
 draft's file as it is. The first set to try a draft with is the data in its source, so the file keeps only the name
 Claude gave that, beside the other sets. When
 the draft is saved or deleted, main takes it from the session and tells the host (`template-draft-gone`), and the
-tools' answers then tell Claude that nothing more is kept. No view starts such a session yet.
+tools' answers then tell Claude that nothing more is kept.
+
+You can change a draft's source in the window too. `template-drafts:write` writes the file, and main hands the same
+text to the draft's session (`template-draft-edited`, `Sessions.draftEdited`), which puts it on the draft's surface
+(`takeEdit`, `SurfaceBroker.rewrite`), so Claude goes on from it and not from what it drew last. A session gets the
+file's source at each start as well, once its stage is back. Claude hears of the change with your next message, from a
+`UserPromptSubmit` hook; what it draws on the draft before it knows is refused, with the source as it is now. Each
+change has an id, which the host's next `template-draft` carries: main keeps no draft the host drew without your last
+change (`isOldDraft` in `src/main/sessions/sessions.ts`).
 
 **Context meter.** Claude Code says how full a session's context is, and after its first answer how large the model's
 window is. Before that answer it can name a larger one, so `AgentStatus` keeps to the window from before a rewind, and

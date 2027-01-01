@@ -311,7 +311,7 @@ describe("the view for making a template", () => {
     expect(box().value).toBe("Change what it shows: ");
     expect(document.activeElement).toBe(box());
     fireEvent.click(radio("What it asks for"));
-    expect(screen.getByText("note").parentElement?.textContent).toBe("notetext");
+    expect(screen.getByText("note").closest("li")?.textContent).toBe("notetext");
   });
 
   it("keeps what you change in the source in the draft as you go, and the picture follows", async () => {

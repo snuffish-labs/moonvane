@@ -371,9 +371,9 @@ export const ON_THE_STAGE: FeatureGroup = {
         "Everywhere: Show the templates as a list or as pictures, in the Library",
         "Everywhere: Go to the search field, in the Library",
         "Everywhere: Rename the picked template, in the Library",
-        "Everywhere: Move the picked template to the trash, in the Library",
-        "Everywhere: Use the picked template in a new session, in the Library",
-        "Everywhere: Use the picked template in the last session, in the Library",
+        "Everywhere: Move the picked template or draft to the trash, in the Library",
+        "Everywhere: Use the picked template in a new session, or open the picked draft as a view, in the Library",
+        "Everywhere: Use the picked template in the last session, or open the picked draft as a session, in the Library; ask Claude while you make one",
         "Everywhere: Go to the picture before or after, or from the list into the template's panel and back, in the Library; ← and → too",
       ],
       ...{ commands: ["library"], line: ["library"], views: ["library"] },
@@ -398,6 +398,19 @@ export const ON_THE_STAGE: FeatureGroup = {
           },
         ],
       },
+    },
+    {
+      id: "make-a-template",
+      name: "Make a template",
+      does: "Makes a surface template in a talk with Claude, from a sentence on what it should show. You see it drawn, try it with other data and can change its source. It is a draft until you name and save it, kept as you go on the Library's Drafts shelf.",
+      wayIn:
+        "New template, in the Library; “make a template” in {window.palette}. Your drafts are under Drafts there, and a right-click on one opens, saves or deletes it.",
+      keys: "⌘↵ ask Claude · {library.save} name and save · Esc finish later",
+      shortcuts: ["Everywhere: Name and save the picked draft, or the template you are making, in the Library"],
+      commands: ["new-template"],
+      place: "library",
+      noDemonstration:
+        "You make one in a talk with Claude, in a session of its own, and the example has no Claude to answer.",
     },
     {
       id: "use-a-template",

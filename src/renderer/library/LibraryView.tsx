@@ -246,7 +246,8 @@ function Head(props: {
             </label>
           ))}
         </RadioGroup>
-        <Kbd keys="⇥" />
+        {/* While you make a template, ⇥ goes from field to field. */}
+        {onNew && <Kbd keys="⇥" />}
       </div>
       {onNew && (
         <Button variant="primary" onClick={onNew}>
