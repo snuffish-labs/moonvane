@@ -179,7 +179,9 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Template drafts.** `src/main/templates/template-drafts.ts`, `src/main/templates/serve-template-drafts.ts` (`serveTemplateDrafts`), `TemplateDraft` in `src/shared/templates.ts`. Templates you are still making, one JSON file each in the profile's `template-drafts`: started from a sentence, written as the surface is drawn, listed for the window, deleted to the trash, and named and saved as a template by the path `surface:save-template` has. One that changes a template you have is saved in that one's place (`writeTemplate` in `packages/core/src/surfaces/kit.ts`). A draft's session (`makes` on a session, `--makes-template`, `TEMPLATE_MAKING_PROMPT` and `template_examples` in `packages/core/src/surfaces`) is where you and Claude make it: main keeps what Claude draws there in the draft.
 
-- **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
+- **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`, `packages/core/src/claude-code/feature.ts`, `packages/core/src/mcp/local-bridge.ts`. Provider-neutral `ToolGroup`, `SessionFeature` and `beforeTurn` hooks that a feature adds to a session, adapted to Claude Agent SDK in-process MCP servers or served over loopback Streamable HTTP (`LocalMcpBridge`) for non-Claude providers. [Core and features](#core-and-features)
+
+- **Session providers.** `packages/core/src/providers/provider.ts`, `packages/core/src/providers/claude.ts`, `ProviderId` and `ProviderCapabilities` in `packages/core/src/protocol.ts`. The seam that lets `SessionHost` and `SessionHub` run different agent backends behind `SessionAgent` and `CardBroker.decide`, advertising each provider's capabilities on `hello`. [Core and features](#core-and-features)
 
 ## Sessions
 
@@ -2788,9 +2790,13 @@ and renderer. Main, `@moonvane/pulls` and `@moonvane/azure-devops` import core's
 `protocol`, `read-only`, `session-store`, `shell-quote`, `tabs`) so callers never pull the Agent SDK at launch. At run time both
 packages load from their built `dist` (`npm run core:build`, part of `npm run build`).
 
-A feature (`packages/core/src/feature.ts`) gives a session in-process MCP servers, SDK hooks, a prompt to append and a
-Claude Code plugin folder; the core's `Agent` merges it into the `query()` options. The session host combines the
-AG-UI surface feature (`packages/core/src/surfaces/feature.ts`), the checklist's tools, the `phase_done` and `work_done` tools (and `report` and `read_notes`, for a coordinator's session) and the `PreCompact` hooks.
+A feature (`packages/core/src/feature.ts`) gives a session provider-neutral `ToolGroup` descriptors, `beforeTurn`
+context hooks, a prompt to append and an optional plugin folder. `SessionHost` runs each session through a
+`SessionProvider` (`packages/core/src/providers/provider.ts`): `ClaudeProvider` wraps those tool groups in Claude Agent
+SDK in-process MCP servers (`packages/core/src/claude-code/feature.ts`), while non-Claude providers serve them over
+loopback Streamable HTTP (`packages/core/src/mcp/local-bridge.ts`). The session host combines the AG-UI surface feature
+(`packages/core/src/surfaces/feature.ts`), the checklist's tools, the `phase_done` and `work_done` tools (and `report`
+and `read_notes`, for a coordinator's session), plus Claude-only lifecycle hooks (`PreCompact`, `PreToolUse`).
 
 A feature imports only core's public exports. Its main-side code is one class in its package, and main passes in
 everything that needs Electron ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)). For

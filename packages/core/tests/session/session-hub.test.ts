@@ -2142,4 +2142,24 @@ describe("SessionHub agent events", () => {
       { type: "queued", count: 0 },
     ]);
   });
+
+  it("advertises provider and capabilities on hello, defaulting to claude", () => {
+    const defSent: SessionServerMsg[] = [];
+    const defHub = new SessionHub({ context: CONTEXT });
+    defHub.connect({ send: (m) => defSent.push(m) });
+    expect(defSent[0]).toMatchObject({
+      type: "hello",
+      provider: "claude",
+      capabilities: { steer: true, aside: true, rewind: true, effort: true, extraFolders: true },
+    });
+
+    const agySent: SessionServerMsg[] = [];
+    const agyHub = new SessionHub({ context: CONTEXT, provider: "antigravity" });
+    agyHub.connect({ send: (m) => agySent.push(m) });
+    expect(agySent[0]).toMatchObject({
+      type: "hello",
+      provider: "antigravity",
+      capabilities: { steer: false, aside: false, rewind: false, effort: false, extraFolders: false },
+    });
+  });
 });

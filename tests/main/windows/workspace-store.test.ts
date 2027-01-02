@@ -932,4 +932,40 @@ describe("WorkspaceStore", () => {
     h.store.syncElsewhere([]);
     expect(draw(h.store.list())).toEqual(["[1*] @1"]);
   });
+
+  it("defaults missing provider in open-sessions.json to claude, preserves antigravity, and rejects unknown providers", async () => {
+    const file = join(tempDir(), "open-sessions.json");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        sessions: [A, { ...A, cwd: "/work/b", provider: "antigravity" }],
+        workspaces: [
+          { root: { tabs: [0], active: 0 }, focus: 0 },
+          { root: { tabs: [1], active: 1 }, focus: 1 },
+        ],
+      }),
+    );
+    const { store, sessions, forked } = harness(file);
+    const restoring = store.restore(sessions, { dir: null, baseDir: tempDir() });
+    await vi.waitFor(() => expect(forked).toHaveLength(2));
+    for (const f of forked) f.proc.ready();
+    expect(await (await restoring).failures).toEqual([]);
+    expect(sessions.list()[0]?.provider).toBeUndefined();
+    expect(sessions.list()[1]?.provider).toBe("antigravity");
+    await store.flushed();
+    const persisted = JSON.parse(readFileSync(file, "utf8")) as { sessions: OpenSession[] };
+    expect(persisted.sessions[0]?.provider).toBeUndefined();
+    expect(persisted.sessions[1]?.provider).toBe("antigravity");
+
+    writeFileSync(
+      file,
+      JSON.stringify({
+        sessions: [{ ...A, provider: "unknown-provider" }],
+        workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
+      }),
+    );
+    const { store: bad, sessions: badSessions } = harness(file);
+    const badRes = await bad.restore(badSessions, { dir: null, baseDir: tempDir() });
+    expect((await badRes.failures)[0]?.why).toMatch(/provider is not known/);
+  });
 });

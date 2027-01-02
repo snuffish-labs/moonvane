@@ -111,15 +111,24 @@ export type {
   WaitingSurface,
 } from "./protocol.js";
 export {
+  ANTIGRAVITY_CAPABILITIES,
   BASH_FLAG,
+  CLAUDE_CAPABILITIES,
+  capabilitiesFor,
   EFFORT_LEVELS,
   EMPTY_USAGE,
+  isProviderId,
   NOTICE_FLAG,
+  PROVIDER_IDS,
+  type ProviderCapabilities,
+  type ProviderId,
   SEARCH_MIN,
   STEERED_FLAG,
   surfaceActionMsgOf,
   surfaceReplyMsgOf,
 } from "./protocol.js";
+export { type ClaudeProviderDeps, createClaudeProvider } from "./providers/claude.js";
+export type { ProviderLaunchConfig, ProviderSessionAgent, SessionProvider } from "./providers/provider.js";
 export { askHost, type Host, type HostProcess, WATCHDOG_GRACE_MS } from "./read-only/host-ask.js";
 export type { OpenedFile, ReadOnlyConfig, ReadOnlyReply, ReadOnlyRequest, ReadQuery } from "./read-only/read-only.js";
 export { readOnlyReplyOf, runReadOnly, wrongForm } from "./read-only/read-only.js";

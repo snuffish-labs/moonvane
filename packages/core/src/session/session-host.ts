@@ -12,12 +12,10 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { extractSurfaceSummary, parseDsl } from "@moonvane/dsl";
 import type { UIMessage } from "@tanstack/ai";
-import { Agent, type AgentConfig } from "../agent/agent.js";
 import { storedSubagents } from "../agent/stored-subagents.js";
 import type { CardBroker } from "../cards/cards.js";
 import { askBeforeOpening, askBeforeSending, seeCalls } from "../cards/sends.js";
 import { buildSdkEnv, claudePath, loadToken, ownLogin } from "../claude-code/env.js";
-import type { ClaudeFeature } from "../claude-code/feature.js";
 import {
   folderSettings,
   repositoryIn,
@@ -26,7 +24,6 @@ import {
   type Whose,
   worktreeFingerprint,
 } from "../claude-code/folder-settings.js";
-import { asClaudeCanUseTool } from "../claude-code/permissions.js";
 import { skillRules } from "../claude-code/skills.js";
 import { sessionCwd } from "../conversation/cwd.js";
 import {
@@ -49,10 +46,12 @@ import {
   EFFORT_LEVELS,
   type EffortLevel,
   type HostMsg,
+  isProviderId,
   type Noted,
   PERMISSION_MODES,
   type PermissionMode,
   type PhaseDoneReplyMsg,
+  type ProviderId,
   REMOVED_FLAG,
   SAID_FLAG,
   type SignIn,
@@ -60,6 +59,8 @@ import {
   type TemplateDraftEditedMsg,
   worktreesOf,
 } from "../protocol.js";
+import { createClaudeProvider } from "../providers/claude.js";
+import type { ProviderLaunchConfig, ProviderSessionAgent, SessionProvider } from "../providers/provider.js";
 import { followClaudeCode } from "../runtime/claude-process.js";
 import { KeptSessions } from "../runtime/kept-sessions.js";
 import {
@@ -97,6 +98,7 @@ import { isMarkedReadOnly, markReadOnly } from "./read-only-mark.js";
 import { nextSession } from "./switch.js";
 
 type ParsedArgs = {
+  provider: ProviderId;
   permissionMode: PermissionMode | null;
   model: string | null;
   effort: EffortLevel | null;
@@ -165,7 +167,9 @@ const TEXT_FLAGS = {
 const isTextFlag = (flag: string): flag is keyof typeof TEXT_FLAGS => Object.hasOwn(TEXT_FLAGS, flag);
 
 function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
-  if (flag === "--permission-mode" && (PERMISSION_MODES as readonly string[]).includes(value)) {
+  if (flag === "--provider" && isProviderId(value)) {
+    out.provider = value;
+  } else if (flag === "--permission-mode" && (PERMISSION_MODES as readonly string[]).includes(value)) {
     out.permissionMode = value as PermissionMode;
   } else if (flag === "--effort" && (EFFORT_LEVELS as readonly string[]).includes(value)) {
     out.effort = value as EffortLevel;
@@ -191,6 +195,7 @@ function applyTemplateFlag(flag: string, value: string, out: ParsedArgs): void {
 const hasFlag = (argv: readonly string[], flag: string) => argv.some((arg) => arg.split("=")[0] === flag);
 
 const VALUE_FLAGS = new Set([
+  "--provider",
   "--permission-mode",
   "--effort",
   "--disallow-tool",
@@ -202,6 +207,7 @@ const VALUE_FLAGS = new Set([
 
 function parseHostArgs(argv: readonly string[]): ParsedArgs {
   const out: ParsedArgs = {
+    provider: "claude",
     permissionMode: null,
     model: null,
     effort: null,
@@ -360,52 +366,16 @@ function createPhaseDoneCheck(post: (msg: HostMsg) => void, clock: Clock = realC
 const WORK_DONE_PROMPT = `## When the work is finished
 MoonVane marks a session done once you say its work is finished. Call \`work_done\` when everything the user asked for in this session is done and checked, and nothing is left to do, to ask or to wait for. Call it once, as the last thing in the turn, before your closing words. Don't call it after only answering a question or making a plan, for one phase of a plan with more to go (that is \`phase_done\`), or while something is unfinished or failing. It doesn't ask you to commit or push: do that only when the user wants it. Don't mention the call to the user.`;
 
-function buildCombinedFeature(
-  surfaceFeature: SessionFeature,
-  onPhaseDone: () => Promise<PhaseDoneResult>,
-  onWorkDone: () => void,
+/** Claude-Code-only lifecycle hooks (ask-rules refresh, send/open-app guards, compaction pause). */
+function buildClaudeHooks(
   compact: ReturnType<typeof createCompactHold>,
-  checklist: ToolGroup,
-  app: ToolGroup,
-  /** Null where nothing can use other apps. */
-  otherApps: ToolGroup | null,
-  findings: ToolGroup,
-  answers: ToolGroup,
   cards: CardBroker,
   readAskRules: () => Promise<void>,
-  /** Null for a session no coordinator started: it has nobody to report to, and no notes. */
-  started: readonly ToolDef[] | null,
-  /** Whether it asks before it sends something, whatever its mode says. */
   asksToSend: boolean,
   scheduled: boolean,
-): ClaudeFeature {
-  const phaseGroup: ToolGroup = {
-    name: "kladler-phase",
-    version: "0.1.0",
-    tools: [
-      defineTool(
-        "phase_done",
-        "Signal MoonVane that the current plan phase is finished so MoonVane can run its phase checks.",
-        {},
-        async () => onPhaseDone(),
-      ),
-      defineTool(
-        "work_done",
-        "Tell MoonVane that everything the user asked for in this session is finished, so it can mark the session done.",
-        {},
-        async () => {
-          onWorkDone();
-          return { content: [{ type: "text", text: "Noted by MoonVane. Nothing more is needed for it." }] };
-        },
-      ),
-      ...(started ?? []),
-    ],
-    // Behind tool search, saying that the work is finished takes a turn more, and each sends the whole conversation.
-    alwaysLoad: true,
-  };
-
+): Options["hooks"] {
   const sending = asksToSend ? askBeforeSending(cards) : null;
-  const hooks: Options["hooks"] = {
+  return {
     UserPromptSubmit: [
       {
         hooks: [
@@ -441,6 +411,63 @@ function buildCombinedFeature(
       },
     ],
   };
+}
+
+function sessionProviderFor(
+  args: ParsedArgs,
+  signIn: SessionBootstrap["signIn"],
+  compact: ReturnType<typeof createCompactHold>,
+  cards: CardBroker,
+  readAskRules: () => Promise<void>,
+): SessionProvider | null {
+  if (args.provider !== "claude") return null;
+  const hooks = args.coordinator
+    ? undefined
+    : buildClaudeHooks(compact, cards, readAskRules, args.startedByCoordinator || args.scheduled, args.scheduled);
+  return createClaudeProvider({
+    claudePath: claudePath(),
+    env: buildSdkEnv(process.env, signIn),
+    ...(hooks ? { hooks } : {}),
+  });
+}
+
+function buildCombinedFeature(
+  surfaceFeature: SessionFeature,
+  onPhaseDone: () => Promise<PhaseDoneResult>,
+  onWorkDone: () => void,
+  checklist: ToolGroup,
+  app: ToolGroup,
+  /** Null where nothing can use other apps. */
+  otherApps: ToolGroup | null,
+  findings: ToolGroup,
+  answers: ToolGroup,
+  /** Null for a session no coordinator started: it has nobody to report to, and no notes. */
+  started: readonly ToolDef[] | null,
+): SessionFeature {
+  const phaseGroup: ToolGroup = {
+    name: "kladler-phase",
+    version: "0.1.0",
+    tools: [
+      defineTool(
+        "phase_done",
+        "Signal MoonVane that the current plan phase is finished so MoonVane can run its phase checks.",
+        {},
+        async () => onPhaseDone(),
+      ),
+      defineTool(
+        "work_done",
+        "Tell MoonVane that everything the user asked for in this session is finished, so it can mark the session done.",
+        {},
+        async () => {
+          onWorkDone();
+          return { content: [{ type: "text", text: "Noted by MoonVane. Nothing more is needed for it." }] };
+        },
+      ),
+      ...(started ?? []),
+    ],
+    // Behind tool search, saying that the work is finished takes a turn more, and each sends the whole conversation.
+    alwaysLoad: true,
+  };
 
   return {
     prompt: [
@@ -462,7 +489,6 @@ function buildCombinedFeature(
       answers,
     ],
     ...(surfaceFeature.beforeTurn ? { beforeTurn: surfaceFeature.beforeTurn } : {}),
-    hooks,
   };
 }
 
@@ -696,7 +722,7 @@ async function countOn(hub: SessionHub, id: string | null, countFrom: (totals: U
 
 /** The conversation Claude Code starts on, and with which settings. */
 type AgentStart = Pick<
-  AgentConfig,
+  ProviderLaunchConfig,
   "forkOf" | "resume" | "title" | "permissionMode" | "model" | "effort" | "subagents"
 >;
 
@@ -888,13 +914,14 @@ async function withTheTurn(hub: SessionHub, before: Removed, cwd: string): Promi
 }
 
 function createSessionAgent(
+  provider: SessionProvider,
   hub: SessionHub,
   boot: SessionBootstrap,
   start: AgentStart,
   trusted: boolean,
-  feature: ClaudeFeature,
+  feature: SessionFeature,
   onAgentExit: (err?: Error) => void,
-): { agent: Agent; retire: () => void } {
+): { agent: ProviderSessionAgent; retire: () => void } {
   let retired = false;
   /** A rewound-away agent still reports its own end, which isn't the session's. */
   const whileCurrent =
@@ -913,16 +940,14 @@ function createSessionAgent(
     }
     hub.setSessionId(sessionId);
   };
-  const agent = new Agent(
+  const agent = provider.createAgent(
     {
-      claudePath: claudePath(),
-      env: buildSdkEnv(process.env, boot.signIn),
       cwd: boot.cwd,
       ...start,
       trusted,
       readOnly: boot.readOnly,
       coordinator: boot.args.coordinator,
-      canUseTool: asClaudeCanUseTool(hub.cards),
+      cards: hub.cards,
       threadId: hub.threadId,
       ...(boot.args.disallowedTools.length > 0 && { disallowedTools: boot.args.disallowedTools }),
       feature,
@@ -962,9 +987,10 @@ function createSessionAgent(
   };
 }
 
-/** Has a running Claude Code work in `folders` too, and in no others; the chat says why when it won't. */
-function workIn(hub: SessionHub, agent: Agent, folders: readonly string[]): void {
-  agent.control.setFolders(folders).catch((err: unknown) => {
+/** Has a running agent work in `folders` too, and in no others; the chat says why when it won't. */
+function workIn(hub: SessionHub, agent: ProviderSessionAgent, folders: readonly string[]): void {
+  if (!agent.setFolders) return;
+  agent.setFolders(folders).catch((err: unknown) => {
     if (agent.isClosed) return;
     hub.notice(`Claude Code didn't take the session's other folders: ${err instanceof Error ? err.message : err}`);
   });
@@ -993,17 +1019,18 @@ type GoesOn = {
 };
 
 type Launcher = {
+  provider: SessionProvider | null;
   hub: SessionHub;
   folders: () => readonly string[];
   boot: SessionBootstrap;
   trusted: boolean;
-  feature: () => ClaudeFeature;
+  feature: () => SessionFeature;
   compact: ReturnType<typeof createCompactHold>;
   phaseDone: ReturnType<typeof createPhaseDoneCheck>;
   host: HostPort;
   stopping: () => boolean;
   /** The agent the session now runs, and what cuts its conversation. */
-  onCurrent: (agent: Agent, cuts: Cuts) => void;
+  onCurrent: (agent: ProviderSessionAgent, cuts: Cuts) => void;
   /** Main hears only what comes on top of what the session cost before. */
   countOn: (sessionId: string) => Promise<void>;
   /** Its Claude Code runs; one that couldn't start never gets here. */
@@ -1147,7 +1174,14 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
   };
 
   const launch = async (start: AgentStart): Promise<void> => {
-    const running = createSessionAgent(hub, boot, start, trusted, l.feature(), (err) => {
+    if (!l.provider) {
+      const msg = `Provider "${boot.args.provider}" is not available yet.`;
+      l.host.postMessage({ type: "up", ok: false });
+      hub.setAuth("failed", msg);
+      hub.notice(msg);
+      return;
+    }
+    const running = createSessionAgent(l.provider, hub, boot, start, trusted, l.feature(), (err) => {
       if (!l.stopping()) hub.onAgentExit(err);
     });
     const cut = async (to: () => Promise<GoesOn>) => {
@@ -1198,7 +1232,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const whose = cwd === opts.cwd ? args : { ...args, worktreeOf: null, trustFor: null, trustedBefore: null };
 
   let stopping = false;
-  let agent: Agent | null = null;
+  let agent: ProviderSessionAgent | null = null;
   let cuts: Cuts | null = null;
   let checklistKept = true;
   let resolveDone!: () => void;
@@ -1221,6 +1255,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     return cuts;
   };
   const hub = new SessionHub({
+    provider: args.provider,
     context: { cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) },
     settings: {
       mode: args.permissionMode,
@@ -1311,8 +1346,9 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   // Handed to a Claude Code that is still starting; null once it runs.
   let unsure: string[] | null = [];
   const told = (id: string) => opts.host.postMessage({ type: "told", id });
-  const tell = (to: Agent, { id, text, by }: ContextMsg) => {
-    hub.addContext(to, text, by);
+  const tell = (to: ProviderSessionAgent, { id, text, by }: ContextMsg) => {
+    const append = to.append;
+    if (append) hub.addContext({ append: append.bind(to) }, text, by);
     if (unsure) unsure.push(id);
     else told(id);
   };
@@ -1386,21 +1422,18 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     ...template.options,
   };
   // One for each agent: an MCP server serves one connection.
-  const featureFor = (): ClaudeFeature =>
+  const featureFor = (): SessionFeature =>
     args.coordinator
       ? coordinatorFeature(hub.coordinatorCalls, hub.cards, cwd)
       : buildCombinedFeature(
           createSurfaceFeature(hub.surfaces.broker, surfaceOptions),
           () => phaseDone.check(),
           () => opts.host.postMessage({ type: "work-done" }),
-          compact,
           checklistToolGroup(hub.checklist, (toolUseId) => hub.askerFor(toolUseId)),
           appToolGroup(hub.appCalls),
           args.otherApps ? otherAppsToolGroup(hub.appCalls) : null,
           findingsToolGroup(hub.appCalls),
           answersToolGroup(hub.appCalls),
-          hub.cards,
-          readAskRules,
           args.startedByCoordinator
             ? startedTools(
                 hub.coordinatorCalls,
@@ -1408,11 +1441,12 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
                 (toolUseId) => hub.askerFor(toolUseId),
               )
             : null,
-          args.startedByCoordinator || args.scheduled,
-          args.scheduled,
         );
 
+  const provider = sessionProviderFor(args, boot.signIn, compact, hub.cards, readAskRules);
+
   const launch = launcher({
+    provider,
     hub,
     boot,
     folders: () => folders,

@@ -180,6 +180,24 @@ describe("shell.ts", () => {
     expect(args).toEqual(["--trusted-before", "f1"]);
   });
 
+  it("passes --provider for non-default providers and omits it for claude", () => {
+    const start = {
+      resume: null,
+      mode: null,
+      model: null,
+      from: null,
+      readOnly: false,
+      coordinator: false,
+      startedByCoordinator: false,
+    } as const;
+    expect(argsOf([], start)).toEqual([]);
+    expect(argsOf([], { ...start, provider: "claude" })).toEqual([]);
+    expect(argsOf(["--provider", "claude"], { ...start, provider: "antigravity" })).toEqual([
+      "--provider",
+      "antigravity",
+    ]);
+  });
+
   it("starts one in its worktree, not where the launch starts, also once its coordinator is gone", () => {
     const start = { resume: null, mode: null, model: null, from: null, readOnly: false, coordinator: false };
     const args = sessionArgs(["--fork", "abc"], { ...start, startedByCoordinator: false }, "/work/shop-web");

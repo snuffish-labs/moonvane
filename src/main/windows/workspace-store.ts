@@ -7,6 +7,7 @@ import { sessionItemOf } from "@moonvane/azure-devops";
 import type { ReviewPush } from "@moonvane/azure-devops/protocol";
 import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import { isProviderId } from "@moonvane/core/protocol";
 import { allTokens, storedUsage } from "@moonvane/core/stored-usage";
 import type { PassedOn } from "../../shared/cards.js";
 import { ownReviewsOf } from "../../shared/findings.js";
@@ -439,6 +440,7 @@ function textOf(value: unknown, problem: string, file: string): string | null {
 function openSessionOf(item: unknown, file: string): OpenSession {
   const {
     cwd,
+    provider,
     resume,
     mode,
     model = null,
@@ -498,6 +500,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
   // Files written before the model picker have no model.
   return {
     cwd,
+    ...providerIn(provider, file),
     resume,
     mode: modeOf(mode),
     model: modelOf(model),
@@ -544,6 +547,13 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     ...pushUntoldIn(pushUntold, file),
     ...trustedIn(trusted, file),
   };
+}
+
+/** Which provider runs the session; absent or `"claude"` defaults to Claude. */
+function providerIn(provider: unknown, file: string): Pick<OpenSession, "provider"> {
+  if (provider === undefined || provider === "claude") return {};
+  if (!isProviderId(provider)) throw new Error(`${file}: a session's provider is not known`);
+  return { provider };
 }
 
 function workLinkIn(workLink: unknown, file: string): Pick<OpenSession, "workLink"> {
