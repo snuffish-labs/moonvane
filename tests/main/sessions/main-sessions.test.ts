@@ -1005,12 +1005,19 @@ describe("serveSessions IPC handlers", () => {
     const ask = { cwd: h.repoA, task: "Fix the cart total", mode: "plan", model: null };
     expect(await h.invoke("own-server:start", ask)).toBe("server-s1");
     expect(h.server.startIn).toHaveBeenCalledExactlyOnceWith(repository, ask.task, { mode: "plan", model: null });
+    expect(await h.invoke("own-server:start", { ...ask, provider: "antigravity" })).toBe("server-s1");
+    expect(h.server.startIn).toHaveBeenLastCalledWith(repository, ask.task, {
+      mode: "plan",
+      model: null,
+      provider: "antigravity",
+    });
+    expect(() => h.invoke("own-server:start", { ...ask, provider: "other" })).toThrow("A session's provider must be");
     expect(() => h.invoke("own-server:start", { ...ask, task: " " })).toThrow("needs a task");
     expect(() => h.invoke("own-server:start", { ...ask, mode: "any" })).toThrow("A session's mode must be one of");
     expect(() => h.invoke("own-server:start", { ...ask, cwd: tempDir("unknown-") })).toThrow(
       /isn't a folder you picked/,
     );
-    expect(h.server.startIn).toHaveBeenCalledOnce();
+    expect(h.server.startIn).toHaveBeenCalledTimes(2);
   });
 
   it("brings a session of your server home once, after the answers that were still on their way to it", async () => {

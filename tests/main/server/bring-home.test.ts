@@ -337,6 +337,8 @@ it("takes nothing from a server that could write outside its own places", () => 
     carried: { ...conversation, id, beside: [{ path: beside, base64: "" }] },
   });
   expect(fromServerOf(sent("subagents/agent-1.jsonl")).carried?.id).toBe(ID);
+  expect(fromServerOf({ ...work, carried: null, provider: "antigravity" }).provider).toBe("antigravity");
+  expect(fromServerOf({ ...work, carried: null, provider: "other" }).provider).toBeUndefined();
   for (const bad of [sent("../x"), sent("/etc/x"), sent("a/../../x"), sent("a", "../x"), { ...work, head: "--all" }])
     expect(() => fromServerOf(bad)).toThrow("can't read what the server sent");
 });

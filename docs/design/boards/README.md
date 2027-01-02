@@ -751,9 +751,10 @@ are drawn over the build in Mocha and Latte on 2027-01-01, after direction *A ·
 for [#2865](https://github.com/snuffish-labs/moonvane/issues/2865).
 
 `SV-add` and `SV-server` are Settings › Your server before and after you connect one, and `SV-view` is the page's other half, the
-server's own terminal view. They are drawn over the build in Mocha and Latte on 2026-12-31 and 2027-01-01 for
-[#2864](https://github.com/snuffish-labs/moonvane/issues/2864). `SV-server` and `SV-view` follow *F · Settings' menu says how it is*, a mix
-of three directions that Snuffish picked on 2026-12-31. `SV-server` is 1440px tall, so all its groups show. Its *Limits* come
+server's own terminal view. They are drawn over the build in Mocha and Latte on 2026-12-31, 2027-01-01 and 2027-01-02 for
+[#2864](https://github.com/snuffish-labs/moonvane/issues/2864) and [#3050](https://github.com/snuffish-labs/moonvane/issues/3050). `SV-server` and `SV-view` follow *F · Settings' menu says how it is*, a mix
+of three directions that Snuffish picked on 2026-12-31, updated on 2027-01-02 with *A · Peer providers, server default*
+(`Providers` with *Default provider*, *Claude* and *Antigravity* above *Code hosts*, and Claude's 5-hour limit note). `SV-server` is 1580px tall, so all its groups show. Its *Limits* come
 with SV11, and so do those in `SV-view`.
 
 Forget trust in `SV-server`, and `SV-repositories`, which is the server's own view in the terminal, follow *A · On the

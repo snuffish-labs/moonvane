@@ -27,7 +27,7 @@ export const OWN_SERVER: FeatureGroup = {
     {
       id: "look-after-your-server",
       name: "Look after your server",
-      does: "Shows how your server is, also in Settings' list: its sessions, its accounts, its repositories and its version. You can pause it, sign it out and delete a repository there, once you have read what only the server has of it. Where you trust a repository's settings for good, its row says so and takes that back.",
+      does: "Shows how your server is, also in Settings' list: its sessions, its providers and code hosts, its repositories and its version. You can pause it, switch its default AI provider, sign it out and delete a repository there, once you have read what only the server has of it. Where you trust a repository's settings for good, its row says so and takes that back.",
       wayIn: "Settings › Your server.",
       needs: "A server of your own that MoonVane reaches.",
       place: "settings:server",
@@ -36,7 +36,7 @@ export const OWN_SERVER: FeatureGroup = {
     {
       id: "limit-your-server",
       name: "Limit your server",
-      does: "Picks how many sessions work on your server at the same time, how long they go on without you, and from which share of your plan's 5-hour limit nothing new starts. A session that has to wait says so on its row.",
+      does: "Picks how many sessions work on your server at the same time, how long they go on without you, and from which share of Claude's 5-hour limit nothing new starts. A session that has to wait says so on its row.",
       wayIn: "Limits under Settings › Your server, or moonvane --remote-control limits on the server.",
       needs: "A server of your own that MoonVane reaches.",
       place: "settings:server",

@@ -26,6 +26,7 @@ import {
   isProviderId,
   PERMISSION_MODES,
   type PermissionMode,
+  PROVIDER_IDS,
   type ProviderId,
   type SignIn,
   type StoredSession,
@@ -1180,10 +1181,16 @@ export function serveSessions<
     return { ...read, coordinator: { folder: its ?? coordinator.cwd, running, ...coordinator.coordinator } };
   });
   handle(OWN_SERVER_START, (arg) => {
-    const { cwd, task, mode, model } = recordOf(arg);
+    const { cwd, task, mode, model, provider } = recordOf(arg);
     if (typeof task !== "string" || task.trim() === "") throw new Error("A session on your server needs a task");
+    if (provider !== undefined && provider !== null && !isProviderId(provider))
+      throw new Error(`A session's provider must be one of ${PROVIDER_IDS.join(", ")}`);
     const { repository } = whereIs(knownFolders.check(cwd, home));
-    return server.startIn(repository, task, { mode: modeOf(mode), model: modelOf(model) });
+    return server.startIn(repository, task, {
+      mode: modeOf(mode),
+      model: modelOf(model),
+      ...(provider ? { provider } : {}),
+    });
   });
   const leaving = new Map<string, Promise<string>>();
   let lastLeaves: Promise<unknown> = Promise.resolve();

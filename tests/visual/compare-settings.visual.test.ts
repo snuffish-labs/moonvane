@@ -99,7 +99,7 @@ const NORTH: ServerState = {
 const ABOUT: ServerAbout = {
   accounts: {
     claude: { state: "in", as: "the max plan" },
-    antigravity: { state: "missing" },
+    antigravity: { state: "in", as: "sam@gmail.com · agy 0.14" },
     github: { state: "in", as: "sam" },
     azure: { state: "out" },
     commits: { state: "in", as: "sam@example.com" },
@@ -143,7 +143,7 @@ const viewOf = (columns: number, rows: number) =>
   `\x1b[?1049h\x1b[?25l${painted(screen({ data: DATA, state: START, columns, rows, now: NOW }), 8)}`;
 
 /** SV-server is as tall as its page, so that every group of it shows. */
-const TALL: Partial<Record<string, number>> = { "SV-server": 1440 };
+const TALL: Partial<Record<string, number>> = { "SV-server": 1580 };
 
 /** What main says for a board that isn't as the others. */
 const STUBS: Partial<Record<string, string[]>> = {
@@ -233,8 +233,8 @@ it("says in Settings' list how each part of your server is, also after that chan
   await page.getByText("MoonVane 0.41").waitFor();
   const says = () => page.getByRole("group", { name: "Your server" }).getByRole("button").allTextContents();
   expect(await says()).toEqual([
-    ...["Connection reached", "Sessions 1 needs you", "Limits 3 at a time", "Accounts 2 of 3"],
-    ...["Repositories 2", "Logs nothing wrong", "Version 0.42 ready"],
+    ...["Connection reached", "Sessions 1 needs you", "Limits 3 at a time"],
+    ...["Providers Claude, agy", "Code hosts 1 of 2", "Repositories 2", "Logs nothing wrong", "Version 0.42 ready"],
   ]);
   await page.evaluate("window.pauses()");
   await expect.poll(says).toContain("Connection paused");
