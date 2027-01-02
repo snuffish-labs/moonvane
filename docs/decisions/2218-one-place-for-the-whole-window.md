@@ -1,7 +1,8 @@
 # 2218. One pick narrows every list to a repository or project
 
 - **Status:** Accepted; the pills over My work and Pull requests went in [2243](2243-only-the-title-bar-picks-the-place.md);
-  the sidebar's workspaces follow the pick since [2500](2500-the-workspaces-fold-for-the-place.md)
+  the sidebar's workspaces follow the pick since [2500](2500-the-workspaces-fold-for-the-place.md);
+  moved to the title bar's right end across every view in [3057](3057-place-switch-at-titlebar-end.md)
 - **Date:** 2026-12-28
 
 ## Context

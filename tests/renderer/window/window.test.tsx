@@ -704,6 +704,26 @@ describe("the window", () => {
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALNo sessions running");
   });
 
+  it("puts the place switch at the title bar's end across views, and hides it in zen mode", () => {
+    const places = [
+      { id: "dev.azure.com/harbor/map", name: "Map", repositories: [] },
+      { id: "github.com/example-labs/atlas", name: "atlas", repositories: [] },
+    ];
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { places });
+    const sw = screen.getByRole("button", { name: "Show: Everywhere" });
+    expect(sw.closest(".kd-titlebar-end")).not.toBeNull();
+    expect(sw.closest(".kd-crumb")).toBeNull();
+    cleanup();
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { route: HOME, places });
+    expect(screen.getByRole("button", { name: "Show: Everywhere" }).closest(".kd-titlebar-end")).not.toBeNull();
+    cleanup();
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      places,
+      zen: "1 of 4",
+    });
+    expect(screen.queryByRole("button", { name: /^Show:/ })).toBeNull();
+  });
+
   it("searches with the title bar's field, jumps to Needs you from its pill, and switches light or dark", () => {
     const onPalette = vi.fn();
     const onTheme = vi.fn();

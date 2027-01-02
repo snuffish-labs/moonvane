@@ -209,7 +209,7 @@ body,
   background: var(--pick-surface);
 }
 /* The switch says it. */
-.kd-place-switch ~ .kd-crumb-path[data-all] {
+.kd-titlebar:has(.kd-place-switch) .kd-crumb-path[data-all] {
   display: none;
 }
 .kd-place-holds {

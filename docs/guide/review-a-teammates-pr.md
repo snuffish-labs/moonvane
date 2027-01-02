@@ -65,8 +65,8 @@ and H to close it.
 To find one, press / and type a part of its title, its number, a person, a repository, a branch or a task. ↑ and ↓ move
 among the matches, ↵ goes to one, and Esc brings the whole list back.
 
-Every row says which repository it is in. To see only one repository, or one project, press ⇧F or the first button in
-the title bar and pick it. The pick holds in Work, Needs you and History too, and **Everywhere** brings the rest back.
+Every row says which repository it is in. To see only one repository, or one project, press ⇧F or the place button at
+the right end of the title bar and pick it. The pick holds in Work, Needs you and History too, and **Everywhere** brings the rest back.
 
 **View** (V) lists them another way: grouped by person or repository, the oldest or the shortest first, without
 dependency updates or drafts, or only one repository or person. A chip over the list says what else is left out; click it
