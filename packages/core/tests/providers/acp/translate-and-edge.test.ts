@@ -324,10 +324,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     );
     onTestFinished(() => agent.close());
     await agent.start();
-    expect(await agent.control.models()).toHaveLength(1);
-    await expect(agent.control.setEffort("high")).rejects.toThrow(/Effort levels/);
-    await agent.control.setModel("gemini-3-flash");
-    await agent.control.setMode("plan");
+    const control = agent.control;
+    expect(control).toBeDefined();
+    expect(await control?.models()).toHaveLength(1);
+    await expect(control?.setEffort("high")).rejects.toThrow(/Effort levels/);
+    await control?.setModel("gemini-3-flash");
+    await control?.setMode("plan");
     await agent.interrupt();
     agent.send("hello", "r1", [{ data: "AAAA", mimeType: "image/png" }]);
     await new Promise((r) => setTimeout(r, 150));
