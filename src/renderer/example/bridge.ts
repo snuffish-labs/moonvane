@@ -64,6 +64,7 @@ import type {
   MoonVaneBridge,
   NamedImage,
   PastSession,
+  ProviderStatus,
   SessionDiff,
   SettingsSnapshot,
   TemplateDraftsBridge,
@@ -145,6 +146,8 @@ export type BridgeData = {
   sessionPull?: SessionPull;
   /** A new computer, which opens on the guided start: its tools, what each sign-in says, and what is yours on GitHub. */
   setup?: { repositories?: Repositories; tools: SetupTools; claude: ClaudeAccountState; devOps: DevOpsState };
+  /** Provider availability for Settings › Accounts, Guided start and New session. */
+  providers?: ProviderStatus[];
   /** What was read of GitHub; it is off without. */
   gitHub?: GitHubState;
   /** Your open work items; signed out when left out. */
@@ -786,6 +789,24 @@ export function installBridge(data: BridgeData): void {
       },
     },
     start: async () => pullSession(data.starts) ?? refused(),
+    providers: {
+      status: async () =>
+        data.providers ?? [
+          {
+            id: "claude",
+            name: "Claude",
+            installed: data.setup ? data.setup.tools.claude !== null : true,
+            signedIn: data.setup ? data.setup.claude.state === "signed-in" : true,
+          },
+          {
+            id: "antigravity",
+            name: "Antigravity",
+            installed: true,
+            signedIn: data.setup === undefined,
+            version: "0.4.2",
+          },
+        ],
+    },
     saveTemplate: refused,
     templates: shelves,
     templateDrafts: templateDraftsBridge(data.templateDrafts ?? [], shelves),

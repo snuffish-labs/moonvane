@@ -188,7 +188,7 @@ const bridge: MoonVaneBridge = {
       return () => ipcRenderer.off("session:early-changed", listener);
     },
   },
-  start: (cwd, mode, model, item, coordinate, worktree, folders, worktreeBase) =>
+  start: (cwd, mode, model, item, coordinate, worktree, folders, worktreeBase, provider) =>
     ipcRenderer.invoke("session:start", {
       cwd,
       mode: mode ?? null,
@@ -198,7 +198,11 @@ const bridge: MoonVaneBridge = {
       worktree: worktree ?? null,
       folders: folders ?? [],
       ...(worktreeBase === undefined ? {} : { worktreeBase }),
+      ...(provider === undefined ? {} : { provider }),
     }),
+  providers: {
+    status: () => ipcRenderer.invoke("providers:status"),
+  },
   pathOf: (file) => {
     const path = webUtils.getPathForFile(file);
     // Main starts sessions only in folders it knows: this is how it learns of one the user dropped.

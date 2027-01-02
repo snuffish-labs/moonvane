@@ -61,6 +61,9 @@ export function SettingsPage(props: {
       onForgetTour={() => bridge().tour.forget()}
       accounts={
         <Accounts
+          defaultProvider={settings.defaultProvider}
+          onDefaultProvider={(provider) => bridge().settings.set("defaultProvider", provider)}
+          providers={bridge().providers}
           claude={bridge().settings.claude}
           claudeLogin={settings.claudeLogin}
           onClaudeLogin={(on) => bridge().settings.set("claudeLogin", on ? "on" : "off")}
