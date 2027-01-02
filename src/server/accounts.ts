@@ -1,6 +1,7 @@
 // Who the server is signed in as. It runs in the host, as the service's user, whose sign-ins the sessions use.
 
 import { type ExecFileException, execFile } from "node:child_process";
+import { agyPath, checkAgyStatus } from "@moonvane/core/antigravity-env";
 import { isObject } from "@moonvane/core/json-file";
 import type { Account, ServerAccounts, SignIn } from "@moonvane/core/server-control";
 
@@ -57,10 +58,28 @@ export function claudeAccount(claude: string): Promise<Account> {
   );
 }
 
+function agySignedInAs(detail: string, version: string | null): string | null {
+  const line = detail.split(/\r?\n/)[0]?.trim() ?? "";
+  const identity = line && line !== "Signed in via Antigravity CLI" ? line : null;
+  const ver = version && !identity?.includes(version) ? `agy ${version}` : null;
+  return [identity, ver].filter(Boolean).join(" · ") || null;
+}
+
+export function antigravityAccount(agy = agyPath()): Promise<Account> {
+  return looked(
+    checkAgyStatus({ command: agy }).then((status): Account => {
+      if (!status.installed) return { state: "missing" };
+      if (status.signedIn) return { state: "in", as: agySignedInAs(status.detail, status.version) };
+      return status.version === null ? { state: "failed", why: status.detail } : { state: "out" };
+    }),
+  );
+}
+
 /** Takes the server's sign-in away. What needs it there can't go on without one. */
-export async function signOutHere(account: SignIn, claude: string): Promise<void> {
+export async function signOutHere(account: SignIn, claude: string, agy = agyPath()): Promise<void> {
   const [tool, ...words] = {
     claude: [claude, "auth", "logout"],
+    antigravity: [agy, "logout"],
     github: ["gh", "auth", "logout", "--hostname", "github.com"],
     azure: ["az", "logout"],
   }[account] as [string, ...string[]];
@@ -69,12 +88,13 @@ export async function signOutHere(account: SignIn, claude: string): Promise<void
   if (ran.code !== 0) throw new Error(ran.err || ran.out || `${tool} ended with ${ran.code}.`);
 }
 
-export async function accountsHere(claude: string): Promise<ServerAccounts> {
-  const [inClaude, github, azure, commits] = await Promise.all([
+export async function accountsHere(claude: string, agy = agyPath()): Promise<ServerAccounts> {
+  const [inClaude, antigravity, github, azure, commits] = await Promise.all([
     looked(claudeAccount(claude)),
+    looked(antigravityAccount(agy)),
     looked(githubAccount()),
     looked(run("az", ["account", "show", "--query", "user.name", "--output", "tsv"]).then(named)),
     looked(run("git", ["config", "--global", "user.email"]).then(named)),
   ]);
-  return { claude: inClaude, github, azure, commits };
+  return { claude: inClaude, antigravity, github, azure, commits };
 }

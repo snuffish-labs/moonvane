@@ -40,6 +40,7 @@ export async function removes(folder: string): Promise<void> {
 
 export const accounts: ServerAccounts = {
   claude: { state: "in", as: "the max plan" },
+  antigravity: { state: "missing" },
   github: { state: "out" },
   azure: { state: "missing" },
   commits: { state: "out" },

@@ -20,6 +20,7 @@ const north: ServerState = {
 const ABOUT: ServerAbout = {
   accounts: {
     claude: { state: "in", as: "the max plan" },
+    antigravity: { state: "missing" },
     github: { state: "in", as: "sam" },
     azure: { state: "out" },
     commits: { state: "in", as: "sam@example.com" },

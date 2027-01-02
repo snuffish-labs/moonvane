@@ -1,7 +1,7 @@
 // How your server is, on its page in Settings (plan SV8, board SV-server). Each group also says it in Settings' list, by
 // what its heading has in `data-says`.
 
-import type { ServerAbout, ServerLimits, SignIn } from "@moonvane/core/server-control";
+import type { Account, ServerAbout, ServerLimits, SignIn } from "@moonvane/core/server-control";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -440,7 +440,7 @@ function Accounts(props: {
   onView: OnView;
 }) {
   const { state, about, ask, onChanged, onView } = props;
-  const signedIn = ACCOUNTS.filter(([which]) => about.accounts[which].state === "in").length;
+  const signedIn = ACCOUNTS.filter(([which]) => about.accounts[which]?.state === "in").length;
   // Without Claude no session there can work, and without the others some can.
   const tone = about.accounts.claude.state === "in" ? undefined : "waiting";
   return (
@@ -449,7 +449,7 @@ function Accounts(props: {
         <AccountRow
           key={which}
           name={name}
-          account={about.accounts[which]}
+          account={about.accounts[which] ?? { state: "missing" }}
           // They would all stop, so that is asked first.
           stops={which === "claude" ? state.sessions.length : 0}
           onSignIn={() => onView(`sign-in ${which}`)}
@@ -463,7 +463,7 @@ function Accounts(props: {
   );
 }
 
-function accountNote(name: string, account: ServerAbout["accounts"][SignIn]): string {
+function accountNote(name: string, account: Account): string {
   // Claude's is known by its plan: "the max plan".
   const how = name === "Claude" ? "with" : "as";
   if (account.state === "in") return account.as ? `Signed in ${how} ${account.as}` : "Signed in";
@@ -473,7 +473,7 @@ function accountNote(name: string, account: ServerAbout["accounts"][SignIn]): st
 
 function AccountRow(props: {
   name: string;
-  account: ServerAbout["accounts"][SignIn];
+  account: Account;
   stops: number;
   onSignIn: () => void;
   onSignOut: () => Promise<void>;

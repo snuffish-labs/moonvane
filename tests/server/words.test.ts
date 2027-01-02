@@ -270,7 +270,47 @@ it("starts nothing where it can't, and says why", async () => {
 it("signs the server out of the account you name", async () => {
   const { says } = server();
   expect(await says("sign-out", "azure")).toBe("The server is signed out of azure.");
-  await expect(says("sign-out", "gitlab")).rejects.toThrow("It signs out of claude, github, azure, not of gitlab.");
+  expect(await says("sign-out", "antigravity")).toBe("The server is signed out of antigravity.");
+  await expect(says("sign-out", "gitlab")).rejects.toThrow(
+    "It signs out of claude, antigravity, github, azure, not of gitlab.",
+  );
+});
+
+it("reads and sets the default AI provider, and starts sessions with the default or an explicit --provider", async () => {
+  const { folder, runs, kept, says } = server();
+  cloneIn(folder, "acme/api");
+  expect(await says("provider")).toBe("New sessions start with Claude.");
+  expect(await says("provider", "antigravity")).toBe("New sessions start with Antigravity.");
+  expect(kept.defaultProvider).toBe("antigravity");
+  expect(await says("provider")).toBe("New sessions start with Antigravity.");
+  await expect(says("provider", "other")).rejects.toThrow("It uses claude or antigravity, not other.");
+
+  // New sessions follow the server's default provider unless overridden with --provider.
+  await says("start", "api", "Use default");
+  await says("start", "--provider", "claude", "api", "Use claude");
+  expect(runs[0]?.opts.argv).toContain("--provider");
+  expect(runs[0]?.opts.argv).toContain("antigravity");
+  expect(runs[1]?.opts.argv).not.toContain("antigravity");
+});
+
+it("does not hold back Antigravity sessions when Claude's 5-hour plan limit is full", async () => {
+  const { folder, runs, says } = server();
+  cloneIn(folder, "acme/api");
+  await says("start", "api", "Claude first");
+  const claudeRun = runs[0];
+  if (!claudeRun) throw new Error("Nothing started.");
+  claudeRun.say({
+    type: "rate-limits",
+    rateLimits: [
+      { window: "five_hour", utilization: 95, resetsAt: Math.floor(Date.now() / 1000) + 3600, status: "allowed" },
+    ],
+  });
+  await says("start", "api", "Claude second");
+  await says("start", "--provider", "antigravity", "api", "Antigravity task");
+  const claudeHeld = runs[1];
+  const agyRun = runs[2];
+  await vi.waitFor(() => expect(agyRun?.told).toEqual([{ type: "write", id: "first", text: "Antigravity task" }]));
+  expect(claudeHeld?.told).toEqual([]);
 });
 
 it("gives the next session its task, also under the number of one that ended", async () => {

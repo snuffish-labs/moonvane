@@ -64,12 +64,14 @@ export async function setUpHere(
 
   async function looks(): Promise<void> {
     becomes({ parts: null, words: null, pick: null });
-    const parts = await partsOf(socket);
+    const [parts, said] = await Promise.all([partsOf(socket), askServer({ word: "status" }, socket).catch(() => null)]);
+    const defaultProvider = said?.status.defaultProvider ?? "claude";
+    const providerChosen = said?.status.defaultProviderChosen ?? false;
     if (!setup.started && canWork(parts)) {
       done = true;
       return over.abort();
     }
-    becomes({ parts, started: true });
+    becomes({ parts, defaultProvider, providerChosen, started: true });
     leavesWhenDone();
   }
   const leavesWhenDone = () => {
