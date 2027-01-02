@@ -1,4 +1,4 @@
-import type { Card, ImageInput, Noted, UsageInfo } from "@moonvane/core/protocol";
+import type { Card, ImageInput, Noted, ProviderCapabilities, UsageInfo } from "@moonvane/core/protocol";
 import { printSurface } from "@moonvane/dsl";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { asksYou } from "../../shared/cards.js";
@@ -73,6 +73,8 @@ export interface SessionSnapshot extends SessionStatus {
   /** Whether it loaded its folder's own Claude Code settings beside the user's; null until it says. */
   projectSettings: boolean | null;
   mcp: McpState;
+  /** Capability flags reported by the session's provider backend; absent defaults to Claude's capabilities. */
+  capabilities?: ProviderCapabilities | undefined;
   /** Claude Code still starts, or didn't, so there is nothing to hand off yet. */
   starting: boolean;
   /** Its start stands over the view, so the plan strip over that takes no clicks either. */
@@ -108,6 +110,7 @@ const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.settings === b.settings &&
   a.projectSettings === b.projectSettings &&
   a.mcp === b.mcp &&
+  a.capabilities === b.capabilities &&
   a.starting === b.starting &&
   a.covered === b.covered;
 
@@ -462,7 +465,7 @@ export class SessionViews {
   }
 
   private make(info: SessionInfo): View {
-    const session = createSession(info.id);
+    const session = createSession(info.id, info.provider);
     const view: View = {
       session,
       snap: {
@@ -479,6 +482,7 @@ export class SessionViews {
         settings: null,
         projectSettings: null,
         mcp: session.getSnapshot().state.mcp,
+        capabilities: session.getSnapshot().state.capabilities,
         starting: true,
         covered: false,
       },
@@ -534,6 +538,7 @@ export class SessionViews {
       settings: state.settings,
       projectSettings: state.projectSettings,
       mcp: state.mcp,
+      capabilities: state.capabilities,
       starting: isStarting(state),
       covered: startCovers(state, info.state),
     };

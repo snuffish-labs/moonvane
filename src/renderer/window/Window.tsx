@@ -1,4 +1,5 @@
 import type { WorkItemKey } from "@moonvane/azure-devops/protocol";
+import type { ProviderId } from "@moonvane/core/protocol";
 import {
   type CSSProperties,
   type DragEvent,
@@ -32,6 +33,7 @@ import { ChatHelpKeys, HelpInBar } from "../help/HelpInBar.js";
 import { useHelp } from "../help/helping.js";
 import { modKey, pressed, WAY_KEYS, windowKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
+import { hasMultipleProviders } from "../parts/provider-badge.js";
 import { PlaceSwitch } from "../places/PlaceSwitch.js";
 import type { Choice } from "../places/places.js";
 import { CursorPlace } from "../review/CursorPlace.js";
@@ -77,6 +79,8 @@ const LeaderPanel = lazyView(async () => (await import("./LeaderPanel.js")).Lead
 export interface SessionEntry {
   id: string;
   name: string;
+  /** Which provider runs this session; absent for Claude. */
+  provider?: ProviderId;
   ring: RingState;
   status: string;
   /** How long its status has read so; absent where the status says all there is, as a coordinator's on its sessions. */
@@ -211,6 +215,8 @@ export interface WorkspaceEntry {
 interface WindowProps {
   /** macOS: the title bar leaves room for the traffic lights, and ⌘ is the shortcut key (Ctrl elsewhere). */
   mac: boolean;
+  /** The user's default provider from Settings; defaults to Claude. */
+  defaultProvider?: ProviderId;
   /** In the order shown, which ⌘1–9 go by. */
   rows: readonly WorkspaceEntry[];
   /** How the rows are grouped and sorted, which of them show, and what holds them still. */
@@ -1738,6 +1744,8 @@ export function Window(props: WindowProps) {
                 selected={rowOf(route)}
                 words={words}
                 {...(n < 9 ? { kbd: modKey(mac, String(n + 1)) } : {})}
+                mixedProviders={hasMultipleProviders(rows.flatMap((r) => r.sessions).map((s) => s.provider))}
+                defaultProvider={props.defaultProvider ?? "claude"}
                 vimKeys={vim.vimKeys}
                 mac={mac}
                 actions={rowActions}

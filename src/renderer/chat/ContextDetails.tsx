@@ -108,10 +108,19 @@ export function ContextDetails(props: {
   context: NonNullable<UsageInfo["context"]>;
   /** Off while the session isn't running: it can't compact or be asked again. */
   live: boolean;
+  /** False when the session's provider doesn't report a category breakdown. */
+  contextParts?: boolean;
   onCompact: () => void;
   onReadAgain: () => void;
 }) {
-  const { context, live } = props;
+  const { context, live, contextParts = true } = props;
+  if (!contextParts)
+    return (
+      <>
+        <p className="kd-context-room">{room(context)}</p>
+        <p className="kd-context-room">Category breakdown isn't reported by this provider.</p>
+      </>
+    );
   const { parts } = context;
   if ("error" in parts)
     return (

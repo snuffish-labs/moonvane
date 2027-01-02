@@ -982,8 +982,10 @@ describe("home", () => {
     expect(rows.map((r) => r.textContent)).toEqual([
       "Opus 5.5 · highfrom your Claude Code settings1",
       ...["Opusfor complex work2", "Sonnetfaster3", "Haikufastest4"],
+      "Default modelfrom your Antigravity settings5",
+      ...["Gemini 3 Profor complex work6", "Gemini 3 Flashfaster7"],
     ]);
-    expect(rows.map((r) => r.getAttribute("aria-current"))).toEqual(["true", null, null, null]);
+    expect(rows.map((r) => r.getAttribute("aria-current"))).toEqual(["true", null, null, null, null, null, null]);
   });
 
   it("goes back to the message once a model is picked, and to its button with Esc", async () => {

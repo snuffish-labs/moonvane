@@ -42,6 +42,8 @@ export function WhereMenu(props: {
   start: CloudStart | undefined;
   /** Whether a session on your server can start from the folder, and why not; undefined while you have none. */
   there: ServerStart | undefined;
+  /** Whether the selected provider supports Run in cloud (claude.ai). */
+  cloudSupported?: boolean;
   mac: boolean;
   onWhere: (where: Place) => void;
   /** Home's message box has text, which the new plan starts from. */
@@ -53,7 +55,20 @@ export function WhereMenu(props: {
   /** Opens the New plan sheet. */
   onNew: () => void;
 }) {
-  const { folder, where, coordinator, noWorktree, start, there, onWhere, read, onError, onRun, onNew } = props;
+  const {
+    folder,
+    where,
+    coordinator,
+    noWorktree,
+    start,
+    there,
+    cloudSupported = true,
+    onWhere,
+    read,
+    onError,
+    onRun,
+    onNew,
+  } = props;
   const [shown, setShown] = useState<"where" | OpenPlan[] | null>(null);
   // A pick goes on to the message or the sheet, so the closing menu leaves the focus alone; Esc goes back to the button.
   const [went, setWent] = useState(false);
@@ -125,7 +140,7 @@ export function WhereMenu(props: {
           ...(noWorktree === undefined && { "3": () => pick("worktree") }),
           ...(there && !("refused" in there) && { "4": () => pick("server") }),
           // Your server has the 4 once you have one (the pick of 2026-12-31).
-          ...(!(start && "refused" in start) && { [there ? "5" : "4"]: () => pick("cloud") }),
+          ...(cloudSupported && !(start && "refused" in start) && { [there ? "5" : "4"]: () => pick("cloud") }),
           p: phases,
         };
     return keys[key];
@@ -185,7 +200,7 @@ export function WhereMenu(props: {
       >
         <Suspense fallback={null}>
           <WhereItems
-            {...{ folder, where, coordinator, coordinates, noWorktree, plans, written: props.written }}
+            {...{ folder, where, coordinator, coordinates, noWorktree, plans, written: props.written, cloudSupported }}
             cloud={CLOUD_DOES}
             start={start}
             there={there}
