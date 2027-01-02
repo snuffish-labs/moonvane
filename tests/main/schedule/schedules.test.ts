@@ -369,4 +369,14 @@ describe("what the window asks to schedule", () => {
     expect(askOf({ ...ask(WEEKDAYS), provider: "antigravity" })).toEqual({ ...ask(WEEKDAYS), provider: "antigravity" });
     expect(() => askOf({ ...ask(WEEKDAYS), provider: "unknown" })).toThrow("provider");
   });
+
+  it("runs Antigravity schedules even while Claude's usage limit is full, while Claude schedules wait", async () => {
+    const { scheduler, ran, limit } = await opened();
+    limit.opens = at(MONDAY, 12);
+    await scheduler.add({ ...ask(WEEKDAYS), message: "Claude task", provider: "claude" });
+    await scheduler.add({ ...ask(WEEKDAYS), message: "Antigravity task", provider: "antigravity" });
+    vi.setSystemTime(at(MONDAY, 8));
+    await scheduler.look();
+    expect(ran).toEqual(["Antigravity task"]);
+  });
 });

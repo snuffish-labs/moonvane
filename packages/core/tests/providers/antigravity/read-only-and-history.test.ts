@@ -317,5 +317,45 @@ describe("multi-provider History", () => {
       antigravityDir: histDir,
     });
     expect(hits).toEqual([{ sessionId: "agy-session-99", snippet: "Found a slow SQL query in billing_invoices." }]);
+
+    recordAntigravitySession(
+      {
+        sessionId: "agy-calls-1",
+        cwd: "/work/billing",
+        title: "Tool calls",
+        messages: [
+          { id: "u1", role: "user", parts: [{ type: "text", content: "Run tests" }] },
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-call",
+                id: "call-1",
+                name: "Bash",
+                arguments: JSON.stringify({ command: "npm test" }),
+                state: "input-complete",
+              },
+              { type: "tool-result", toolCallId: "call-1", content: "all 42 passed", state: "complete" },
+              {
+                type: "tool-call",
+                id: "call-2",
+                name: "Read",
+                arguments: JSON.stringify({ file_path: "a.ts" }),
+                state: "input-complete",
+              },
+            ],
+          },
+        ],
+      },
+      histDir,
+    );
+    const { lastCalls, callOutput } = await import("../../../src/conversation/history.js");
+    expect(await lastCalls("agy-calls-1")).toEqual([
+      { name: "Bash", input: { command: "npm test" }, open: false },
+      { name: "Read", input: { file_path: "a.ts" }, open: true },
+    ]);
+    expect(await callOutput("agy-calls-1", "call-1")).toBe("all 42 passed");
+    expect(await callOutput("agy-calls-1", "call-2")).toBeNull();
   });
 });

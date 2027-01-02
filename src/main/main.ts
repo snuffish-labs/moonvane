@@ -3095,6 +3095,7 @@ app.whenReady().then(async () => {
       crypt: safeStorage,
       canKeep: () => safeStorage.isAsyncEncryptionAvailable(),
       isSafe: (encrypted) => byKeychain(encrypted, process.platform),
+      defaultProvider: () => settingsStore.current.defaultProvider,
       start: async (schedule) => {
         const run = showStart(await sessionsApi.startScheduled(schedule), "in a scheduled session");
         return sessionsApi.putAwayRuns(schedule.id, run, {

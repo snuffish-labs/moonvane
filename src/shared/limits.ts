@@ -1,6 +1,7 @@
 // The limits MoonVane holds a coordinator's sessions to (decision 0087), as main gives them to the window, and which of
 // its sessions take a place or wait for one.
 
+import { capabilitiesFor, type ProviderId } from "@moonvane/core/protocol";
 import { worksOf } from "./landing.js";
 
 /** How far Raise for today lifts the share of the 5-hour window, in percent. */
@@ -39,6 +40,7 @@ type Placed = {
   id: string;
   link?: string;
   cwd: string;
+  provider?: ProviderId;
   state: string;
   startedBy?: string;
   done?: boolean;
@@ -91,7 +93,8 @@ export type Wait =
  */
 export function waitsFor(list: readonly Placed[], by: string, id: string, limits: Limits): Wait[] {
   const spent = spentUpBy(list, by, limits);
-  const window = pausedBy(limits);
+  const coord = list.find((s) => s.id === by);
+  const window = capabilitiesFor(coord?.provider ?? "claude").rateLimits ? pausedBy(limits) : null;
   return [
     ...(hasPlace(list, by, id, limits) ? [] : [{ for: "place" } as const]),
     ...(spent === null ? [] : [{ for: "day", spent } as const]),

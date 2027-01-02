@@ -313,6 +313,7 @@ function parseCapabilities(raw: unknown, fallback: ProviderCapabilities): Provid
     perTaskStop: boolFlag(raw, "perTaskStop", fallback.perTaskStop),
     mcpManagement: boolFlag(raw, "mcpManagement", fallback.mcpManagement),
     extraFolders: boolFlag(raw, "extraFolders", fallback.extraFolders),
+    backToCli: boolFlag(raw, "backToCli", fallback.backToCli),
   };
 }
 

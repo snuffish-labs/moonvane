@@ -2,6 +2,7 @@
 // view shown is called. Here, not in the entry module, so tests can import them.
 
 import type { PullEnd } from "@moonvane/azure-devops/protocol";
+import { capabilitiesFor } from "@moonvane/core/protocol";
 import type { WorktreeEnd } from "../../main/coordinator/worktrees.js";
 import type { PhaseNext } from "../../main/plans/handoffs.js";
 import type { ReviewPull, SessionInfo } from "../../main/sessions/sessions.js";
@@ -137,6 +138,10 @@ export const canGoOn = ({ conversation, queued }: Along): boolean => conversatio
  */
 export async function backToCli(session: SessionInfo, { conversation, queued }: Along, notice: Say): Promise<void> {
   const name = nameOf(session);
+  if (!capabilitiesFor(session.provider ?? "claude").backToCli) {
+    notice(`${name} doesn't support Back to CLI.`);
+    return;
+  }
   if (conversation === null) {
     notice(`${name} has no conversation to go on with in a terminal yet. Send it a message first.`);
     return;

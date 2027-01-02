@@ -15,7 +15,7 @@ import {
   handoffReadRequest,
   readHandoff,
 } from "@moonvane/core/handoff";
-import { SESSION_ID } from "@moonvane/core/history";
+import { antigravityHistorySession, SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { type Plan, type PlanPhase, readPlan } from "@moonvane/core/plan";
 import { isProviderId, type ProviderId } from "@moonvane/core/protocol";
@@ -1448,7 +1448,7 @@ export class Plans {
 
   /** Ask phase N (`handoff:ask`, HO3c): asks a known plan/handoff session `from` a question in a read-only fork of it. */
   async askPhase(from: unknown, question: unknown): Promise<string> {
-    if (typeof from !== "string" || !SESSION_ID.test(from))
+    if (typeof from !== "string" || (!SESSION_ID.test(from) && !this.#isKnownSession(from)))
       throw new Error("Ask phase N needs a Claude Code session id.");
     if (typeof question !== "string") throw new Error("Ask phase N needs a question.");
     if (question.length > MAX_ASK_QUESTION)
@@ -1456,10 +1456,26 @@ export class Plans {
     const asked = question.trim();
     if (!asked) throw new Error("Ask phase N needs a question.");
     if (!this.#isKnownSession(from)) throw new Error("MoonVane asks only sessions from a plan run or handoff.");
-    // The folder comes from the session's own transcript, never from the page.
+    const writer = this.#writerOf(from);
+    const saved = [...this.#files.values()].find((f) => f.from === from);
+    const agy = antigravityHistorySession(from);
+    const isAntigravity = writer?.provider === "antigravity" || saved?.provider === "antigravity" || agy !== null;
+    // The folder comes from the session's own record/transcript, never from the page.
     try {
+      const cwd = isAntigravity
+        ? (agy?.cwd ??
+          writer?.cwd ??
+          saved?.cwd ??
+          this.#runs.find((r) => r.phases.some((p) => p.session === from))?.cwd)
+        : sessionCwd(from, this.#projects);
+      if (!cwd) throw new Error(`Couldn't find the folder for session ${from}.`);
       return await this.#deps.ask(
-        askSessionReadRequest({ cwd: sessionCwd(from, this.#projects), sessionId: from, question: asked }),
+        askSessionReadRequest({
+          cwd,
+          sessionId: from,
+          question: asked,
+          ...(isAntigravity && { provider: "antigravity" }),
+        }),
         answerOf,
       );
     } catch (err) {
@@ -1580,22 +1596,30 @@ export class Plans {
     if (!sessionId) throw new Error("This session has no conversation to hand off yet");
     // The next session would have every tool, in the teammate's folder and on the word of a Claude that read its branch.
     if (isMarkedReadOnly(sessionId)) throw new Error("A read-only session can't hand off: the next one could write.");
-    // Kept from here: another phase can start in the session while Claude writes, and the handoff isn't that one's.
+    // Kept from here: another phase can start in the session while it writes, and the handoff isn't that one's.
     const running = this.#running.get(id);
-    const request = handoffReadRequest({ cwd: info.cwd, sessionId, inPlan: Boolean(running) });
+    const request = handoffReadRequest({
+      cwd: info.cwd,
+      sessionId,
+      inPlan: Boolean(running),
+      ...(info.provider !== undefined && { provider: info.provider }),
+    });
     const ask = () => this.#deps.ask(request, handoffReplyOf);
     const rawOutline = await ask().catch((err: unknown) => {
-      // Claude misses the form now and then, and mostly gets it right the next time.
+      // The agent misses the form now and then, and mostly gets it right the next time.
       if (!(err instanceof Error) || err.message !== wrongForm(request.what)) throw err;
       this.#deps.log.warn(`asking session ${id} for its handoff again: ${err.message}`);
       return ask();
     });
-    // Read now: a box Claude ticked or a phase edit a moment ago may not have reached the watcher yet.
+    // Read now: a box ticked or a phase edit a moment ago may not have reached the watcher yet.
     const prev = running ? (this.#followed.get(running.run.file)?.plan?.phases ?? null) : null;
     const plan = running ? await this.#freshPlan(running) : null;
     const own = running && plan ? locatePhase(running, prev, plan.phases) : null;
     const outline = midPhase(rawOutline, this.#openSteps(running, own));
-    const transcript = await readFile(findTranscript(sessionId, this.#projects), "utf8");
+    const transcript =
+      info.provider !== undefined && info.provider !== "claude"
+        ? ""
+        : await readFile(findTranscript(sessionId, this.#projects), "utf8");
     const checks = await this.#check(info.cwd, transcript, this.#deps.yourPulls());
     const target = this.#handoffTarget(info, running, plan, own);
     const written = await saveHandoff(info.cwd, target.title, outline, checks, target.phases);
@@ -2045,6 +2069,7 @@ export class Plans {
 
   /** How full a past session's context was at its end, for History's plans; read again only when its transcript changed. */
   async #phaseTokens(sessionId: string): Promise<number | null> {
+    if (!SESSION_ID.test(sessionId) || antigravityHistorySession(sessionId) !== null) return null;
     const known = this.#tokensCache.get(sessionId);
     const file = known?.file ?? findTranscript(sessionId, this.#projects);
     const { mtimeMs } = await stat(file);
@@ -2453,6 +2478,12 @@ export class Plans {
     if (waiting?.holding) this.#pushSession(id);
   }
 
+  /** Reads Claude's JSONL transcript for `sessionId`, or empty text for non-Claude providers. */
+  #readTranscript(sessionId: string, provider?: ProviderId): Promise<string> {
+    if (provider !== undefined && provider !== "claude") return Promise.resolve("");
+    return readFile(findTranscript(sessionId, this.#projects), "utf8");
+  }
+
   async #checkPhase(id: string): Promise<void> {
     const gen = (this.#checkGen.get(id) ?? 0) + 1;
     this.#checkGen.set(id, gen);
@@ -2460,7 +2491,7 @@ export class Plans {
     const info = sessions?.list().find((s) => s.id === id);
     const claude = info && sessions?.claudeSession(id);
     if (!info || !claude) throw new Error(`Session ${id} has no conversation to check`);
-    const transcript = await readFile(findTranscript(claude, this.#projects), "utf8");
+    const transcript = await this.#readTranscript(claude, info.provider);
     const checks = await this.#check(info.cwd, transcript, this.#deps.yourPulls());
     if (this.#checkGen.get(id) !== gen) return;
     const running = this.#running.get(id);

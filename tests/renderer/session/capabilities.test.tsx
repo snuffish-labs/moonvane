@@ -160,7 +160,7 @@ describe("SessionMenu capability gating", () => {
     folders: <div data-testid="extra-folders">Extra folders</div>,
   };
 
-  it("shows Effort, Extra folders, and Compact context under CLAUDE_CAPABILITIES", () => {
+  it("shows Effort, Extra folders, Compact context, and Back to CLI under CLAUDE_CAPABILITIES", () => {
     render(<SessionMenu {...menuProps} capabilities={CLAUDE_CAPABILITIES} />);
     const trigger = screen.getByRole("button");
     expect(trigger.textContent).toContain("high");
@@ -168,9 +168,10 @@ describe("SessionMenu capability gating", () => {
     expect(screen.getByRole("radiogroup", { name: "Effort" })).toBeTruthy();
     expect(screen.getByTestId("extra-folders")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Compact context/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Back to CLI/ })).toBeTruthy();
   });
 
-  it("hides Effort, Extra folders, and Compact context under ANTIGRAVITY_CAPABILITIES", () => {
+  it("hides Effort, Extra folders, Compact context, and Back to CLI under ANTIGRAVITY_CAPABILITIES", () => {
     render(<SessionMenu {...menuProps} capabilities={ANTIGRAVITY_CAPABILITIES} />);
     const trigger = screen.getByRole("button");
     expect(trigger.textContent).not.toContain("high");
@@ -178,6 +179,7 @@ describe("SessionMenu capability gating", () => {
     expect(screen.queryByRole("radiogroup", { name: "Effort" })).toBeNull();
     expect(screen.queryByTestId("extra-folders")).toBeNull();
     expect(screen.queryByRole("button", { name: /Compact context/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Back to CLI/ })).toBeNull();
   });
 
   it("omits effort from menuLabel and resetTo when effort capability is false", () => {

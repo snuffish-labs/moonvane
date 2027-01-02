@@ -6,6 +6,7 @@ import { workItemKeyOf } from "@moonvane/azure-devops";
 import type { Follow, Inbox, InboxPull, PullEnd, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { findTranscript } from "@moonvane/core/cwd";
 import { git } from "@moonvane/core/diff";
+import { antigravityHistorySession } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { pullKeyOf } from "@moonvane/pulls";
 import { azureRepoOf, originOf, pullsFrom } from "../plans/phase-checks.js";
@@ -69,6 +70,7 @@ export async function sessionBranch(
 ): Promise<string | null> {
   if (session.branch && namesBranch(session)) return session.branch.name;
   if (claude === null) return null;
+  if (session.provider === "antigravity") return antigravityHistorySession(claude)?.gitBranch ?? null;
   try {
     return branchFromTranscript(await readFile(findTranscript(claude, projects), "utf8"));
   } catch {
