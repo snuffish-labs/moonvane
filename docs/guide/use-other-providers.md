@@ -6,7 +6,7 @@ both.
 
 ## Set up Antigravity
 
-1. Install the Antigravity CLI (`agy`) and sign in with `agy auth login` in a terminal. MoonVane talks to `agy` over
+1. Install the Antigravity CLI (`agy`) and sign in with `agy login` in a terminal. MoonVane talks to `agy` over
    the Agent Client Protocol (ACP) and never reads or stores your login.
 2. Open Settings (⌘,), then **Accounts**. Under **Antigravity**, check that **Antigravity CLI (agy)** says **Works**.
    If you just signed in, press **Check again**.

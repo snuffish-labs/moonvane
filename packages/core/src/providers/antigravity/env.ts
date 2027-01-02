@@ -87,17 +87,16 @@ export async function checkAgyStatus(
   }
   const version = ver.stdout.split(/\r?\n/)[0]?.trim() || null;
 
-  const auth = await run(command, ["auth", "status"], env);
+  const auth = await run(command, ["login", "--status"], env);
   const out = `${auth.stdout}\n${auth.stderr}`.trim();
-  const explicitlyLoggedOut = /not logged in|unauthenticated|sign in|login required/i.test(out);
+  const explicitlyLoggedOut =
+    /not logged in|not signed in|not authenticated|signed out|unauthenticated|sign in|login required/i.test(out);
   const signedIn = auth.ok && !explicitlyLoggedOut;
   const detail = signedIn
     ? out || "Signed in via Antigravity CLI"
-    : explicitlyLoggedOut
-      ? "Run `agy auth login` in a terminal to sign in."
-      : version
-        ? `Antigravity CLI ${version} installed.`
-        : "Antigravity CLI installed.";
+    : explicitlyLoggedOut || !out
+      ? "Run `agy login` in a terminal to sign in."
+      : out;
 
   return { installed: true, path: command, version, signedIn, detail };
 }

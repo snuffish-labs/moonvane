@@ -66,7 +66,7 @@ describe("providersStatus", () => {
         path: "/usr/local/bin/agy",
         version: "0.4.2",
         signedIn: false,
-        detail: "Run `agy auth login` in a terminal to sign in.",
+        detail: "Run `agy login` in a terminal to sign in.",
       }),
     });
     expect(signedOut).toEqual([
@@ -83,7 +83,7 @@ describe("providersStatus", () => {
         installed: true,
         signedIn: false,
         version: "0.4.2",
-        error: "Run `agy auth login` in a terminal to sign in.",
+        error: "Run `agy login` in a terminal to sign in.",
       },
     ]);
   });

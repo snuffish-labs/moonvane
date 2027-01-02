@@ -19,8 +19,24 @@ import { agyPath } from "./env.js";
 import { antigravityHistoryMessages, recordAntigravitySession } from "./history.js";
 import { handleAcpPermission } from "./permissions.js";
 
-const AUTH_ERROR = /not logged in|unauthenticated|login required|auth(entication)?\s+(failed|required)|sign in/i;
+const AUTH_ERROR =
+  /not logged in|not signed in|unauthenticated|login required|auth(entication)?\s+(failed|required)|sign in/i;
+const ACP_AUTH_REQUIRED_CODE = -32000;
 const CITE_LINES = "When you point at code, write its path from the working folder and its line, as in src/app.ts:12.";
+
+function isAuthError(err: unknown, error: Error): boolean {
+  const code = (err as { rpcCode?: unknown } | null)?.rpcCode;
+  return code === ACP_AUTH_REQUIRED_CODE || AUTH_ERROR.test(error.message);
+}
+
+// ACP names the edit-auto-approve mode `accept-edits` while MoonVane uses `acceptEdits`.
+function toAcpMode(mode: PermissionMode): string {
+  return mode === "acceptEdits" ? "accept-edits" : mode;
+}
+
+function fromAcpMode(modeId: string): string {
+  return modeId === "accept-edits" ? "acceptEdits" : modeId;
+}
 
 export type AntigravityProviderDeps = {
   /** Overrides the `agy` executable path (used in tests or `MOONVANE_AGY`). */
@@ -131,9 +147,10 @@ class AntigravityAgent implements ProviderSessionAgent {
         events.onChunk(chunk);
       },
       onMode: (next) => {
+        const normalized = fromAcpMode(next);
         const before = this.mode;
-        this.mode = next;
-        events.onMode?.(next, before);
+        this.mode = normalized;
+        events.onMode?.(normalized, before);
       },
       onCommands: (cmds) => events.onCommands?.(cmds),
       onUsage: (u) => events.onUsage?.(u),
@@ -198,7 +215,7 @@ class AntigravityAgent implements ProviderSessionAgent {
       const error = err instanceof Error ? err : new Error(String(err));
       this.rejectStartup(error);
       this.close();
-      if (AUTH_ERROR.test(error.message)) this.events.onAuthFailed(error);
+      if (isAuthError(err, error)) this.events.onAuthFailed(error);
       throw error;
     }
   }
@@ -213,7 +230,7 @@ class AntigravityAgent implements ProviderSessionAgent {
     this.modelConfigId = models.configId;
     this.currentModel = models.current;
     this.availableModels = models.options;
-    this.mode = session.modes?.currentModeId ?? "default";
+    this.mode = fromAcpMode(session.modes?.currentModeId ?? "default");
 
     const initialMode = this.effectiveMode(this.config.permissionMode ?? null);
     if (initialMode && initialMode !== this.mode) {
@@ -278,7 +295,7 @@ class AntigravityAgent implements ProviderSessionAgent {
   private async applyMode(mode: PermissionMode): Promise<string> {
     if (!this.client || !this.sessionId) throw new Error("Antigravity session is not running.");
     const next = this.effectiveMode(mode) ?? "default";
-    await this.client.setMode(this.sessionId, next);
+    await this.client.setMode(this.sessionId, toAcpMode(next));
     const before = this.mode;
     this.mode = next;
     this.events.onMode?.(next, before);
@@ -354,7 +371,7 @@ class AntigravityAgent implements ProviderSessionAgent {
       this.events.onAnswered?.();
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
-      if (AUTH_ERROR.test(error.message)) this.events.onAuthFailed(error);
+      if (isAuthError(err, error)) this.events.onAuthFailed(error);
       this.events.onFailed?.(error.message, 1);
       this.translator.fail(error.message);
     } finally {

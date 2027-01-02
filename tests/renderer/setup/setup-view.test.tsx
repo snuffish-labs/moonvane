@@ -279,7 +279,7 @@ describe("the guided start", () => {
     expect(onDone).toHaveBeenCalledWith("home");
   });
 
-  it("shows agy auth login guidance when Antigravity is signed out and refreshes on Check again", async () => {
+  it("shows agy login guidance when Antigravity is signed out and refreshes on Check again", async () => {
     await open({
       tools: { claude: null, gh: null, az: null },
       providers: [
@@ -289,14 +289,14 @@ describe("the guided start", () => {
           installed: true,
           signedIn: false,
           version: "0.4.2",
-          error: "Run `agy auth login` in a terminal to sign in.",
+          error: "Run `agy login` in a terminal to sign in.",
         },
       ],
     });
     press(/Set up MoonVane/);
     fireEvent.click(screen.getByRole("radio", { name: "Antigravity" }));
     await heading("Connect Antigravity");
-    expect(await screen.findByText("agy auth login")).toBeTruthy();
+    expect(await screen.findByText("agy login")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Next/ })).toBeNull();
 
     providersNow = [AGY_SIGNED_IN];

@@ -52,7 +52,7 @@ rl.on("line", async (line) => {
   const { id, method, params } = msg;
   if (method === "initialize") {
     if (FAIL_AUTH) {
-      send({ jsonrpc: "2.0", id, error: { code: -32001, message: "Not logged in. Run agy auth login." } });
+      send({ jsonrpc: "2.0", id, error: { code: -32000, message: "Credential cache empty. Run agy login." } });
       return;
     }
     send({ jsonrpc: "2.0", id, result: { protocolVersion: 1, agentInfo: { name: "agy", version: "1.0.0" } } });
@@ -66,7 +66,10 @@ rl.on("line", async (line) => {
       id,
       result: {
         sessionId: "agy-session-42",
-        modes: { currentModeId: currentMode, availableModes: [{ id: "default" }, { id: "plan" }, { id: "auto" }] },
+        modes: {
+          currentModeId: currentMode,
+          availableModes: [{ id: "default" }, { id: "accept-edits" }, { id: "plan" }, { id: "auto" }],
+        },
         configOptions: [
           {
             id: "model",
@@ -84,7 +87,11 @@ rl.on("line", async (line) => {
   }
   if (method === "session/set_mode") {
     currentMode = params.modeId;
-    send({ jsonrpc: "2.0", id, result: {} });
+    notify("session/update", {
+      sessionId: params.sessionId,
+      update: { sessionUpdate: "current_mode_update", currentModeId: currentMode },
+    });
+    send({ jsonrpc: "2.0", id, result: { modeId: currentMode } });
     return;
   }
   if (method === "session/set_config_option") {
@@ -204,6 +211,17 @@ rl.on("line", async (line) => {
         update: {
           sessionUpdate: "agent_message_chunk",
           content: { type: "text", text: "read=" + rPerm.outcome?.optionId + " bash=" + bPerm.outcome?.optionId },
+        },
+      });
+      send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
+      return;
+    }
+    if (text.includes("ECHO_MODE")) {
+      notify("session/update", {
+        sessionId: params.sessionId,
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: JSON.stringify({ mode: currentMode }) },
         },
       });
       send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
@@ -402,8 +420,58 @@ describe("AntigravityProvider", () => {
         onExit: () => undefined,
       },
     );
-    await expect(badAgent.start()).rejects.toThrow(/Not logged in/);
-    expect(authErrors[0]).toMatch(/Not logged in/);
+    await expect(badAgent.start()).rejects.toThrow(/Credential cache empty/);
+    expect(authErrors[0]).toMatch(/Credential cache empty/);
+  });
+
+  it("maps acceptEdits to ACP accept-edits on session/set_mode and normalizes incoming accept-edits updates", {
+    timeout: 15_000,
+  }, async () => {
+    const { cwd, script } = makeFakeAgyServer();
+    const cards = new CardBroker(
+      { onCard: () => undefined, onClosed: () => undefined, onAlways: () => undefined },
+      MOONVANE_AUTO_ALLOWED_TOOLS,
+      cwd,
+      () => [],
+    );
+    const seenModes: string[] = [];
+    let replyText = "";
+    const provider = createAntigravityProvider({ command: process.execPath, args: [script] });
+    const agent = provider.createAgent(
+      {
+        cwd,
+        forkOf: null,
+        trusted: true,
+        readOnly: false,
+        coordinator: false,
+        cards,
+        threadId: "t-mode",
+        feature: null,
+      },
+      {
+        onReady: () => undefined,
+        onChunk: (c) => {
+          if (c.type === "TEXT_MESSAGE_CONTENT") replyText += c.delta;
+        },
+        onSessionId: () => undefined,
+        onMode: (m) => seenModes.push(m),
+        onAuthFailed: () => undefined,
+        onBusy: () => undefined,
+        onExit: () => undefined,
+      },
+    );
+    onTestFinished(() => agent.close());
+
+    await agent.start();
+    const next = await agent.control?.setMode("acceptEdits");
+    expect(next).toBe("acceptEdits");
+    expect(agent.mode).toBe("acceptEdits");
+    expect(seenModes).toContain("acceptEdits");
+    expect(seenModes).not.toContain("accept-edits");
+
+    // Verify the fake ACP server received kebab-case `accept-edits`.
+    agent.send("ECHO_MODE");
+    await vi.waitFor(() => expect(replyText).toContain('"mode":"accept-edits"'));
   });
 });
 
@@ -437,7 +505,7 @@ describe("antigravityFolderSettings and antigravityTrustFingerprint", () => {
 });
 
 describe("agyPath and checkAgyStatus", () => {
-  it("resolves agy binary in priority order and reports installed/signed-in/missing status", async () => {
+  it("resolves agy binary in priority order and checks sign-in via `agy login --status`", async () => {
     expect(agyPath({ env: { MOONVANE_AGY: "/custom/agy" }, home: "/h", exists: () => false })).toBe("/custom/agy");
     expect(agyPath({ env: {}, home: "/h", exists: (p) => p === "/h/.local/bin/agy" })).toBe("/h/.local/bin/agy");
     expect(agyPath({ env: { PATH: "/bin:/usr/bin" }, home: "/h", exists: (p) => p === "/usr/bin/agy" })).toBe(
@@ -450,22 +518,45 @@ describe("agyPath and checkAgyStatus", () => {
     });
     expect(missing).toMatchObject({ installed: false, signedIn: false });
 
+    const seenCalls: readonly (readonly string[])[] = [];
     const signedIn = await checkAgyStatus({
       command: "/usr/bin/agy",
-      exec: async (_cmd, args) =>
-        args[0] === "--version"
-          ? { ok: true, stdout: "agy 1.2.3", stderr: "", notFound: false }
-          : { ok: true, stdout: "Logged in as dev@example.com", stderr: "", notFound: false },
+      exec: async (_cmd, args) => {
+        (seenCalls as (readonly string[])[]).push(args);
+        return args[0] === "--version"
+          ? { ok: true, stdout: "1.5.2", stderr: "", notFound: false }
+          : { ok: true, stdout: "Signed in as dev@example.com", stderr: "", notFound: false };
+      },
     });
-    expect(signedIn).toMatchObject({ installed: true, version: "agy 1.2.3", signedIn: true });
+    expect(seenCalls).toEqual([["--version"], ["login", "--status"]]);
+    expect(signedIn).toMatchObject({ installed: true, version: "1.5.2", signedIn: true });
 
     const loggedOut = await checkAgyStatus({
       command: "/usr/bin/agy",
       exec: async (_cmd, args) =>
         args[0] === "--version"
-          ? { ok: true, stdout: "agy 1.2.3", stderr: "", notFound: false }
-          : { ok: false, stdout: "", stderr: "Not logged in", notFound: false },
+          ? { ok: true, stdout: "1.5.2", stderr: "", notFound: false }
+          : { ok: false, stdout: "", stderr: "", notFound: false },
     });
-    expect(loggedOut).toMatchObject({ installed: true, version: "agy 1.2.3", signedIn: false });
+    expect(loggedOut).toMatchObject({
+      installed: true,
+      version: "1.5.2",
+      signedIn: false,
+      detail: "Run `agy login` in a terminal to sign in.",
+    });
+
+    const cliError = await checkAgyStatus({
+      command: "/usr/bin/agy",
+      exec: async (_cmd, args) =>
+        args[0] === "--version"
+          ? { ok: true, stdout: "1.5.2", stderr: "", notFound: false }
+          : { ok: false, stdout: "", stderr: "Error: unexpected argument", notFound: false },
+    });
+    expect(cliError).toMatchObject({
+      installed: true,
+      version: "1.5.2",
+      signedIn: false,
+      detail: "Error: unexpected argument",
+    });
   });
 });

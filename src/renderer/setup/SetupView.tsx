@@ -281,7 +281,7 @@ export function SetupView({
 
 function welcomeAntigravityNote(antigravity: ProviderStatus): string {
   if (antigravity.installed && antigravity.signedIn) return antigravityWho(antigravity);
-  if (antigravity.installed) return "Installed. Optional, or run agy auth login to use instead of Claude.";
+  if (antigravity.installed) return "Installed. Optional, or run agy login to use instead of Claude.";
   return "Optional. Install agy to run Antigravity sessions.";
 }
 
