@@ -46,7 +46,7 @@ it("keeps dismissed restarts and disk notices across a reload, and resets when p
       {
         disk: () => disk,
         endedWorktrees: async () => 0,
-        claude: async () => ({ state: "in", as: null }),
+        providers: async () => ({ claude: { state: "in", as: null }, antigravity: { state: "missing" } }),
         restarts: async () => restarts,
       },
       () => undefined,
@@ -79,4 +79,78 @@ it("keeps dismissed restarts and disk notices across a reload, and resets when p
   disk = { free: 40e9, total: 80e9 };
   await second.check("north", []);
   expect(second.notices("north")).toEqual([]);
+});
+
+it("alerts per provider only after it was seen signed in, names waiting sessions and healthy peers, and migrates legacy files", async () => {
+  const state = tempDir();
+  const file = join(state, "phone-alerts.json");
+  let claude: { state: "in"; as: string | null } | { state: "out" } = { state: "in", as: "the max plan" };
+  let antigravity: { state: "in"; as: string | null } | { state: "out" } = { state: "out" };
+  const make = () => {
+    const watcher = new ServerAlertWatcher(
+      file,
+      {
+        disk: () => ({ free: 40e9, total: 80e9 }),
+        endedWorktrees: async () => 0,
+        providers: async () => ({ claude, antigravity }),
+        restarts: async () => 0,
+      },
+      () => undefined,
+    );
+    watchers.push(watcher);
+    return watcher;
+  };
+
+  // Antigravity is signed out, but was never signed in on this server: stays quiet.
+  const first = make();
+  expect((await first.check("north", [])).opened).toEqual([]);
+  expect(first.notices("north")).toEqual([]);
+
+  // Sign Antigravity in, then drop Claude while Antigravity stays signed in.
+  antigravity = { state: "in", as: "sam@gmail.com" };
+  await first.check("north", []);
+  claude = { state: "out" };
+  const dropped = await first.check("north", [], { claude: 2, antigravity: 1 });
+  expect(dropped.opened).toHaveLength(1);
+  expect(dropped.opened[0]).toMatchObject({
+    id: "server-provider-claude",
+    title: "Claude is signed out",
+    meta: "2 Claude sessions waiting",
+    lines: [
+      "Your Claude sessions wait until Claude is signed in again. Antigravity sessions on north keep running.",
+      "Sign in from MoonVane, under Settings › Your server. This goes away by itself once it is signed in.",
+    ],
+  });
+
+  // Drop Antigravity too: independent alert opens, and Claude's line drops the healthy-peer note.
+  antigravity = { state: "out" };
+  const both = await first.check("north", [], { claude: 2, antigravity: 1 });
+  expect(both.opened.map((n) => n.id)).toEqual(["server-provider-antigravity"]);
+  expect(first.notices("north").map((n) => n.id)).toEqual(["server-provider-claude", "server-provider-antigravity"]);
+  expect(first.notices("north")[0]?.lines[0]).toBe("Your Claude sessions wait until Claude is signed in again.");
+
+  // Dismissing Claude leaves Antigravity active, and survives reload.
+  expect(first.dismiss("server-provider-claude")).toBeNull();
+  await first.flush();
+  const reloaded = make();
+  await reloaded.load();
+  await reloaded.check("north", [], { claude: 2, antigravity: 1 });
+  expect(reloaded.notices("north").map((n) => n.id)).toEqual(["server-provider-antigravity"]);
+
+  // Legacy phone-alerts.json with top-level `claude` migrates cleanly.
+  const legacyFile = join(state, "legacy-alerts.json");
+  writeFileSync(legacyFile, JSON.stringify({ claude: { since: 1000, notified: true } }));
+  const legacy = new ServerAlertWatcher(
+    legacyFile,
+    {
+      disk: () => ({ free: 40e9, total: 80e9 }),
+      endedWorktrees: async () => 0,
+      providers: async () => ({ claude: { state: "out" }, antigravity: { state: "missing" } }),
+      restarts: async () => 0,
+    },
+    () => undefined,
+  );
+  watchers.push(legacy);
+  await legacy.load();
+  expect(legacy.notices("north").map((n) => n.id)).toEqual(["server-provider-claude"]);
 });

@@ -1,34 +1,45 @@
-// Checks whether the server itself needs you (disk nearly full, Claude signed out, or started again by itself)
-// so paired phones show a row on top of Needs you and hear of it (plan SV10).
+// Checks whether the server itself needs you (disk nearly full, a signed-in AI provider dropped out, or started again
+// by itself) so paired phones show a row on top of Needs you and hear of it (plan SV10, Direction A).
 
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import { PROVIDER_IDS, type ProviderId } from "@moonvane/core/protocol";
 import type { Account } from "@moonvane/core/server-control";
 import type { PhoneNotice } from "../main/phone/phone-list.js";
 
 /** Free space under which the disk counts as nearly full, matching `check` in look-after.ts. */
 export const DISK_LOW_BYTES = 5e9;
-/** How often the server checks disk space, Claude's sign-in and unexpected restarts. */
+/** How often the server checks disk space, provider sign-ins and unexpected restarts. */
 export const ALERT_CHECK_MS = 5 * 60_000;
 /** Timeout for measuring ended worktrees so a large disk never stalls the check. */
 const DU_MS = 10_000;
+
+const PROVIDER_NAME: Record<ProviderId, string> = { claude: "Claude", antigravity: "Antigravity" };
+const providerNoticeId = (id: ProviderId) => `server-provider-${id}`;
+const providerFromNoticeId = (id: string): ProviderId | null =>
+  PROVIDER_IDS.find((provider) => providerNoticeId(provider) === id) ?? null;
 
 export type DiskReading = { free: number; total: number };
 
 export type AlertSources = {
   disk: () => DiskReading;
   endedWorktrees: (activeFolders: readonly string[]) => Promise<number>;
-  claude: () => Promise<Account>;
+  providers: () => Promise<Partial<Record<ProviderId, Account>>>;
   restarts: () => Promise<number>;
 };
 
 type KeptDisk = { since: number; notified: boolean; dismissedFree?: number };
-type KeptClaude = { since: number; notified: boolean; dismissed?: boolean };
+type KeptProviderOut = { since: number; notified: boolean; dismissed?: boolean };
+type KeptProvider = { seenIn?: boolean; out?: KeptProviderOut };
 type KeptRestart = { since: number; count: number; notified: boolean; dismissedCount: number };
-type KeptAlerts = { disk?: KeptDisk; claude?: KeptClaude; restart?: KeptRestart };
+type KeptAlerts = {
+  disk?: KeptDisk;
+  providers?: Partial<Record<ProviderId, KeptProvider>>;
+  restart?: KeptRestart;
+};
 
 const GONE = "This is no longer waiting.";
 
@@ -62,11 +73,16 @@ const isDisk = (v: unknown): v is KeptDisk =>
   typeof v.notified === "boolean" &&
   (v.dismissedFree === undefined || typeof v.dismissedFree === "number");
 
-const isClaude = (v: unknown): v is KeptClaude =>
+const isProviderOut = (v: unknown): v is KeptProviderOut =>
   isObject(v) &&
   typeof v.since === "number" &&
   typeof v.notified === "boolean" &&
   (v.dismissed === undefined || typeof v.dismissed === "boolean");
+
+const isKeptProvider = (v: unknown): v is KeptProvider =>
+  isObject(v) &&
+  (v.seenIn === undefined || typeof v.seenIn === "boolean") &&
+  (v.out === undefined || isProviderOut(v.out));
 
 const isRestart = (v: unknown): v is KeptRestart =>
   isObject(v) &&
@@ -75,18 +91,58 @@ const isRestart = (v: unknown): v is KeptRestart =>
   typeof v.notified === "boolean" &&
   typeof v.dismissedCount === "number";
 
+function providersOf(raw: Record<string, unknown>): Partial<Record<ProviderId, KeptProvider>> | undefined {
+  if (isObject(raw.providers)) {
+    const out: Partial<Record<ProviderId, KeptProvider>> = {};
+    for (const id of PROVIDER_IDS) {
+      const entry = raw.providers[id];
+      if (isKeptProvider(entry)) out[id] = entry;
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  }
+  // Keep any active or dismissed Claude alert written before multi-provider tracking.
+  return isProviderOut(raw.claude) ? { claude: { seenIn: true, out: raw.claude } } : undefined;
+}
+
 function keptOf(raw: unknown): KeptAlerts {
   if (!isObject(raw)) return {};
+  const providers = providersOf(raw);
   return {
     ...(isDisk(raw.disk) && { disk: raw.disk }),
-    ...(isClaude(raw.claude) && { claude: raw.claude }),
+    ...(providers && { providers }),
     ...(isRestart(raw.restart) && { restart: raw.restart }),
+  };
+}
+
+function providerNotice(
+  id: ProviderId,
+  out: KeptProviderOut,
+  server: string,
+  waiting: number,
+  healthyOthers: readonly string[],
+): PhoneNotice {
+  const name = PROVIDER_NAME[id];
+  const keepGoing =
+    healthyOthers.length > 0 ? ` ${healthyOthers.join(" and ")} sessions on ${server} keep running.` : "";
+  const meta = waiting > 0 ? `${waiting} ${name} ${waiting === 1 ? "session" : "sessions"} waiting` : undefined;
+  return {
+    id: providerNoticeId(id),
+    name: server,
+    title: `${name} is signed out`,
+    ...(meta && { meta }),
+    lines: [
+      `Your ${name} sessions wait until ${name} is signed in again.${keepGoing}`,
+      "Sign in from MoonVane, under Settings › Your server. This goes away by itself once it is signed in.",
+    ],
+    at: out.since,
   };
 }
 
 export class ServerAlertWatcher {
   private kept: KeptAlerts = {};
   private lastDisk: { reading: DiskReading; endedBytes: number } | null = null;
+  private lastAccounts: Partial<Record<ProviderId, Account>> = {};
+  private lastCounts: Partial<Record<ProviderId, number>> = {};
   private lastShown = "";
   private running: Promise<void> | null = null;
   private saving: Promise<void> = Promise.resolve();
@@ -105,7 +161,7 @@ export class ServerAlertWatcher {
   /** Active notices for the phone's Needs you list, in fixed order. */
   notices(server: string): PhoneNotice[] {
     const out: PhoneNotice[] = [];
-    const { disk, claude, restart } = this.kept;
+    const { disk, providers, restart } = this.kept;
     if (disk && disk.dismissedFree === undefined && this.lastDisk) {
       const { reading, endedBytes } = this.lastDisk;
       const freeGb = Math.floor(reading.free / 1e9);
@@ -124,17 +180,13 @@ export class ServerAlertWatcher {
         at: disk.since,
       });
     }
-    if (claude && !claude.dismissed) {
-      out.push({
-        id: "server-claude",
-        name: server,
-        title: "Claude is signed out",
-        lines: [
-          "Your sessions wait until Claude is signed in again.",
-          "Sign in from MoonVane, under Settings › Your server. This goes away by itself once it is signed in.",
-        ],
-        at: claude.since,
-      });
+    for (const id of PROVIDER_IDS) {
+      const state = providers?.[id]?.out;
+      if (!state || state.dismissed) continue;
+      const healthyOthers = PROVIDER_IDS.filter(
+        (other) => other !== id && this.lastAccounts[other]?.state === "in",
+      ).map((other) => PROVIDER_NAME[other]);
+      out.push(providerNotice(id, state, server, this.lastCounts[id] ?? 0, healthyOthers));
     }
     if (restart && restart.count > restart.dismissedCount) {
       out.push({
@@ -143,7 +195,7 @@ export class ServerAlertWatcher {
         title: "Started again by itself",
         ...(restart.count > 1 && { meta: `restarted ${restart.count}×` }),
         lines: [
-          "MoonVane stopped on its own and systemd started it again. Your sessions went on, though what Claude was doing at that moment was cut short.",
+          "MoonVane stopped on its own and systemd started it again. Your sessions went on, though any turn in progress at that moment was cut short.",
           "Read the logs in MoonVane, under Settings › Your server, to see why.",
         ],
         at: restart.since,
@@ -152,12 +204,16 @@ export class ServerAlertWatcher {
     return out;
   }
 
-  /** Checks all three conditions once, persists any changes, and reports newly opened notices to push. */
-  async check(server: string, activeFolders: readonly string[]): Promise<{ changed: boolean; opened: PhoneNotice[] }> {
+  /** Checks all conditions once, persists any changes, and reports newly opened notices to push. */
+  async check(
+    server: string,
+    activeFolders: readonly string[],
+    providerSessions: Partial<Record<ProviderId, number>> = {},
+  ): Promise<{ changed: boolean; opened: PhoneNotice[] }> {
     while (this.running !== null) await this.running;
     let result: { changed: boolean; opened: PhoneNotice[] } = { changed: false, opened: [] };
     this.running = (async () => {
-      result = await this.checkOnce(server, activeFolders);
+      result = await this.checkOnce(server, activeFolders, providerSessions);
     })();
     try {
       await this.running;
@@ -174,8 +230,13 @@ export class ServerAlertWatcher {
       this.save();
       return null;
     }
-    if (id === "server-claude" && this.kept.claude && !this.kept.claude.dismissed) {
-      this.kept.claude = { ...this.kept.claude, dismissed: true };
+    const provider = providerFromNoticeId(id);
+    const entry = provider ? this.kept.providers?.[provider] : undefined;
+    if (provider && entry?.out && !entry.out.dismissed) {
+      this.kept.providers = {
+        ...this.kept.providers,
+        [provider]: { ...entry, out: { ...entry.out, dismissed: true } },
+      };
       this.save();
       return null;
     }
@@ -192,16 +253,36 @@ export class ServerAlertWatcher {
     return this.saving;
   }
 
+  private markNotified(notice: PhoneNotice): boolean {
+    if (notice.id === "server-disk" && this.kept.disk && !this.kept.disk.notified) {
+      this.kept.disk.notified = true;
+      return true;
+    }
+    const provider = providerFromNoticeId(notice.id);
+    const out = provider ? this.kept.providers?.[provider]?.out : undefined;
+    if (out && !out.notified) {
+      out.notified = true;
+      return true;
+    }
+    if (notice.id === "server-restart" && this.kept.restart && !this.kept.restart.notified) {
+      this.kept.restart.notified = true;
+      return true;
+    }
+    return false;
+  }
+
   private async checkOnce(
     server: string,
     activeFolders: readonly string[],
+    providerSessions: Partial<Record<ProviderId, number>>,
   ): Promise<{ changed: boolean; opened: PhoneNotice[] }> {
     const before = JSON.stringify(this.kept);
     const now = Date.now();
+    this.lastCounts = { ...providerSessions };
     await this.checkDisk(now, activeFolders);
-    const [claude, restartCount] = await Promise.all([
-      this.sources.claude().catch((err: unknown) => {
-        this.onError("can't check whether Claude is signed in", err);
+    const [providers, restartCount] = await Promise.all([
+      this.sources.providers().catch((err: unknown) => {
+        this.onError("can't check whether AI providers are signed in", err);
         return null;
       }),
       this.sources.restarts().catch((err: unknown) => {
@@ -209,23 +290,11 @@ export class ServerAlertWatcher {
         return null;
       }),
     ]);
-    if (claude) this.applyClaude(claude, now);
+    if (providers) this.applyProviders(providers, providerSessions, now);
     if (restartCount !== null) this.applyRestarts(restartCount, now);
 
     const active = this.notices(server);
-    const opened: PhoneNotice[] = [];
-    for (const notice of active) {
-      if (notice.id === "server-disk" && this.kept.disk && !this.kept.disk.notified) {
-        this.kept.disk.notified = true;
-        opened.push(notice);
-      } else if (notice.id === "server-claude" && this.kept.claude && !this.kept.claude.notified) {
-        this.kept.claude.notified = true;
-        opened.push(notice);
-      } else if (notice.id === "server-restart" && this.kept.restart && !this.kept.restart.notified) {
-        this.kept.restart.notified = true;
-        opened.push(notice);
-      }
-    }
+    const opened = active.filter((notice) => this.markNotified(notice));
     if (JSON.stringify(this.kept) !== before) {
       this.save();
       await this.saving;
@@ -266,12 +335,24 @@ export class ServerAlertWatcher {
     this.lastDisk = { reading, endedBytes };
   }
 
-  private applyClaude(account: Account, now: number): void {
-    if (account.state === "in") {
-      delete this.kept.claude;
-    } else if (account.state === "out" && !this.kept.claude) {
-      this.kept.claude = { since: now, notified: false };
+  private applyProviders(
+    accounts: Partial<Record<ProviderId, Account>>,
+    counts: Partial<Record<ProviderId, number>>,
+    now: number,
+  ): void {
+    this.lastAccounts = { ...accounts };
+    const next: Partial<Record<ProviderId, KeptProvider>> = { ...this.kept.providers };
+    for (const id of PROVIDER_IDS) {
+      const account = accounts[id];
+      if (!account) continue;
+      const prev = next[id];
+      if (account.state === "in") {
+        next[id] = { seenIn: true };
+      } else if (account.state === "out" && !prev?.out && (prev?.seenIn || (counts[id] ?? 0) > 0)) {
+        next[id] = { seenIn: true, out: { since: now, notified: false } };
+      }
     }
+    if (Object.keys(next).length > 0) this.kept.providers = next;
   }
 
   private applyRestarts(count: number, now: number): void {

@@ -25,7 +25,7 @@ it("shows the menu, the sessions with yours first, and what the first one asks",
       "",
       " › Sessions        1 needs you     │  ● Fix the cart total              acme/shop-web    12 min",
       "   Devices         2 connected     │  ◆ Add order export                acme/api         now",
-      "   Accounts        signed in       │  ✓ Upgrade to Node 26              acme/shop-web    08:40",
+      "   Accounts        Claude          │  ✓ Upgrade to Node 26              acme/shop-web    08:40",
       "   Repositories    2               │",
       `   Settings        3 at a time     │ ${"─".repeat(63)}`,
       "   Logs            nothing wrong   │  Fix the cart total   1 commit isn't pushed",
@@ -182,6 +182,59 @@ it("keeps the chosen session in sight among many", () => {
   const text = shown({ inside: true, session: "20" }, { status: statusOf({ sessions }), open: null });
   expect(text).toContain("○ Task 20");
   expect(text).toContain("24 more");
+});
+
+it("groups Accounts into AI providers and Code hosts, shows provider tags when mixed, and hides Claude plan when Claude is out", () => {
+  const parts = [
+    ...(DATA.parts ?? []).slice(0, 3),
+    {
+      name: "Antigravity",
+      state: "right" as const,
+      says: "Signed in as sam@gmail.com (agy 0.14)",
+      word: "sign-in antigravity",
+    },
+    ...(DATA.parts ?? []).slice(3),
+  ];
+  const accounts = shown({ item: "Accounts", inside: true }, { parts });
+  expect(accounts).toMatch(/Accounts +Claude, agy/);
+  expect(accounts).toContain("│  AI providers\n");
+  expect(accounts).toMatch(/│ {3}Default provider +‹ {2}Claude {3}›\n/);
+  expect(accounts).toMatch(/│ {2}✓ Claude +Signed in as sam@example\.com\n/);
+  expect(accounts).toMatch(/│ {2}✓ Antigravity +Signed in as sam@gmail\.com \(agy 0\.14\)\n/);
+  expect(accounts).toContain("│  Code hosts\n");
+  expect(accounts).toMatch(/│ {2}✓ GitHub +Signed in as sam\n/);
+  expect(accounts).toContain("h l change");
+
+  // Antigravity-only server hides Claude's 5-hour plan meter and shows Antigravity in the menu.
+  const agyOnly = parts.map((part) => (part.name === "Claude" ? { ...part, state: "out" as const } : part));
+  const agyScreen = shown(
+    { item: "Accounts", inside: true },
+    { parts: agyOnly, status: statusOf({ defaultProvider: "antigravity" }) },
+  );
+  expect(agyScreen).toMatch(/Accounts +Antigravity/);
+  expect(agyScreen).toContain("‹  Antigravity  ›");
+  expect(agyScreen).not.toContain("Claude plan");
+
+  // When default provider drops out while the other stays signed in, the menu warns on the default.
+  expect(shown({}, { parts: agyOnly })).toMatch(/Accounts +Claude out/);
+
+  // Non-default sessions carry a subtle provider tag only when 2+ providers are running.
+  const mixed = statusOf({
+    defaultProvider: "claude",
+    sessions: [
+      sessionOf({ id: "1", name: "Fix the cart total", provider: "claude" }),
+      sessionOf({
+        id: "2",
+        name: "Add order export",
+        repository: "acme/api",
+        state: "working",
+        provider: "antigravity",
+      }),
+    ],
+  });
+  const mixedScreen = shown({}, { status: mixed });
+  expect(mixedScreen).toMatch(/◆ Add order export {2}agy +acme\/api/);
+  expect(mixedScreen).not.toMatch(/Fix the cart total +claude/);
 });
 
 it("shows the rows of the other items", () => {

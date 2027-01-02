@@ -73,10 +73,15 @@ it("does a word, and says what came of it", async () => {
   await shows("Fix the cart");
 });
 
-it("shows at once that the server is signed out", async () => {
+it("shows at once that the server is signed out, and switches the default provider in-view", async () => {
   const { command } = server();
   const { input, shows } = opened(command);
-  await shows(/Accounts +signed in/);
+  await shows(/Accounts +Claude/);
+  input.write(":provider antigravity\r");
+  await shows("New sessions start with Antigravity.");
+  await shows(/Accounts +agy out/);
+  input.write(":provider claude\r");
+  await shows("New sessions start with Claude.");
   input.write(":sign-out claude\r");
   await shows("The server is signed out of claude.");
   await shows(/Accounts +signed out/);
