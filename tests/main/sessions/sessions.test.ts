@@ -2927,4 +2927,102 @@ describe("starting from a handoff", () => {
     expect(sessions.list()[0]?.handoff).toEqual(link);
     expect(sessions.open()).toMatchObject([{ resume: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b", handoff: link }]);
   });
+
+  it("propagates defaultProvider across new session launchers and inherits coordinator provider for workers", async () => {
+    let defaultProvider: "claude" | "antigravity" = "antigravity";
+    const starts: SessionStart[] = [];
+    const forked: FakeProcess[] = [];
+    const sessions = new Sessions(
+      (_cwd, start) => {
+        starts.push(start);
+        const p = new FakeProcess();
+        forked.push(p);
+        return p;
+      },
+      {
+        forked: () => {},
+        changed: () => {},
+        died: () => {},
+        defaultProvider: () => defaultProvider,
+      },
+      {
+        isTeammates: () => false,
+        mayRead: () => true,
+        reviewContext: () => null,
+        branchOf: () => null,
+        branchNews: async () => null,
+      },
+    );
+    const ready = async (pending: Promise<unknown>) => {
+      await vi.waitFor(() => expect(forked.at(-1)).toBeDefined());
+      forked.at(-1)?.ready();
+      return pending;
+    };
+
+    // Fresh template draft uses defaultProvider; resuming a Claude draft keeps Claude.
+    await ready(sessions.startMaking("/work/a", "draft-1", "New template", { asked: "make one" }));
+    expect(starts.at(-1)?.provider).toBe("antigravity");
+    await ready(
+      sessions.startMaking("/work/a", "draft-2", "Old template", { resume: "11111111-1111-4111-8111-111111111111" }),
+    );
+    expect(starts.at(-1)?.provider).toBeUndefined();
+
+    // startWith, startSkill, startScheduled (default & explicit), review (new & resume), and own.
+    await ready(sessions.startWith("/work/a", "Cloud home", "brief"));
+    expect(starts.at(-1)?.provider).toBe("antigravity");
+
+    const pull = {
+      organization: "o",
+      project: "p",
+      repositoryId: "r",
+      id: 7,
+      title: "PR",
+      repository: "repo",
+      source: "b",
+    };
+
+    await ready(sessions.startSkill("/work/a", { name: "Review", pull }, "go").ready);
+    expect(starts.at(-1)?.provider).toBe("antigravity");
+
+    const sched = {
+      id: "s1",
+      message: "Morning check",
+      folder: "/work/a",
+      folders: [],
+      mode: "default" as const,
+      model: null,
+      worktree: false,
+      when: { days: [1], time: "08:00" },
+      next: Date.now() + 60_000,
+    };
+    await ready(sessions.startScheduled("/work/a", sched, [], null).ready);
+    expect(starts.at(-1)?.provider).toBe("antigravity");
+    await ready(sessions.startScheduled("/work/a", { ...sched, id: "s2", provider: "claude" }, [], null).ready);
+    expect(starts.at(-1)?.provider).toBeUndefined();
+
+    const reviewNew = mkdtempSync(join(tmpdir(), "mv-review-new-"));
+    const reviewOld = mkdtempSync(join(tmpdir(), "mv-review-old-"));
+    const ownDir = mkdtempSync(join(tmpdir(), "mv-own-"));
+    await ready(sessions.review(reviewNew, pull, async () => {}).ready);
+    expect(starts.at(-1)?.provider).toBe("antigravity");
+    await ready(
+      sessions.review(reviewOld, { ...pull, id: 8 }, async () => {}, "22222222-2222-4222-8222-222222222222").ready,
+    );
+    expect(starts.at(-1)?.provider).toBeUndefined();
+    await ready(sessions.own(ownDir, { ...pull, id: 9 }, async () => {}).ready);
+    expect(starts.at(-1)?.provider).toBe("antigravity");
+
+    // Coordinator starts on Antigravity; even after defaultProvider switches to Claude, workers inherit Antigravity.
+    const coordId = (await ready(
+      sessions.start("/work/coord", null, null, "Coordinator · coord", null, null, null, { mode: null, model: null }),
+    )) as string;
+    expect(starts.at(-1)?.provider).toBe("antigravity");
+
+    defaultProvider = "claude";
+    await ready(sessions.startFor(coordId, "/work/coord-w1", "Worker 1", "do work"));
+    expect(starts.at(-1)?.provider).toBe("antigravity");
+    const queuedId = sessions.queue(coordId, "feat/q", "Queued worker", "do queued");
+    await ready(sessions.startQueued(queuedId, "/work/coord-q1"));
+    expect(starts.at(-1)?.provider).toBe("antigravity");
+  });
 });

@@ -2444,4 +2444,38 @@ describe("serveSessions Plans and Handoffs channels", () => {
     await h.invoke("plan:draft-cancel");
     expect(h.drafts.cancel).toHaveBeenCalledOnce();
   });
+
+  it("forwards explicit provider when starting a coordinator", async () => {
+    const h = createHarness();
+    await h.invoke("session:start", {
+      cwd: h.repoA,
+      mode: null,
+      model: null,
+      coordinate: true,
+      provider: "antigravity",
+    });
+    expect(h.coordinators.start).toHaveBeenCalledWith(h.repoA, { mode: null, model: null }, null, "antigravity");
+  });
+
+  it("forwards past.provider when reopening a pull request review from history", async () => {
+    const cwd = "/profile/pull-clones/shop/r1-pr-7";
+    const h = createHarness({
+      history: [
+        {
+          sessionId: "agy-review-1",
+          title: "PR review",
+          cwd,
+          lastModified: 1,
+          gitBranch: "HEAD",
+          provider: "antigravity",
+        },
+      ],
+    });
+    await h.invoke("history:reopen", "agy-review-1");
+    expect(h.reopenReview).toHaveBeenCalledWith(
+      { organization: "shop", repositoryId: "r1", id: 7 },
+      "agy-review-1",
+      "antigravity",
+    );
+  });
 });

@@ -564,7 +564,7 @@ export interface MainSessionsDeps<
   /** The pull request a folder is the worktree of, and what the inbox has of it now; null for any other folder. */
   reviewedIn: AzureDevOps["reviewedIn"];
   /** Shows the review session of a pull request, or starts it on the past conversation `resume`; its id. */
-  reopenReview: (key: Parameters<AzureDevOps["review"]>[0], resume: string) => string;
+  reopenReview: (key: Parameters<AzureDevOps["review"]>[0], resume: string, provider?: ProviderId) => string;
   reviews: Pick<
     Reviews,
     | "diff"
@@ -903,7 +903,9 @@ export function serveSessions<
       const at = await startFolder(folder, worktree, worktreeBase);
       // A coordinator outlives the item it is first asked about, so the item isn't its own.
       const id = coordinate
-        ? await coordinators.start(folder, as, from)
+        ? await (provider !== undefined
+            ? coordinators.start(folder, as, from, provider)
+            : coordinators.start(folder, as, from))
         : await startSession(at, as, from, others, provider);
       // Only once it runs: a folder no session can start in is no use to the next item.
       if (from) settings.rememberItemFolder(from, folder);
@@ -1515,13 +1517,18 @@ export function serveSessions<
   handle(HISTORY_REOPEN, async (id) => {
     const past = await pastSession(id);
     const review = reviewedIn(past.cwd);
-    if (review) return reopenReview(review.key, past.sessionId);
+    if (review)
+      return past.provider
+        ? reopenReview(review.key, past.sessionId, past.provider)
+        : reopenReview(review.key, past.sessionId);
     const folder = await folderAgain(past.cwd);
-    // The talk of a template draft goes on as that draft's session, which keeps what Claude draws in it.
+    // The talk of a template draft goes on as that draft's session, which keeps what is drawn in it.
     const makes = draftOfTalk(templates.drafts.dir, past.sessionId);
     if (makes !== null) {
       const title = talkTitle(templates.drafts.dir, makes);
-      return sessions.startMaking(folder, makes, title, { resume: past.sessionId });
+      return past.provider
+        ? sessions.startMaking(folder, makes, title, { resume: past.sessionId }, past.provider)
+        : sessions.startMaking(folder, makes, title, { resume: past.sessionId });
     }
     return past.provider
       ? sessions.reopen(folder, past.sessionId, past.provider)
@@ -1573,11 +1580,14 @@ export function serveSessions<
     if (open !== null) return open;
     // Its own folder again, as History reopens a session in its: only a talk that begins needs one handed out.
     const folder = talk ? await folderAgain(talk.cwd) : knownFolders.check(cwd, home);
-    // Said here when Claude Code no longer has the talk, not by a session that can't start.
-    const from = talk?.session ? { resume: (await pastSession(talk.session)).sessionId } : null;
+    // Said here when the provider no longer has the talk, not by a session that can't start.
+    const past = talk?.session ? await pastSession(talk.session) : null;
+    const from = past ? { resume: past.sessionId } : null;
     // Saved or deleted meanwhile, it gets no session. Looked at and started in one go, so its end finds the session.
     const title = talkTitle(templates.drafts.dir, id);
-    return sessions.startMaking(folder, id, title, from ?? { asked: begin(folder) });
+    return past?.provider
+      ? sessions.startMaking(folder, id, title, from ?? { asked: begin(folder) }, past.provider)
+      : sessions.startMaking(folder, id, title, from ?? { asked: begin(folder) });
   };
   const templateDrafts = serveTemplateDrafts({
     handle,

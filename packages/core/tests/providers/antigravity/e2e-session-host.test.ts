@@ -874,4 +874,26 @@ describe.skipIf(process.platform === "win32")("Antigravity E2E through real Sess
       error: expect.stringMatching(/Antigravity PR read/),
     });
   }, 30_000);
+
+  it("does not apply Claude's sonnet coordinator model default to an Antigravity coordinator", async () => {
+    const s = startAntigravityHost({ argv: ["--coordinator"] });
+    try {
+      await s.waitUp();
+      const hello = s.tabMsgs.find((m) => m.type === "hello");
+      expect(hello).toMatchObject({ type: "hello", provider: "antigravity" });
+      await vi.waitFor(
+        () => {
+          const settings = s.tabMsgs.findLast((m) => m.type === "session-settings");
+          expect(settings?.type).toBe("session-settings");
+          if (settings?.type === "session-settings") {
+            expect(settings.settings.model).not.toBe("sonnet");
+            expect(settings.settings.effort).not.toBe("low");
+          }
+        },
+        { timeout: 10_000 },
+      );
+    } finally {
+      await s.stop();
+    }
+  }, 30_000);
 });

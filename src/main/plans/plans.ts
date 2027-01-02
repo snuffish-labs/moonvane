@@ -18,6 +18,7 @@ import {
 import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { type Plan, type PlanPhase, readPlan } from "@moonvane/core/plan";
+import { isProviderId, type ProviderId } from "@moonvane/core/protocol";
 import { isMarkedReadOnly, type ReadOnlyRequest, wrongForm } from "@moonvane/core/read-only";
 import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { PlanNeed } from "../../shared/cards.js";
@@ -556,14 +557,16 @@ export type PlansDeps = {
 };
 
 function parseRunArg(arg: unknown) {
-  const { cwd, mode, model, file, session, commitEachPhase, worktree } = isObject(arg) ? arg : {};
+  const { cwd, mode, model, file, session, commitEachPhase, worktree, provider } = isObject(arg) ? arg : {};
   if (commitEachPhase !== undefined && typeof commitEachPhase !== "boolean")
     throw new Error("A plan run's commitEachPhase must be a boolean");
   if (worktree !== undefined && typeof worktree !== "boolean")
     throw new Error("A plan run's worktree must be a boolean");
   if (worktree && session !== undefined)
     throw new Error("A plan run in an open session can't start in a new worktree.");
-  return { cwd, mode, model, file, session, commitEachPhase, worktree };
+  if (provider !== undefined && !isProviderId(provider))
+    throw new Error("A plan run's provider must be claude or antigravity");
+  return { cwd, mode, model, file, session, commitEachPhase, worktree, provider };
 }
 
 /**
@@ -616,10 +619,17 @@ export class Plans {
   readonly #done = new Map<string, PhaseDone>();
   /** Per-session check generation, so an earlier slow check never overwrites a newer one. */
   readonly #checkGen = new Map<string, number>();
-  /** Handoff files main wrote since launch, with the folder, Claude Code session, and original outline Claude wrote. */
+  /** Handoff files main wrote since launch, with the folder, session id, provider, and original outline. */
   readonly #files = new Map<
     string,
-    { cwd: string; from: string; item: SessionItem | null; folders: string[]; original: HandoffOutline }
+    {
+      cwd: string;
+      from: string;
+      item: SessionItem | null;
+      folders: string[];
+      original: HandoffOutline;
+      provider?: ProviderId;
+    }
   >();
   /** Cached transcript tokens per past Claude Code session, invalidated when the transcript's mtime changes. */
   readonly #tokensCache = new Map<string, { file: string; mtimeMs: number; tokens: number | null }>();
@@ -651,7 +661,7 @@ export class Plans {
     folders: string[] = [],
     makeWorktree?: (folder: string, words: string) => Promise<string>,
   ): Promise<{ id: string; message: string } | null> {
-    const { cwd, mode, model, file: asked, session, commitEachPhase, worktree } = parseRunArg(arg);
+    const { cwd, mode, model, file: asked, session, commitEachPhase, worktree, provider } = parseRunArg(arg);
     const joined = session === undefined ? null : this.#joinable(session);
     const folder = joined ? joined.cwd : this.#folder(cwd);
     const listed = asked === undefined ? await defaultPlanFile(folder) : asked;
@@ -670,7 +680,20 @@ export class Plans {
     const target = worktree ? await this.#intoWorktree(folder, file, initial.name, makeWorktree) : { folder, file };
     const next = target.folder === folder ? initial : await this.#nextPhase(target.file, target.folder, recordCommit);
     const start = () =>
-      this.#sessions().start(target.folder, modeOf(mode), null, null, modelOf(model), null, item, null, folders);
+      provider !== undefined
+        ? this.#sessions().start(
+            target.folder,
+            modeOf(mode),
+            null,
+            null,
+            modelOf(model),
+            null,
+            item,
+            null,
+            folders,
+            provider,
+          )
+        : this.#sessions().start(target.folder, modeOf(mode), null, null, modelOf(model), null, item, null, folders);
     return {
       id: await this.#runInNew(start, target.file, target.folder, next.phase, next.name, recordCommit),
       message: next.message,
@@ -787,6 +810,7 @@ export class Plans {
     this.#files.set(file, {
       ...{ cwd: info.cwd, from, item: info.item ?? null },
       ...{ folders: info.folders ?? [], original: saved.outline },
+      ...(info.provider !== undefined && { provider: info.provider }),
     });
     return saved;
   }
@@ -1333,8 +1357,15 @@ export class Plans {
     };
     refuseBusy();
     if (!source && planned) {
-      const of = this.#writerOf(from)?.link;
-      return startFromHandoff(sessions, file, { ...planned, of }, modeOf(mode), modelOf(model));
+      const writer = this.#writerOf(from);
+      const of = writer?.link;
+      return startFromHandoff(
+        sessions,
+        file,
+        { ...planned, of, ...(writer?.provider !== undefined && { provider: writer.provider }) },
+        modeOf(mode),
+        modelOf(model),
+      );
     }
     if (!source) throw refused;
     // Read before the start: a plan file that can't be read leaves the new session outside the run, not unstarted.
@@ -1347,7 +1378,14 @@ export class Plans {
       const writer = this.#writerOf(from);
       // The next phase takes the place of the one before it, so it stands under what that one was started from.
       const of = next ? (writer?.skill?.of ?? writer?.handoff?.of) : writer?.link;
-      return startFromHandoff(sessions, file, { ...source, of }, modeOf(mode), modelOf(model));
+      const provider = writer?.provider ?? source.provider;
+      return startFromHandoff(
+        sessions,
+        file,
+        { ...source, of, ...(provider !== undefined && { provider }) },
+        modeOf(mode),
+        modelOf(model),
+      );
     });
   }
 
@@ -1567,6 +1605,7 @@ export class Plans {
       item: info.item ?? null,
       folders: info.folders ?? [],
       original: written.outline,
+      ...(info.provider !== undefined && { provider: info.provider }),
     });
     await this.#handedOff(id, running, sessionId, written.file, checks.tokens);
     return written;

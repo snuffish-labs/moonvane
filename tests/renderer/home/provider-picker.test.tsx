@@ -122,4 +122,26 @@ describe("Home grouped provider/model picker (Direction E)", () => {
     const menu = screen.getByRole("menu", { name: "Model" });
     expect(within(menu).getByRole("menuitem", { name: /Gemini Neon/ })).toBeTruthy();
   });
+
+  it("forwards provider when scheduling a session from Home", async () => {
+    const onSchedule = vi.fn<HomeProps["onSchedule"]>(async () => null);
+    render(<Harness defaultProvider="antigravity" onSchedule={onSchedule} />);
+    const whenBtn = await screen.findByRole("button", { name: /^When it starts/ });
+
+    const box = screen.getByRole("textbox");
+    fireEvent.change(box, { target: { value: "Check open issues" } });
+    fireEvent.click(whenBtn);
+    const dialog = await screen.findByRole("dialog", { name: "When it starts" });
+    fireEvent.keyDown(within(dialog).getByRole("button", { name: /^Now/ }), { key: "4" });
+    const time = within(dialog).getByLabelText("Time");
+    fireEvent.change(time, { target: { value: "09:30" } });
+    fireEvent.keyDown(time, { key: "Enter" });
+    fireEvent.keyDown(box, { key: "Enter" });
+
+    await waitFor(() => expect(onSchedule).toHaveBeenCalledOnce());
+    expect(onSchedule.mock.calls[0]?.[0]).toMatchObject({
+      provider: "antigravity",
+      message: "Check open issues",
+    });
+  });
 });

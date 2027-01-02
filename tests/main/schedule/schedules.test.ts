@@ -364,4 +364,9 @@ describe("what the window asks to schedule", () => {
     for (const when of [{ days: [1], time: "24:00" }, { days: [7], time: "08:00" }, { days: [], time: "08:00" }, null])
       expect(() => askOf({ ...ask(WEEKDAYS), when })).toThrow("A schedule");
   });
+
+  it("preserves a valid provider and refuses an unknown one", () => {
+    expect(askOf({ ...ask(WEEKDAYS), provider: "antigravity" })).toEqual({ ...ask(WEEKDAYS), provider: "antigravity" });
+    expect(() => askOf({ ...ask(WEEKDAYS), provider: "unknown" })).toThrow("provider");
+  });
 });

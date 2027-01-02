@@ -39,6 +39,7 @@ import {
   type FollowMsg,
   type HostMsg,
   isOtherAppCall,
+  type ProviderId,
   type SignIn,
   type WriteMsg,
 } from "@moonvane/core/protocol";
@@ -1109,6 +1110,7 @@ function sessionsFor(host: string, extra: string[]) {
         const id = log.error(`session ${info.id} in ${info.cwd} stopped (${info.exitCode})`, info.error);
         reportError("A session stopped", withErrorId(info.error ?? "", id));
       },
+      defaultProvider: () => settingsStore.current.defaultProvider,
     },
     hosts,
   );
@@ -2938,9 +2940,9 @@ app.whenReady().then(async () => {
       ready.catch((err: unknown) => quitting || !all.list().some((s) => s.id === id) || failed(err));
       return id;
     };
-    const startReview = (found: PullSession, resume: string | null) =>
+    const startReview = (found: PullSession, resume: string | null, provider?: ProviderId) =>
       showStart(
-        all.review(found.cwd, reviewPullOf(found), found.checkout, resume),
+        all.review(found.cwd, reviewPullOf(found), found.checkout, resume, provider),
         `in the review of ${numberOf(found.pull)}`,
       );
     const checkoutIn = (repository: string) =>
@@ -3016,7 +3018,7 @@ app.whenReady().then(async () => {
       isTeammates: hosts.isTeammates,
       earlyStarts: early,
       reviewedIn: hosts.reviewedIn,
-      reopenReview: (key, resume) => {
+      reopenReview: (key, resume, provider) => {
         // An open one still keeps its drafts once the pull request has left the inbox, where there is none to start.
         const open = all.reviewOf(key);
         if (open) return open;
@@ -3028,7 +3030,7 @@ app.whenReady().then(async () => {
           );
         const found = hosts.review(key);
         if (!found) throw new Error("Settings › Accounts has Claude read no code in its repository.");
-        return startReview(found, resume);
+        return startReview(found, resume, provider);
       },
       reviews,
       skillReviews,

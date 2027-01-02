@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isObject } from "@moonvane/core/json-file";
+import { isProviderId } from "@moonvane/core/protocol";
 import { repositoryOfTrust } from "../../shared/pull-trust.js";
 import {
   nextOf,
@@ -51,15 +52,25 @@ function whenOf(value: unknown): When {
 
 /** What the window asks for, or the file has, checked as it comes in. */
 export function askOf(value: unknown): ScheduleAsk {
-  const { message, folder, folders, mode, model, worktree, trusted, when } = isObject(value) ? value : {};
-  if (typeof message !== "string" || message.trim() === "") throw new Error("A schedule needs a message for Claude.");
+  const { message, folder, folders, mode, model, provider, worktree, trusted, when } = isObject(value) ? value : {};
+  if (typeof message !== "string" || message.trim() === "") throw new Error("A schedule needs a message.");
   if (typeof folder !== "string") throw new Error("A schedule needs a folder.");
   if (!Array.isArray(folders) || !folders.every((one) => typeof one === "string"))
     throw new Error("A schedule's other folders are a list.");
+  if (provider !== undefined && !isProviderId(provider))
+    throw new Error("A schedule's provider must be claude or antigravity.");
   if (typeof worktree !== "boolean") throw new Error("A schedule says whether it starts in a worktree.");
   if (trusted !== undefined && trusted !== false && typeof trusted !== "string")
     throw new Error("A schedule's trust is a fingerprint or none.");
-  const start = { message, folder, folders, mode: modeOf(mode), model: modelOf(model), worktree };
+  const start = {
+    message,
+    folder,
+    folders,
+    mode: modeOf(mode),
+    model: modelOf(model),
+    ...(provider !== undefined && { provider }),
+    worktree,
+  };
   return { ...start, ...(trusted !== undefined && { trusted }), when: whenOf(when) };
 }
 

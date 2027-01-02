@@ -537,6 +537,8 @@ export type SessionEvents = {
   pictureLost?(id: string, err: unknown): void;
   /** A push to a session's pull request couldn't be fetched; the next sync tries again. */
   pushFailed?(info: SessionInfo, err: unknown): void;
+  /** Settings › Accounts' Default provider; absent defaults to Claude. */
+  defaultProvider?(): ProviderId;
   /** A running session's process ended without being asked to. One that ends while starting fails `start` instead. */
   died(info: SessionInfo): void;
 };
@@ -1030,6 +1032,11 @@ export class Sessions {
     return true;
   }
 
+  /** Provider for a newly started session: explicit pick, else Settings › Accounts' Default provider. */
+  private newProvider(provider?: ProviderId): { provider?: ProviderId } {
+    return withProvider(provider ?? this.events.defaultProvider?.());
+  }
+
   /**
    * Starts a session in `cwd`, in `mode` and on `model` or the user's own (null), going on with the Claude Code
    * session `resume` when given, and linked to the `handoff` or work `item` it started from; with `coordinator`, as the
@@ -1051,7 +1058,7 @@ export class Sessions {
     const start = {
       ...FRESH,
       cwd,
-      ...withProvider(provider),
+      ...(resume !== null ? withProvider(provider) : this.newProvider(provider)),
       mode,
       resume,
       title,
@@ -1078,8 +1085,8 @@ export class Sessions {
    * Starts a session named `title` in `cwd` and sends it `firstMessage` as yours as soon as it runs: also when that is
    * only after a Restart or the next launch. Resolves and rejects as `start` does.
    */
-  startWith(cwd: string, title: string, firstMessage: string): Promise<string> {
-    return this.begin({ ...FRESH, cwd, title, firstMessage }, null);
+  startWith(cwd: string, title: string, firstMessage: string, provider?: ProviderId): Promise<string> {
+    return this.begin({ ...FRESH, cwd, ...this.newProvider(provider), title, firstMessage }, null);
   }
 
   /**
@@ -1089,12 +1096,22 @@ export class Sessions {
    */
   startScheduled(
     cwd: string,
-    { id: schedule, message, mode, model }: Schedule,
+    { id: schedule, message, mode, model, provider }: Schedule,
     folders: string[],
     trusted: string | false | null,
   ): { id: string; ready: Promise<void> } {
     this.refuse(cwd, false);
-    const start = { ...FRESH, cwd, title: calledAfter(message), mode, model, folders, firstMessage: message, schedule };
+    const start = {
+      ...FRESH,
+      cwd,
+      ...this.newProvider(provider),
+      title: calledAfter(message),
+      mode,
+      model,
+      folders,
+      firstMessage: message,
+      schedule,
+    };
     const entry = this.register({ ...start, ...(trusted !== null && { trusted }), activeAt: Date.now() }, null);
     return { id: entry.info.id, ready: this.spawn(entry) };
   }
@@ -1103,9 +1120,21 @@ export class Sessions {
    * Starts a review skill as an ordinary session in `cwd`: on a pull request, in your folder of its repository (plan RV3),
    * or on what another session changed there (plan RV6). Listed at once as `startScheduled` does; throws where none may start.
    */
-  startSkill(cwd: string, skill: SkillRun, message: string): { id: string; ready: Promise<void> } {
+  startSkill(
+    cwd: string,
+    skill: SkillRun,
+    message: string,
+    provider?: ProviderId,
+  ): { id: string; ready: Promise<void> } {
     this.refuse(cwd, false);
-    const start = { ...FRESH, cwd, title: `${skill.name} ${this.reviewedBy(skill)}`, firstMessage: message, skill };
+    const start = {
+      ...FRESH,
+      cwd,
+      ...this.newProvider(provider),
+      title: `${skill.name} ${this.reviewedBy(skill)}`,
+      firstMessage: message,
+      skill,
+    };
     const entry = this.register({ ...start, activeAt: Date.now() }, null);
     return { id: entry.info.id, ready: this.spawn(entry) };
   }
@@ -1182,10 +1211,19 @@ export class Sessions {
 
   /** What a session of coordinator `by` for its `folder` starts with. */
   private startOf(by: string, title: string, brief: string, folder?: string): OpenSession {
-    const { cwd, coordinator } = this.entry(by).info;
+    const { cwd, coordinator, provider } = this.entry(by).info;
     if (!coordinator) throw new Error(`Session ${by} is not a coordinator`);
     const startedIn = folder === undefined || folder === cwd ? null : folder;
-    return { ...FRESH, cwd: folder ?? cwd, title, ...coordinator, startedIn, brief, begunAt: Date.now() };
+    return {
+      ...FRESH,
+      cwd: folder ?? cwd,
+      ...withProvider(provider),
+      title,
+      ...coordinator,
+      startedIn,
+      brief,
+      begunAt: Date.now(),
+    };
   }
 
   /** Coordinator `id` works in `folder` too from now on. Whether it may is `Coordinators.addFolder`'s to say. */
@@ -1261,7 +1299,7 @@ export class Sessions {
   /**
    * Start review: the session reviewing `pull`, or a new read-only one in `cwd`, listed at once and started when
    * `checkout` has put the pull request's branch there. A stopped one starts again the same way. `ready` resolves once
-   * it runs, and rejects with why it doesn't. A new one goes on with the Claude Code session `resume`, a past review of
+   * it runs, and rejects with why it doesn't. A new one goes on with the session `resume`, a past review of
    * the same pull request that History reopens.
    */
   review(
@@ -1269,9 +1307,11 @@ export class Sessions {
     pull: ReviewPull,
     checkout: () => Promise<unknown>,
     resume: string | null = null,
+    provider?: ProviderId,
   ): { id: string; ready: Promise<void> } {
     const open = [...this.entries.values()].find((e) => samePull(e.info.pull, pull));
-    return this.bringUp(open, { ...FRESH, cwd, resume, readOnly: true, pull }, checkout);
+    const chosen = resume !== null ? withProvider(provider) : this.newProvider(provider);
+    return this.bringUp(open, { ...FRESH, cwd, ...chosen, resume, readOnly: true, pull }, checkout);
   }
 
   /**
@@ -1279,7 +1319,12 @@ export class Sessions {
    * edit. One already in that folder, such as one History reopened, becomes the pull request's. It starts, and starts
    * again, as `review` says.
    */
-  own(cwd: string, pull: ReviewPull, checkout: () => Promise<unknown>): { id: string; ready: Promise<void> } {
+  own(
+    cwd: string,
+    pull: ReviewPull,
+    checkout: () => Promise<unknown>,
+    provider?: ProviderId,
+  ): { id: string; ready: Promise<void> } {
     const all = [...this.entries.values()];
     // Of several there, one that runs: a stopped one started beside it would edit the same files.
     // Nor a coordinator, which can't edit them at all.
@@ -1290,7 +1335,7 @@ export class Sessions {
       open.info = { ...open.info, own: pull };
       this.changed();
     }
-    return this.bringUp(open, { ...FRESH, cwd, own: pull }, checkout);
+    return this.bringUp(open, { ...FRESH, cwd, ...this.newProvider(provider), own: pull }, checkout);
   }
 
   /** The pull request session `open`, or a new one as `start` says, running once `checkout` has put its branch there. */
@@ -2325,12 +2370,14 @@ export class Sessions {
     makes: string,
     title: string,
     talk: { asked: string | null } | { resume: string },
+    provider?: ProviderId,
   ): Promise<string> {
     // Looked for and listed in one go: asked for twice at once, it is still one session.
     const open = this.maker(makes);
     if (open) return this.again(open);
     const from = "resume" in talk ? { resume: talk.resume } : talk.asked !== null && { firstMessage: talk.asked };
-    return this.begin({ ...FRESH, cwd, title, ...from, makes }, null);
+    const chosen = "resume" in talk ? withProvider(provider) : this.newProvider(provider);
+    return this.begin({ ...FRESH, cwd, ...chosen, title, ...from, makes }, null);
   }
 
   /**
