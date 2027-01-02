@@ -240,7 +240,7 @@ interface WindowProps {
   homeStatus?: string | null;
   /** The breadcrumb's words while a work item is open in Work (board item): its number and title. */
   workCrumb: string | null;
-  /** The places the shown list can be narrowed to; null for a view that is no such list. */
+  /** The places the window can narrow to. */
   places?: readonly Choice[] | null;
   /** The status bar's words while Pull requests shows, once the inbox has synced, or while a review session does. */
   pullsStatus: string | null;
@@ -1219,7 +1219,6 @@ function Breadcrumb(
     zen: string | null | undefined;
     /** The part of Settings or the Tour that shows. */
     part: string;
-    places: WindowProps["places"];
     onHome: (id: string) => void;
   },
 ) {
@@ -1240,7 +1239,6 @@ function Breadcrumb(
   const place = placeOf(view, shown, props.host);
   return (
     <nav className="kd-crumb" aria-label="Where you are">
-      <PlaceSwitch places={props.places} mac={mac} />
       {shown && <StatusRing state={shown.ring} size={14} />}
       {view === "needs-you" && <StatusRing state={waiting > 0 ? "waiting" : "done"} size={14} />}
       {placed && (
@@ -1686,7 +1684,6 @@ export function Window(props: WindowProps) {
           item={props.workCrumb}
           zen={props.zenCrumb}
           part={partShown(props)}
-          places={props.places}
           onHome={rowActions.bringHome}
         />
         <button type="button" className="kd-titlebar-search" onClick={onPalette}>
@@ -1699,7 +1696,10 @@ export function Window(props: WindowProps) {
         </button>
         <div className="kd-titlebar-end">
           <DragHint drag={drag} rows={rows} shown={paneSession} />
-          <OutsideZen zen={props.zen}>{props.pipelines}</OutsideZen>
+          <OutsideZen zen={props.zen}>
+            <PlaceSwitch places={props.places} mac={mac} />
+            {props.pipelines}
+          </OutsideZen>
           {waiting > 0 && (
             <button type="button" className="kd-titlebar-waiting" onClick={() => go({ view: "needs-you" })}>
               <StatusRing state="waiting" size={12} />

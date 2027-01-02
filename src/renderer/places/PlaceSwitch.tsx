@@ -1,4 +1,4 @@
-// The switch in the title bar that narrows every list to one place (board PW-switch).
+// The switch at the right end of the title bar that narrows every list to one place (board PW-switch).
 
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { useEffect, useState } from "react";
@@ -12,8 +12,7 @@ import type { Choice } from "./places.js";
 const EVERYWHERE = "everywhere";
 
 /**
- * Nothing while there is one place, unless the lists are narrowed to another, which then has its way back here, or for a
- * view that shows no such list, which has no `places`.
+ * Nothing while there is one place, unless the window is narrowed to another, which then has its way back here.
  */
 export function PlaceSwitch({ places: given, mac }: { places: readonly Choice[] | null | undefined; mac: boolean }) {
   const chips = useKeys(mac);
@@ -54,7 +53,7 @@ export function PlaceSwitch({ places: given, mac }: { places: readonly Choice[] 
       <MenuContent
         className="kd-ctx"
         aria-label="Show"
-        align="start"
+        align="end"
         sideOffset={4}
         onKeyDown={(e) => {
           if (!(e.metaKey || e.ctrlKey || e.altKey)) e.stopPropagation();

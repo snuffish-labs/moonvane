@@ -32,7 +32,7 @@ item last changed. The sentence over the list says
 what needs you first, then how much is with Claude, in progress and next. A long title is cut to one line while the
 panel beside the list shows it whole; in a smaller window it takes two lines.
 
-When your work is in more than one project or repository, the first button in the title bar says **Everywhere**. Press
+When your work is in more than one project or repository, the place button at the right end of the title bar says **Everywhere**. Press
 it, or ⇧F, and pick one: **My work**, **Threads**, **All items**, **Pipelines**, Pull requests, Needs you and History then show only what is
 there, until you pick **Everywhere** again.
 
@@ -325,7 +325,7 @@ there stand in **My work** too, in the same groups. Under the title a row names 
 ![My work with issues on GitHub among the work items: the groups, each row with its whole title over the repository or the team, and the picked issue beside the list](images/github-work.png#gh-dark-mode-only)
 ![My work with issues on GitHub among the work items: the groups, each row with its whole title over the repository or the team, and the picked issue beside the list](images/github-work-latte.png#gh-light-mode-only)
 
-- **One repository at a time.** Press ⇧F, or the first button in the title bar, and pick it to see only its items,
+- **One repository at a time.** Press ⇧F, or the place button at the right end of the title bar, and pick it to see only its items,
   without its name on each row. **Everywhere** brings the rest back.
 - **The group.** It goes by the issue's status on GitHub. A repository without statuses goes by the pull requests that
   close the issue: none means **Next**, a draft **In progress**, and one ready for review **Waiting for others**.

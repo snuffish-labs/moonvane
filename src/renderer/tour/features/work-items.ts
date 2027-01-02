@@ -864,7 +864,7 @@ export const WORK_ITEMS: FeatureGroup = {
       id: "one-place",
       name: "One repository or project",
       does: "Shows one repository or project in every list, and folds the others in the sidebar when it is grouped, until you pick everywhere again.",
-      wayIn: "The first button in the title bar, once your work is in more than one place.",
+      wayIn: "The place button at the right end of the title bar, once your work is in more than one place.",
       keys: "{window.place}",
       needs: EITHER,
       shortcuts: ["Everywhere: Show one repository or project in the lists, or all of them"],

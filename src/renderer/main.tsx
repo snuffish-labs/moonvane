@@ -158,7 +158,7 @@ import { ReadAvatar } from "./parts/Avatar.js";
 import { ReadPictures } from "./parts/Picture.js";
 import { providerName } from "./parts/provider-badge.js";
 import { narrowTo, useNarrowedPlace } from "./places/narrowed.js";
-import { type Choice, placesAmong } from "./places/places.js";
+import { placesAmong } from "./places/places.js";
 import type { Asked } from "./pulls/asked.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { onDrafts, putAway } from "./pulls/drafts.js";
@@ -2647,15 +2647,6 @@ function usePlaces(from: {
   return { places, waiting, setPast };
 }
 
-/** The places when what shows is a list that one of them can stand alone in, else null. A team's sprint is in one project already. */
-const placesOver = ({ view, devops, pulls }: Route, places: readonly Choice[]) =>
-  view === "needs-you" ||
-  view === "history" ||
-  (view === "devops" && devops.open.length === 0 && devops.tab !== "sprint") ||
-  (view === "pulls" && pulls.open === null)
-    ? places
-    : null;
-
 /** The repository of the pull request that a push or comments wait on, as the list or its review has it. */
 function repositoryIn(item: Counted, inbox: Inbox, sessions: readonly SessionSnapshot[]): string | null {
   if ("comments" in item) {
@@ -3605,7 +3596,7 @@ function App({ views }: { views: SessionViews }) {
       workStatus={workSays.status}
       homeStatus={homeDraft.status}
       workCrumb={workSays.crumb}
-      places={placesOver(behind, places)}
+      places={places}
       pullsStatus={pullWords.status}
       pullsCrumb={opened.crumb}
       pullsHost={opened.host}
