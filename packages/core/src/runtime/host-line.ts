@@ -2,7 +2,7 @@
 // process of its own, so Electron's message ports don't reach it: a line says which session or tab it is for instead.
 
 import type { Duplex } from "node:stream";
-import { type HostMsg, hostMsgOf } from "../protocol.js";
+import { type HostMsg, hostMsgOf, isProviderId, type ProviderId } from "../protocol.js";
 import {
   askOf,
   type Deletes,
@@ -10,7 +10,6 @@ import {
   type ServerAsk,
   type ServerSession,
   type SessionState,
-  SIGN_INS,
 } from "./server-control.js";
 import type { HomePart } from "./server-home.js";
 import { HELD_BACK, limitsIn, type ServerLimits } from "./server-limits.js";
@@ -42,6 +41,8 @@ export type ServerNews = {
   reviews?: true;
   homes?: true;
   limits?: ServerLimits;
+  /** Which AI provider new sessions start with on this server; absent from older servers. */
+  defaultProvider?: ProviderId;
   /** The repositories whose settings load without asking, by name. */
   trusted?: string[];
 };
@@ -103,7 +104,7 @@ const STATES: readonly SessionState[] = ["needs-you", "working", "done", "idle",
 
 /** What a server says of one of its sessions, checked for what this side uses. */
 function isServerSession(value: unknown): value is ServerSession {
-  const { id, name, folder, repository, place, state, since, onlyHere, held } = recordOf(value);
+  const { id, name, folder, repository, place, state, since, onlyHere, held, provider } = recordOf(value);
   const { commits, files } = recordOf(onlyHere);
   const { id: placeId, name: placeName } = recordOf(place);
   return (
@@ -111,6 +112,7 @@ function isServerSession(value: unknown): value is ServerSession {
     (repository === null || typeof repository === "string") &&
     STATES.some((one) => one === state) &&
     typeof since === "number" &&
+    (provider === undefined || isProviderId(provider)) &&
     (held === undefined || HELD_BACK.some((one) => one === held)) &&
     (onlyHere === null || (typeof commits === "number" && typeof files === "number"))
   );
@@ -138,6 +140,7 @@ function newsOf(news: Record<string, unknown>): ServerNews | null {
     ...(reviews === true && { reviews: true as const }),
     ...(news.homes === true && { homes: true as const }),
     ...(limits && { limits }),
+    ...(isProviderId(news.defaultProvider) && { defaultProvider: news.defaultProvider }),
     ...(Array.isArray(trusted) && { trusted: trusted.filter((one) => typeof one === "string") }),
   };
   if (!Array.isArray(repositories) || !repositories.every(isServerRepository)) return null;
@@ -145,12 +148,16 @@ function newsOf(news: Record<string, unknown>): ServerNews | null {
 }
 
 const ACCOUNT_STATES = ["in", "out", "missing", "failed"];
+const LEGACY_ACCOUNTS = ["claude", "github", "azure", "commits"] as const;
 
 function isAbout(value: unknown): value is ServerAbout {
   const { accounts, version, restarts } = recordOf(value);
   const { mine, newest, why } = recordOf(version);
+  const acc = recordOf(accounts);
+  const agy = acc.antigravity;
   return (
-    [...SIGN_INS, "commits"].every((one) => ACCOUNT_STATES.includes(String(recordOf(recordOf(accounts)[one]).state))) &&
+    LEGACY_ACCOUNTS.every((one) => ACCOUNT_STATES.includes(String(recordOf(acc[one]).state))) &&
+    (agy === undefined || ACCOUNT_STATES.includes(String(recordOf(agy).state))) &&
     typeof mine === "string" &&
     typeof (newest ?? why) === "string" &&
     typeof restarts === "number"

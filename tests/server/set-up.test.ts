@@ -34,7 +34,9 @@ const RIGHT = [
   part("This server", "right", "systemd, git and 40 GB free"),
   part("MoonVane", "right", "Runs, and starts with the server"),
   part("Claude", "right", "Signed in as the max plan", "sign-in claude"),
+  part("Antigravity", "right", "Signed in as sam@gmail.com", "sign-in antigravity"),
 ];
+const AGY_MISSING = part("Antigravity", "out", "agy isn't installed");
 const GITHUB = part("GitHub", "out", "Not signed in", "sign-in github");
 const AZURE = part("Azure DevOps", "out", "az isn't installed");
 const COMMITS = part("Commits", "wrong", "git doesn't know who makes them", "commits-as <name> <email>");
@@ -53,14 +55,16 @@ const shown = (setup: Setup, columns = 100, rows = 24) =>
   );
 
 it("asks what is next, over what is done and what comes later", () => {
-  expect(shown(setupOf([...RIGHT, GITHUB, AZURE, COMMITS])).slice(0, 19)).toEqual([
+  expect(shown(setupOf([...RIGHT, GITHUB, AZURE, COMMITS])).slice(0, 21)).toEqual([
     "",
     "  Set up MoonVane on this server",
     "  You can stop at any step. The same command goes on where you left.",
     "",
     "  ✓ This server       systemd, git and 40 GB free",
     "  ✓ MoonVane          Runs, and starts with the server",
+    "  ✓ AI provider       Claude",
     "  ✓ Claude            Signed in as the max plan",
+    "  ✓ Antigravity       Signed in as sam@gmail.com",
     "  › GitHub            Are your repositories on GitHub?",
     "",
     "                    › Sign in",
@@ -76,6 +80,43 @@ it("asks what is next, over what is done and what comes later", () => {
   ]);
 });
 
+it("asks which AI provider to start with before signing in, and lets an Antigravity-only server finish without Claude", () => {
+  const base = RIGHT.slice(0, 2);
+  const claudeOut = part("Claude", "wrong", "Not signed in", "sign-in claude");
+  const agyOut = part("Antigravity", "out", "Not signed in", "sign-in antigravity");
+  expect(nextStep(setupOf([...base, claudeOut, agyOut]))).toEqual({
+    name: "AI provider",
+    asks: "Which AI provider should sessions start with?",
+    answers: [
+      { label: "Claude", hint: "bundled with MoonVane", does: "run", words: ["provider", "claude"] },
+      { label: "Antigravity", hint: "uses or installs the agy CLI", does: "run", words: ["provider", "antigravity"] },
+    ],
+    pick: 0,
+  });
+  // After choosing Antigravity when agy isn't installed, offers Look again or Use Claude instead.
+  const agyMissingReq = part("Antigravity", "wrong", "agy isn't installed");
+  const claudeOpt = part("Claude", "out", "Not signed in", "sign-in claude");
+  expect(
+    nextStep(setupOf([...base, claudeOpt, agyMissingReq], { defaultProvider: "antigravity", providerChosen: true })),
+  ).toMatchObject({
+    name: "Antigravity",
+    asks: "agy isn't installed",
+    answers: [{ does: "look" }, { label: "Use Claude instead", does: "run", words: ["provider", "claude"] }],
+  });
+  // Once Antigravity is signed in, Claude is optional and canWork is true without Claude.
+  const agyIn = part("Antigravity", "right", "Signed in as sam@gmail.com", "sign-in antigravity");
+  const ready = [...base, claudeOpt, agyIn, GITHUB, AZURE, { ...COMMITS, state: "right" as const }];
+  expect(canWork(ready)).toBe(true);
+  expect(nextStep(setupOf(ready, { defaultProvider: "antigravity", providerChosen: true }))).toMatchObject({
+    name: "Claude",
+    asks: "Also set up Claude on this server?",
+    answers: [
+      { label: "Sign in", does: "run", words: ["sign-in", "claude"] },
+      { label: "Skip", hint: "you can add it later", does: "skip" },
+    ],
+  });
+});
+
 it("goes in order: the user first, then the accounts that are that user's", () => {
   const server = RIGHT.slice(0, 1);
   const down = part("MoonVane", "wrong", "MoonVane doesn't run on this server.");
@@ -87,8 +128,8 @@ it("goes in order: the user first, then the accounts that are that user's", () =
     pick: 0,
   });
   const claude = part("Claude", "wrong", "Not signed in", "sign-in claude");
-  // The sessions can't do without it, so it can't be skipped.
-  expect(nextStep(setupOf([...RIGHT.slice(0, 2), claude]))?.answers).toEqual([
+  // Once Claude is chosen as default, it can't be skipped while no AI provider is signed in.
+  expect(nextStep(setupOf([...RIGHT.slice(0, 2), claude, AGY_MISSING], { providerChosen: true }))?.answers).toEqual([
     { label: "Sign in", does: "run", words: ["sign-in", "claude"] },
   ]);
   const left = [...RIGHT, GITHUB, AZURE, COMMITS];
@@ -102,14 +143,14 @@ it("goes in order: the user first, then the accounts that are that user's", () =
   expect(nextStep(setupOf(left, { skipped, own }))?.answers[0]).toMatchObject({
     words: ["commits-as", "Sam Lee", "sam@example.com"],
   });
-  const limits = [...left.slice(0, 5), { ...COMMITS, state: "right" as const }, LIMITS];
+  const limits = [...RIGHT, GITHUB, AZURE, { ...COMMITS, state: "right" as const }, LIMITS];
   // Half of the smallest server is for one session with its tests.
   const suggested = (memory: number) => nextStep(setupOf(limits, { skipped, memory }))?.pick;
   expect([4, 8, 16].map(suggested)).toEqual([0, 1, 2]);
   expect(shown(setupOf(limits, { skipped }))).toContain(
     "                    › 3   suggested for this server's 8 GB of memory",
   );
-  const last = [...limits.slice(0, 6), { ...LIMITS, state: "right" as const }, PHONE];
+  const last = [...limits.slice(0, -1), { ...LIMITS, state: "right" as const }, PHONE];
   expect(nextStep(setupOf(last, { skipped }))?.answers).toMatchObject([{ words: ["pair"] }, { does: "skip" }]);
   expect(nextStep(setupOf(last, { skipped: [...skipped, "Your iPhone"] }))).toBeNull();
 });
@@ -175,6 +216,9 @@ it("answers no question that wasn't read, and none with what is pasted", async (
   const at = terminal();
   const ran: string[][] = [];
   const done = setUpHere(command, async (words) => void ran.push(words), at.terminal);
+  await at.shows("agy isn't installed");
+  isRead();
+  at.input.write("j\r");
   await at.shows("Are your repositories on GitHub?");
   isRead();
   at.input.write("\x1b[200~q\n\x1b[201~");
@@ -203,6 +247,9 @@ it("goes through what is left, and ends when all is done", async () => {
     at.terminal,
   );
   ends.push(() => Object.assign(accounts, { github: { state: "out" }, commits: { state: "out" } }));
+  await at.shows("agy isn't installed");
+  isRead();
+  at.input.write("j\r");
   await at.shows("Are your repositories on GitHub?");
   isRead();
   at.input.write("\r");
@@ -250,7 +297,7 @@ it("stops where you leave it", async () => {
   const { command } = server();
   const at = terminal();
   const done = setUpHere(command, async () => {}, at.terminal);
-  await at.shows("Are your repositories on GitHub?");
+  await at.shows("agy isn't installed");
   at.input.write("\x1b");
   expect(await done).toBe(false);
   expect(at.all().endsWith("\x1b[?1049l")).toBe(true);

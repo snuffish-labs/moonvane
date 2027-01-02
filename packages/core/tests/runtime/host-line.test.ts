@@ -46,6 +46,13 @@ it("takes an ask to forget a repository, and what a server answers", () => {
   };
   const deletes = { repository: "acme/api", left: [], done: true };
   takes({ type: "answer", nth: 1, answer: { started: null, about, deletes } });
+  takes({
+    type: "answer",
+    nth: 3,
+    answer: { started: null, about: { ...about, accounts: { ...about.accounts, antigravity: signedIn } } },
+  });
+  takes({ type: "ask", nth: 4, ask: { word: "provider", provider: "antigravity" } });
+  takes({ ...NEWS, defaultProvider: "antigravity", sessions: [{ ...SESSION, provider: "antigravity" }] });
   takes({ type: "answer", nth: 2, answer: { error: "acme/api isn't trusted." } });
   expect(hears({ type: "ask", nth: 1, ask: { word: "forget" } })).toEqual([END]);
   expect(hears({ type: "answer", nth: 1, answer: {} })).toEqual([END]);

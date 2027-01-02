@@ -4,6 +4,7 @@
 import { existsSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
+import type { ProviderId } from "@moonvane/core/protocol";
 import type { Account, ServerAccounts, ServerStatus, SignIn } from "@moonvane/core/server-control";
 import { PHONE_PORT } from "../main/phone/phone-link.js";
 import { carryTo, Tailscale } from "../main/phone/tailscale.js";
@@ -45,17 +46,18 @@ function serverPart(): Part {
 /** What each is called, and the tool that signs in to it. */
 const SIGN_INS: Record<SignIn, { name: string; tool: string }> = {
   claude: { name: "Claude", tool: "claude" },
+  antigravity: { name: "Antigravity", tool: "agy" },
   github: { name: "GitHub", tool: "gh" },
   azure: { name: "Azure DevOps", tool: "az" },
 };
 
-function accountPart(which: SignIn, account: Account): Part {
+function accountPart(which: SignIn, account: Account, required: boolean): Part {
   const { name, tool } = SIGN_INS[which];
   const word = `sign-in ${which}`;
   if (account.state === "in")
     return { name, state: "right", says: account.as ? `Signed in as ${account.as}` : "Signed in", word };
-  // Without the others a server works on repositories that need no sign-in, or that are elsewhere.
-  const state = which === "claude" ? "wrong" : "out";
+  // A server needs at least one signed-in AI provider; code hosts and a second provider are optional.
+  const state = required ? "wrong" : "out";
   if (account.state === "failed") return { name, state, says: `Can't tell. ${account.why}` };
   if (account.state === "missing") return { name, state, says: `${tool} isn't installed` };
   return { name, state, says: "Not signed in", word };
@@ -94,12 +96,19 @@ export function partsText(parts: readonly Part[]): string {
   return parts.map((one) => `${MARK[one.state]} ${one.name.padEnd(wide)}  ${one.says}${mends(one)}`).join("\n");
 }
 
-export const accountParts = ({ claude, github, azure, commits }: ServerAccounts): Part[] => [
-  accountPart("claude", claude),
-  accountPart("github", github),
-  accountPart("azure", azure),
-  commitsPart(commits),
-];
+export const accountParts = (
+  { claude, antigravity = { state: "missing" }, github, azure, commits }: ServerAccounts,
+  defaultProvider: ProviderId = "claude",
+): Part[] => {
+  const hasProvider = claude.state === "in" || antigravity.state === "in";
+  return [
+    accountPart("claude", claude, !hasProvider && defaultProvider === "claude"),
+    accountPart("antigravity", antigravity, !hasProvider && defaultProvider === "antigravity"),
+    accountPart("github", github, false),
+    accountPart("azure", azure, false),
+    commitsPart(commits),
+  ];
+};
 
 /** Every part of the server, and whether all that sessions need is right. */
 export async function partsOf(socket: string): Promise<Part[]> {
@@ -112,7 +121,13 @@ export async function partsOf(socket: string): Promise<Part[]> {
   const [{ accounts, status }, { phones }] = running;
   if (!accounts) return [server, { name: "MoonVane", state: "wrong", says: "It gave no answer." }];
   const runs: Part = { name: "MoonVane", state: "right", says: "Runs, and starts with the server" };
-  return [server, runs, ...accountParts(accounts), limitsPart(status), phonePart(phones.length)];
+  return [
+    server,
+    runs,
+    ...accountParts(accounts, status.defaultProvider),
+    limitsPart(status),
+    phonePart(phones.length),
+  ];
 }
 
 /** Prints how each part is. Exits with 1 when something is wrong, for a script. */
@@ -231,6 +246,7 @@ export async function update(now: string | undefined, socket: string, get: Get =
 
 const SIGNS_IN: Record<SignIn, string[]> = {
   claude: [],
+  antigravity: ["agy", "login"],
   github: ["gh", "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web"],
   // A server has no browser to open.
   azure: ["az", "login", "--use-device-code"],
