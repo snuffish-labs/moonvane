@@ -23,8 +23,10 @@ import {
 } from "@moonvane/core/history";
 import {
   type HostMsg,
+  isProviderId,
   PERMISSION_MODES,
   type PermissionMode,
+  type ProviderId,
   type SignIn,
   type StoredSession,
 } from "@moonvane/core/protocol";
@@ -367,7 +369,7 @@ function shownOf(arg: unknown): Shown {
 }
 
 /** What a start takes; the folder is checked against the ones main knows. */
-function parseStartArg(arg: unknown) {
+export function parseStartArg(arg: unknown) {
   const {
     cwd,
     mode,
@@ -377,6 +379,7 @@ function parseStartArg(arg: unknown) {
     worktree = null,
     folders = [],
     worktreeBase = "head",
+    provider,
   } = recordOf(arg);
   if (typeof coordinate !== "boolean") throw new Error("A start takes whether it goes to a coordinator");
   if (!isTextOrNull(worktree) || (coordinate && worktree !== null))
@@ -387,6 +390,8 @@ function parseStartArg(arg: unknown) {
     throw new Error("A worktree base only applies when starting in a new worktree");
   if (!Array.isArray(folders) || (coordinate && folders.length > 0))
     throw new Error("More folders to work in are a list, and a coordinator gets its own on its page");
+  if (provider !== undefined && provider !== null && !isProviderId(provider))
+    throw new Error("A session's provider must be claude or antigravity");
   return {
     cwd,
     item,
@@ -396,6 +401,7 @@ function parseStartArg(arg: unknown) {
     folders,
     mode: modeOf(mode),
     model: modelOf(model),
+    provider: isProviderId(provider) ? provider : undefined,
   };
 }
 
@@ -626,6 +632,8 @@ export interface MainSessionsDeps<
     checkoutOf: (repository: string) => string | null;
     /** Settings › Projects' Always start in a new worktree, for the repository a folder is in. */
     startsInWorktree: (folder: string) => boolean;
+    /** Settings › Accounts' Default provider; defaults to Claude when omitted. */
+    defaultProvider?: () => ProviderId;
   };
   sessionHostPath: () => string;
   home: string;
@@ -869,8 +877,20 @@ export function serveSessions<
       ? worktrees.makeFor(folder, worktree, promised, base)
       : worktrees.makeFor(folder, worktree, promised);
   };
+  const startSession = (
+    at: string,
+    as: { mode: PermissionMode | null; model: string | null },
+    from: SessionItem | null,
+    others: string[],
+    provider?: ProviderId,
+  ) => {
+    const chosen = provider ?? settings.defaultProvider?.() ?? "claude";
+    return chosen === "claude"
+      ? sessions.start(at, as.mode, null, null, as.model, null, from, null, others)
+      : sessions.start(at, as.mode, null, null, as.model, null, from, null, others, chosen);
+  };
   handle(SESSION_START, async (arg) => {
-    const { cwd, item, coordinate, worktree, worktreeBase, folders, ...as } = parseStartArg(arg);
+    const { cwd, item, coordinate, worktree, worktreeBase, folders, provider, ...as } = parseStartArg(arg);
     try {
       // A past session's, whose worktree went when that was archived.
       if (typeof cwd === "string") await worktrees.bringBack(cwd);
@@ -884,7 +904,7 @@ export function serveSessions<
       // A coordinator outlives the item it is first asked about, so the item isn't its own.
       const id = coordinate
         ? await coordinators.start(folder, as, from)
-        : await sessions.start(at, as.mode, null, null, as.model, null, from, null, others);
+        : await startSession(at, as, from, others, provider);
       // Only once it runs: a folder no session can start in is no use to the next item.
       if (from) settings.rememberItemFolder(from, folder);
       return id;

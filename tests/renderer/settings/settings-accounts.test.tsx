@@ -1,12 +1,19 @@
 // @vitest-environment jsdom
 
 import type { DevOpsState, Team, TeamChoice } from "@moonvane/azure-devops/protocol";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ProviderId } from "@moonvane/core/protocol";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClaudeAccountState } from "../../../src/main/settings/claude-token.js";
 import { Accounts } from "../../../src/renderer/settings/Accounts.js";
-import type { ClaudeAccountBridge, DevOpsBridge, GitHubBridge } from "../../../src/shared/ipc.js";
+import type {
+  ClaudeAccountBridge,
+  DevOpsBridge,
+  GitHubBridge,
+  ProviderStatus,
+  ProvidersBridge,
+} from "../../../src/shared/ipc.js";
 
 afterEach(cleanup);
 
@@ -25,6 +32,18 @@ const claudeSignedIn: ClaudeAccountState = {
   account: { email: "sam@claude.example", organization: "Acme", subscriptionType: "max" },
 };
 
+const AGY_READY: ProviderStatus = {
+  id: "antigravity",
+  name: "Antigravity",
+  installed: true,
+  signedIn: true,
+  version: "0.4.2",
+};
+
+function makeProviders(status: ProviderStatus[] = [AGY_READY]) {
+  return { status: vi.fn(async () => status) };
+}
+
 function makeClaude(
   now: ClaudeAccountState = { state: "signed-out" },
   setToken: ClaudeAccountBridge["setToken"] = async () => claudeSignedIn,
@@ -40,10 +59,29 @@ function makeClaude(
 }
 
 /** Accounts with what sessions sign in with kept as main would, starting on Claude Code's login when `on`. */
-function SignsIn({ claude, on = false, refuses }: { claude: ClaudeAccountBridge; on?: boolean; refuses?: string }) {
+function SignsIn({
+  claude,
+  providers = makeProviders([{ ...AGY_READY, signedIn: false }]),
+  on = false,
+  initialProvider = "claude",
+  refuses,
+}: {
+  claude: ClaudeAccountBridge;
+  providers?: ProvidersBridge;
+  on?: boolean;
+  initialProvider?: ProviderId;
+  refuses?: string;
+}) {
   const [login, setLogin] = useState(on);
+  const [defaultProvider, setDefaultProvider] = useState<ProviderId>(initialProvider);
   return (
     <Accounts
+      defaultProvider={defaultProvider}
+      onDefaultProvider={async (next) => {
+        if (refuses) throw new Error(refuses);
+        setDefaultProvider(next);
+      }}
+      providers={providers}
       claude={claude}
       claudeLogin={login}
       onClaudeLogin={async (next) => {
@@ -72,6 +110,7 @@ function devOps(
   now: DevOpsState,
   signIn: DevOpsBridge["signIn"] = async () => signedIn,
   claude: ReturnType<typeof makeClaude> = makeClaude(),
+  providers: ProvidersBridge = makeProviders(),
 ) {
   const bridge = {
     account: vi.fn(async () => now),
@@ -81,6 +120,9 @@ function devOps(
   };
   render(
     <Accounts
+      defaultProvider="claude"
+      onDefaultProvider={async () => undefined}
+      providers={providers}
       claude={claude}
       claudeLogin={false}
       onClaudeLogin={async () => undefined}
@@ -94,10 +136,62 @@ function devOps(
   return bridge;
 }
 
+describe("Settings › Accounts · Default provider and Antigravity", () => {
+  it("switches the default provider between Claude and Antigravity and reports save failures", async () => {
+    render(<SignsIn claude={makeClaude(claudeSignedIn)} />);
+    const group = screen.getByRole("radiogroup", { name: "New sessions start with" });
+    expect(within(group).getByRole("radio", { name: "Claude" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(group).getByRole("radio", { name: "Antigravity" }));
+    await waitFor(() =>
+      expect(within(group).getByRole("radio", { name: "Antigravity" }).getAttribute("aria-checked")).toBe("true"),
+    );
+
+    cleanup();
+    render(<SignsIn claude={makeClaude(claudeSignedIn)} refuses="Settings file is read-only." />);
+    const errGroup = screen.getByRole("radiogroup", { name: "New sessions start with" });
+    fireEvent.click(within(errGroup).getByRole("radio", { name: "Antigravity" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Settings file is read-only.");
+    expect(within(errGroup).getByRole("radio", { name: "Claude" }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("shows Antigravity CLI status, sign-in guidance when signed out, and refreshes on Check again", async () => {
+    const providers = makeProviders([
+      {
+        id: "antigravity",
+        name: "Antigravity",
+        installed: true,
+        signedIn: false,
+        version: "0.4.2",
+        error: "Run `agy auth login` in a terminal to sign in.",
+      },
+    ]);
+    render(<SignsIn claude={makeClaude(claudeSignedIn)} providers={providers} />);
+    expect(await screen.findByText(/Antigravity CLI 0\.4\.2 found, but not signed in\./)).toBeTruthy();
+    expect(screen.getByText("agy auth login")).toBeTruthy();
+
+    providers.status.mockResolvedValueOnce([AGY_READY]);
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByText("Works")).toBeTruthy();
+    expect(screen.getByText(/Signed in via Antigravity CLI \(0\.4\.2\)/)).toBeTruthy();
+  });
+
+  it("shows install guidance when agy is not found and reports status check errors", async () => {
+    const providers = makeProviders([
+      { id: "antigravity", name: "Antigravity", installed: false, signedIn: false, error: "not installed" },
+    ]);
+    render(<SignsIn claude={makeClaude(claudeSignedIn)} providers={providers} />);
+    expect(await screen.findByText(/wasn't found on this computer/)).toBeTruthy();
+
+    providers.status.mockRejectedValueOnce(new Error("Status check timed out."));
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByText("Status check timed out.")).toBeTruthy();
+  });
+});
+
 describe("Settings › Accounts · what sessions sign in with", () => {
   it("asks nothing of Claude Code's login until you pick it, then says that it works and what comes with it", async () => {
     const claude = makeClaude(claudeSignedIn);
-    render(<SignsIn claude={claude} />);
+    render(<SignsIn claude={claude} providers={makeProviders([{ ...AGY_READY, signedIn: false }])} />);
     await screen.findByText("sam@claude.example");
     expect((screen.getByRole("radio", { name: "MoonVane's token" }) as HTMLInputElement).ariaChecked).toBe("true");
     expect(claude.checkLogin).not.toHaveBeenCalled();
@@ -367,9 +461,13 @@ describe("Settings › Accounts", () => {
 /** Accounts in the Settings window, which follows what the user picks. */
 function Window({ first, bridge }: { first: Team | null; bridge: DevOpsBridge }) {
   const [claude] = useState(() => makeClaude());
+  const [providers] = useState(() => makeProviders());
   const [team, setTeam] = useState(first);
   return (
     <Accounts
+      defaultProvider="claude"
+      onDefaultProvider={async () => undefined}
+      providers={providers}
       claude={claude}
       claudeLogin={false}
       onClaudeLogin={async () => undefined}

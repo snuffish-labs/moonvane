@@ -9,6 +9,10 @@
       "@moonvane/source": "./src/index.ts",
       "default": "./dist/index.js"
     },
+    "./antigravity-env": {
+      "@moonvane/source": "./src/providers/antigravity/env.ts",
+      "default": "./dist/providers/antigravity/env.js"
+    },
     "./asked-lines": {
       "@moonvane/source": "./src/conversation/asked-lines.ts",
       "default": "./dist/conversation/asked-lines.js"

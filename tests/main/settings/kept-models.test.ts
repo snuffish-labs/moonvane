@@ -67,6 +67,35 @@ describe("keptModels", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("models.json"));
     expect(await models.get()).toEqual([OPUS]);
   });
+
+  it("scopes cached model lists by provider and reads legacy claude entries", async () => {
+    const { file, at, warn } = profile();
+    const GEMINI = { value: "gemini-neon", resolvedModel: "gemini-neon", displayName: "Gemini Neon", description: "" };
+    writeFileSync(file, JSON.stringify({ at: at.now, claude: "claude 1", models: [OPUS] }));
+    const askClaude = vi.fn(async () => [OPUS]);
+    const claude = keptModels({
+      file,
+      provider: "claude",
+      install: () => "claude 1",
+      ask: askClaude,
+      warn,
+      now: () => at.now,
+    });
+    expect(await claude.get()).toEqual([OPUS]);
+    expect(askClaude).not.toHaveBeenCalled();
+
+    const askAgy = vi.fn(async () => [GEMINI]);
+    const agy = keptModels({
+      file,
+      provider: "antigravity",
+      install: () => "claude 1",
+      ask: askAgy,
+      warn,
+      now: () => at.now,
+    });
+    expect(await agy.get()).toEqual([GEMINI]);
+    expect(askAgy).toHaveBeenCalledTimes(1);
+  });
 });
 
 it("tells one install of Claude Code from the next by its file", () => {

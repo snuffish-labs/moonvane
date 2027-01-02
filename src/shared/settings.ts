@@ -3,6 +3,7 @@
 
 import type { Team } from "@moonvane/azure-devops/protocol";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import { isProviderId, PROVIDER_IDS, type ProviderId } from "@moonvane/core/protocol";
 import {
   ACCENTS,
   type Accent,
@@ -163,6 +164,8 @@ export type Settings = {
   queueOrder: QueueOrder;
   /** Settings › Needs you & alerts' Undo window: seconds an answer from the window waits in main's outbox. */
   undoWindow: UndoWindow;
+  /** Settings › Accounts' Default provider: which AI provider new sessions and background reads start with. */
+  defaultProvider: ProviderId;
   /** Settings › Sessions' At the end of a phase (plan HO4a). */
   phaseEnd: PhaseEnd;
   /** Settings › Sessions' Suggest a handoff at, in percent of the context (plan HO4a). */
@@ -302,6 +305,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quietHours: "off",
   usageWarning: 80,
   undoWindow: 8,
+  defaultProvider: "claude",
   phaseEnd: "auto",
   handoffAt: 60,
   coordinatorSessions: 3,
@@ -353,6 +357,7 @@ export async function readSettings(file: string): Promise<Settings> {
     serverAddress = null,
     usageWarning = DEFAULT_SETTINGS.usageWarning,
     undoWindow = DEFAULT_SETTINGS.undoWindow,
+    defaultProvider = DEFAULT_SETTINGS.defaultProvider,
     phaseEnd = DEFAULT_SETTINGS.phaseEnd,
     handoffAt = DEFAULT_SETTINGS.handoffAt,
     coordinatorSessions = DEFAULT_SETTINGS.coordinatorSessions,
@@ -404,6 +409,7 @@ export async function readSettings(file: string): Promise<Settings> {
     serverAddress: serverAddressOf(serverAddress),
     usageWarning: usageWarningOf(usageWarning),
     undoWindow: undoWindowOf(undoWindow),
+    defaultProvider: defaultProviderOf(defaultProvider),
     phaseEnd: phaseEndOf(phaseEnd),
     handoffAt: handoffAtOf(handoffAt),
     coordinatorSessions: coordinatorSessionsOf(coordinatorSessions),
@@ -545,6 +551,7 @@ function pickOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "queueOrder") return { queueOrder: queueOrderOf(value) };
   if (key === "sound") return { sound: soundOf(value) };
   if (key === "quietHours") return { quietHours: quietHoursOf(value) };
+  if (key === "defaultProvider") return { defaultProvider: defaultProviderOf(value) };
   return codePickOf(key, value) ?? vimPickOf(key, value) ?? templatePickOf(key, value);
 }
 
@@ -879,4 +886,9 @@ function usageWarningOf(value: unknown): number | null {
   const known = USAGE_WARNINGS.find((n) => n === value);
   if (known === undefined) throw new Error(`The usage warning must be off or one of ${USAGE_WARNINGS.join(", ")}%`);
   return known;
+}
+
+function defaultProviderOf(value: unknown): ProviderId {
+  if (!isProviderId(value)) throw new Error(`Default provider must be one of ${PROVIDER_IDS.join(", ")}`);
+  return value;
 }

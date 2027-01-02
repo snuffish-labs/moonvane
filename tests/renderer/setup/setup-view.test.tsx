@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 
 import type { DevOpsState } from "@moonvane/azure-devops/protocol";
+import type { ProviderId } from "@moonvane/core/protocol";
 import type { GitHubState } from "@moonvane/github/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClaudeAccountState } from "../../../src/main/settings/claude-token.js";
 import type { SetupTools } from "../../../src/main/setup/tools.js";
 import { SetupView } from "../../../src/renderer/setup/SetupView.js";
+import type { ProviderStatus } from "../../../src/shared/ipc.js";
 import "../../helpers/setup-ui-sdk.js";
 
 const CLAUDE: ClaudeAccountState = {
@@ -30,29 +32,50 @@ const GITHUB: GitHubState = {
   error: null,
 };
 const ALL: SetupTools = { claude: "/home/sam/.local/bin/claude", gh: "gh", az: "az" };
+const AGY_SIGNED_IN: ProviderStatus = {
+  id: "antigravity",
+  name: "Antigravity",
+  installed: true,
+  signedIn: true,
+  version: "0.4.2",
+};
 
 let toolsNow: SetupTools;
+let providersNow: ProviderStatus[];
 let tellGitHub: (state: GitHubState) => void;
 const account = vi.fn<() => Promise<ClaudeAccountState>>();
 const setToken = vi.fn<(token: string) => Promise<ClaudeAccountState>>();
+const setSetting = vi.fn<(key: string, value: string | null) => Promise<void>>();
 const signIn = vi.fn<(tool: string) => Promise<void>>();
 const use = vi.fn<() => Promise<void>>();
 const onDone = vi.fn();
 
 /** The guided start on a computer with these tools and sign-ins. */
 async function open(
-  now: { tools?: SetupTools; claude?: ClaudeAccountState; azure?: DevOpsState; github?: GitHubState } = {},
+  now: {
+    tools?: SetupTools;
+    claude?: ClaudeAccountState;
+    azure?: DevOpsState;
+    github?: GitHubState;
+    providers?: ProviderStatus[];
+    defaultProvider?: ProviderId;
+  } = {},
 ) {
   toolsNow = now.tools ?? ALL;
+  providersNow = now.providers ?? [
+    { id: "antigravity", name: "Antigravity", installed: false, signedIn: false, error: "not installed" },
+  ];
   if (!account.getMockImplementation()) account.mockResolvedValue(now.claude ?? { state: "signed-out" });
   const refused = () => Promise.reject(new Error("not asked here"));
   vi.stubGlobal("moonvane", {
     setup: { tools: async () => toolsNow, signIn },
+    providers: { status: async () => providersNow },
     settings: {
       onChange: (fn: (settings: object) => void) => {
-        fn({ trackedRepositories: {}, team: null });
+        fn({ trackedRepositories: {}, team: null, defaultProvider: now.defaultProvider ?? "claude" });
         return () => undefined;
       },
+      set: setSetting,
       claude: { account: () => account(), setToken },
       devOps: { account: async () => now.azure ?? { state: "signed-out" }, signIn: refused, teams: refused },
       gitHub: {
@@ -75,7 +98,8 @@ const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("butto
 const heading = (name: string) => screen.findByRole("heading", { name });
 
 beforeEach(() => {
-  for (const fn of [account, setToken, signIn, use, onDone]) fn.mockReset();
+  for (const fn of [account, setToken, setSetting, signIn, use, onDone]) fn.mockReset();
+  setSetting.mockResolvedValue();
   signIn.mockResolvedValue();
   use.mockResolvedValue();
 });
@@ -230,5 +254,65 @@ describe("the guided start", () => {
     expect(await screen.findByText("No Azure CLI on this computer")).toBeTruthy();
     press("Skip Azure DevOps");
     expect(screen.getByText("Doesn't work yet. Connect it any time in Settings › Accounts.")).toBeTruthy();
+  });
+
+  it("lets a signed-in Antigravity user pick Antigravity as default provider and proceed without Claude", async () => {
+    await open({ tools: { claude: null, gh: null, az: null }, providers: [AGY_SIGNED_IN] });
+    expect(await screen.findByText("Signed in · 0.4.2")).toBeTruthy();
+    press(/Set up MoonVane/);
+    await heading("Sign in to Claude");
+    expect(screen.queryByRole("button", { name: /Next/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Antigravity" }));
+    await heading("Connect Antigravity");
+    expect(setSetting).toHaveBeenCalledWith("defaultProvider", "antigravity");
+    expect(await screen.findByText("Signed in · 0.4.2")).toBeTruthy();
+
+    press(/Next/);
+    await heading("Connect GitHub");
+    press("Skip GitHub");
+    await heading("Connect Azure DevOps");
+    press("Skip Azure DevOps");
+    await heading("You're ready");
+    expect(screen.getByText("Pick a folder and tell Antigravity what to work on.")).toBeTruthy();
+    press(/Start your first session/);
+    expect(onDone).toHaveBeenCalledWith("home");
+  });
+
+  it("shows agy auth login guidance when Antigravity is signed out and refreshes on Check again", async () => {
+    await open({
+      tools: { claude: null, gh: null, az: null },
+      providers: [
+        {
+          id: "antigravity",
+          name: "Antigravity",
+          installed: true,
+          signedIn: false,
+          version: "0.4.2",
+          error: "Run `agy auth login` in a terminal to sign in.",
+        },
+      ],
+    });
+    press(/Set up MoonVane/);
+    fireEvent.click(screen.getByRole("radio", { name: "Antigravity" }));
+    await heading("Connect Antigravity");
+    expect(await screen.findByText("agy auth login")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Next/ })).toBeNull();
+
+    providersNow = [AGY_SIGNED_IN];
+    press("Check again");
+    expect(await screen.findByText("Signed in · 0.4.2")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Next/ })).toBeTruthy();
+  });
+
+  it("skips the first step when defaultProvider is already antigravity and agy is signed in", async () => {
+    await open({
+      tools: { claude: null, gh: "gh", az: "az" },
+      defaultProvider: "antigravity",
+      providers: [AGY_SIGNED_IN],
+    });
+    await screen.findByText("Signed in · 0.4.2");
+    press(/Set up MoonVane/);
+    await heading("Connect GitHub");
   });
 });
