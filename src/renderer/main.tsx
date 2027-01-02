@@ -156,6 +156,7 @@ import { nextIn } from "./needs-you/ways.js";
 import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./parts/Avatar.js";
 import { ReadPictures } from "./parts/Picture.js";
+import { providerName } from "./parts/provider-badge.js";
 import { narrowTo, useNarrowedPlace } from "./places/narrowed.js";
 import { type Choice, placesAmong } from "./places/places.js";
 import type { Asked } from "./pulls/asked.js";
@@ -828,6 +829,7 @@ function Setup(props: { guide: ReturnType<typeof useSetup>; mac: boolean; onTour
 /** The New plan sheet; nothing while none is open. In the window, not in home, so a jump to a session keeps its text. */
 function NewPlan(props: {
   from: NewPlanFrom | null;
+  defaultProvider: ProviderId;
   draft: HomeProps["draft"];
   notice: Say;
   onStarted: (id: string, message: string, images?: ImageInput[]) => void;
@@ -838,11 +840,12 @@ function NewPlan(props: {
 }
 
 function OpenNewPlan(props: Parameters<typeof NewPlan>[0] & { from: NewPlanFrom }) {
-  const { from, draft, notice, onStarted, onClose } = props;
-  const { cwd, mode, model } = from.at;
+  const { from, defaultProvider, draft, notice, onStarted, onClose } = props;
+  const { cwd, mode, model, provider } = from.at;
   return (
     <PlanSheet
       cwd={cwd}
+      provider={provider ?? defaultProvider}
       from={null}
       picks={{ mode, model }}
       goal={from.goal}
@@ -864,10 +867,10 @@ function OpenNewPlan(props: Parameters<typeof NewPlan>[0] & { from: NewPlanFrom 
 function PlanSheet(
   props: Pick<
     ComponentProps<typeof NewPlanSheet>,
-    "from" | "picks" | "goal" | "initialWorktree" | "start" | "onClose"
+    "from" | "picks" | "goal" | "initialWorktree" | "start" | "onClose" | "provider"
   > & {
     cwd: string;
-    /** What Claude gets to read after the goal; the plan doesn't keep it. */
+    /** What the assistant gets to read after the goal; the plan doesn't keep it. */
     beside: string;
     notice: Say;
   },
@@ -887,7 +890,7 @@ function PlanSheet(
         cancelDraft={() =>
           void bridge()
             .plan.cancelDraft()
-            .catch((err: unknown) => notice(`Couldn't stop Claude: ${errorText(err)}`))
+            .catch((err: unknown) => notice(`Couldn't stop ${providerName(sheet.provider)}: ${errorText(err)}`))
         }
         save={(plan, file) => bridge().plan.save(cwd, plan, file)}
         onSaved={notice}
@@ -1493,6 +1496,7 @@ type HandingOff = {
   pending: Promise<WrittenHandoff>;
   readOnly: boolean;
   cwd?: string | undefined;
+  provider?: ProviderId | undefined;
   again: () => void;
 };
 
@@ -1624,8 +1628,15 @@ function useHandOff(views: SessionViews, compactCardOf: (id: string) => string |
   const [sheet, setSheet] = useState<HandingOff | null>(null);
   const [confirming, setConfirming] = useState<{ id: string } | null>(null);
   const write = (id: string) => {
-    const cwd = views.getSnapshot().find((s) => s.info.id === id)?.info.cwd;
-    setSheet({ id, pending: bridge().handoff.write(id), readOnly: false, cwd, again: () => write(id) });
+    const info = views.getSnapshot().find((s) => s.info.id === id)?.info;
+    setSheet({
+      id,
+      pending: bridge().handoff.write(id),
+      readOnly: false,
+      cwd: info?.cwd,
+      provider: info?.provider,
+      again: () => write(id),
+    });
   };
   const read = (file: string, readOnly: boolean, cwd?: string) =>
     setSheet({
@@ -1763,6 +1774,7 @@ function OpenHandOff(props: {
         mac={mac}
         pending={props.open.pending}
         readOnly={props.open.readOnly}
+        provider={props.open.provider}
         retry={props.retry}
         save={(file, outline) => bridge().handoff.save(file, outline)}
         onSaved={props.notice}
@@ -1894,11 +1906,17 @@ function RunningPhase(
   const { id, sessions, notice, onClose, ...after } = props;
   const session = sessions.find((s) => s.info.id === id);
   // The folder is kept apart: a plan you are writing outlives its session.
-  const [planning, setPlanning] = useState<{ id: string; cwd: string; where: RunPlace } | null>(null);
+  const [planning, setPlanning] = useState<{
+    id: string;
+    cwd: string;
+    where: RunPlace;
+    provider?: ProviderId;
+  } | null>(null);
   if (planning)
     return (
       <PlanSheet
         cwd={planning.cwd}
+        provider={planning.provider}
         from={{ ...fromSession(sessions.find((s) => s.info.id === planning.id)), where: planning.where }}
         picks={OWN}
         goal=""
@@ -1922,7 +1940,12 @@ function RunningPhase(
           runFromSession(session.info, file, { ...OWN, where, commitEachPhase }, after)
         }
         onNew={(where) => {
-          setPlanning({ id: session.info.id, cwd, where });
+          setPlanning({
+            id: session.info.id,
+            cwd,
+            where,
+            ...(session.info.provider ? { provider: session.info.provider } : {}),
+          });
           onClose();
         }}
         onClose={onClose}
@@ -2772,6 +2795,7 @@ function WindowBanners({
   views,
   sessions,
   shown,
+  defaultProvider,
   now,
   setNotice,
 }: {
@@ -2779,6 +2803,7 @@ function WindowBanners({
   views: SessionViews;
   sessions: readonly SessionSnapshot[];
   shown: SessionSnapshot | undefined;
+  defaultProvider: ProviderId;
   now: number;
   setNotice: (message: string | null) => void;
 }) {
@@ -2800,6 +2825,7 @@ function WindowBanners({
         usages={rateLimitUsagesOf(sessions)}
         now={now}
         rateLimits={shown ? capabilitiesOf(shown).rateLimits : true}
+        scopeProvider={defaultProvider !== "claude" || sessions.some((s) => !capabilitiesOf(s).rateLimits)}
       />
     </div>
   );
@@ -3619,7 +3645,7 @@ function App({ views }: { views: SessionViews }) {
           <RunsInBar {...{ now, mac, place: onlyIn, onError: setNotice, ...runsButton }} />
         </ErrorBoundary>
       }
-      banner={<WindowBanners {...{ quitting, views, sessions, shown, now, setNotice }} />}
+      banner={<WindowBanners {...{ quitting, views, sessions, shown, defaultProvider, now, setNotice }} />}
       sessionMenu={
         <SessionChromeMenu
           mac={mac}
@@ -3809,6 +3835,7 @@ function App({ views }: { views: SessionViews }) {
           maker={{
             views,
             folder: last.folder,
+            defaultProvider,
             onSession: goToSession,
             keyOf: (id) => {
               const at = order.listed.findIndex((row) => row.focus.id === id);
@@ -3965,6 +3992,7 @@ function App({ views }: { views: SessionViews }) {
       <SessionPullOver sessionPull={sessionPull} onNotice={setNotice} />
       <NewPlan
         from={newPlan}
+        defaultProvider={defaultProvider}
         draft={homeDraft}
         notice={setNotice}
         onStarted={started}

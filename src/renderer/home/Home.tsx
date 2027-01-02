@@ -859,6 +859,7 @@ export function Home(props: HomeProps) {
           />
         )}
         <Composer
+          provider={activeProvider}
           oneLine={false}
           {...boxProps}
           onChange={(message) => {

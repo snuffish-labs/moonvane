@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { rightClick } from "../../helpers/right-click.js";
 import "../../helpers/setup-ui-sdk.js";
 import { ClaudeTurn } from "../../../src/renderer/chat/ClaudeTurn.js";
+import { endedTitle } from "../../../src/renderer/chat/EndedEarly.js";
 import { outcomeOf } from "../../../src/renderer/chat/outcome.js";
 import {
   groupTurns,
@@ -751,5 +752,20 @@ describe("ClaudeTurn", () => {
     await screen.findByRole("menu");
     expect(screen.getAllByRole("menu")).toHaveLength(1);
     expect(screen.queryByRole("menu", { name: "Claude's reply" })).toBeNull();
+  });
+
+  it("names the active provider in reply menus and interrupted-turn titles", async () => {
+    const message = claude("m", [said("Done.")]);
+    render(<ClaudeTurn messages={[message]} results={new Map()} live={false} result={null} provider="antigravity" />);
+    const reply = screen.getByText("Done.").closest(".kd-reply") as Element;
+    const menu = await rightClick(reply, /^Antigravity's reply$/);
+    expect(menu.rows).toEqual(["Copy", "Preview"]);
+    expect(
+      endedTitle(
+        { user: you("u1", "hi"), rest: [], info: { startedAt: 1, endedAt: 2, end: "error", error: "boom" } },
+        undefined,
+        "antigravity",
+      ),
+    ).toBe("Antigravity didn't answer.");
   });
 });

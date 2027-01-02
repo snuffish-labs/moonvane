@@ -478,4 +478,34 @@ describe("inline and fenced code snippets in the message box", () => {
     expect(container.querySelector(".kd-composer-rich")).toBeNull();
     expect(container.querySelector(".kd-composer-inline")).toBeNull();
   });
+
+  it("uses the active provider's name in placeholder, aria-label, shell hint, and queued messages", () => {
+    render(
+      <Composer
+        provider="antigravity"
+        attachments={[]}
+        onAttach={vi.fn()}
+        onRemoveAttachment={vi.fn()}
+        onReplaceAttachment={vi.fn()}
+        focusSignal={0}
+        value="! ls"
+        onChange={vi.fn()}
+        onSend={vi.fn()}
+        onEscape={() => false}
+        disabled={false}
+        oneLine={false}
+        errors={[]}
+        queueWaits="start"
+        queued={[{ id: "q1", text: "Check tests" }]}
+        onSendNow={null}
+        onDelete={vi.fn()}
+        commands={[]}
+        history={[]}
+      />,
+    );
+    const input = screen.getByLabelText<HTMLTextAreaElement>("Message Antigravity", { selector: "textarea" });
+    expect(input.placeholder).toBe("Message Antigravity");
+    expect(screen.getByText("Shell mode. Runs in the session folder, and Antigravity sees the output.")).toBeTruthy();
+    expect(screen.getByText("Queued, goes in when Antigravity is ready")).toBeTruthy();
+  });
 });

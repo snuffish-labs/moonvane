@@ -5,6 +5,7 @@ import type { TextEditorAdapter } from "@ui-sdk/react/trigger-menu";
 import { TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { providerName } from "../parts/provider-badge.js";
 import type { ComposerProps } from "./Composer.js";
 import {
   createCodeBlockView,
@@ -46,7 +47,7 @@ function posForTextOffset(doc: EditorView["state"]["doc"], offset: number): numb
 }
 
 export default function ComposerCodeEditor(props: ComposerCodeEditorProps) {
-  const { value, disabled, placeholder = "Message Claude", focusSignal } = props.composer;
+  const { value, disabled, provider, placeholder = `Message ${providerName(provider)}`, focusSignal } = props.composer;
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const shown = useRef(value);
@@ -72,16 +73,19 @@ export default function ComposerCodeEditor(props: ComposerCodeEditorProps) {
     const view = new EditorView(mount, {
       state,
       editable: () => !now.current.composer.disabled,
-      attributes: () => ({
-        class: "kd-composer-box kd-composer-rich",
-        role: "textbox",
-        "aria-multiline": "true",
-        "aria-label": "Message Claude",
-        "data-view-focus": "",
-        ...(now.current.composer.value === ""
-          ? { "data-placeholder": now.current.composer.placeholder ?? "Message Claude" }
-          : {}),
-      }),
+      attributes: () => {
+        const defaultLabel = `Message ${providerName(now.current.composer.provider)}`;
+        return {
+          class: "kd-composer-box kd-composer-rich",
+          role: "textbox",
+          "aria-multiline": "true",
+          "aria-label": defaultLabel,
+          "data-view-focus": "",
+          ...(now.current.composer.value === ""
+            ? { "data-placeholder": now.current.composer.placeholder ?? defaultLabel }
+            : {}),
+        };
+      },
       nodeViews: {
         codeBlock: (node, v, getPos) => createCodeBlockView(node, v, getPos),
       },

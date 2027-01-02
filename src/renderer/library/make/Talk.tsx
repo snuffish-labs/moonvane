@@ -1,6 +1,7 @@
 // The talk with Claude under the bench (board LB-make-view): the same one as in the draft's session, with what was said
 // last, what waits for your answer, and the box to ask in.
 
+import type { ProviderId } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { type Ref, useSyncExternalStore } from "react";
 import { Button } from "../../../ui/components/Button.js";
@@ -10,6 +11,7 @@ import { ReplyMarkdown } from "../../chat/Markdown.js";
 import { saidBy } from "../../chat/said.js";
 import { parseSurfaceChatMessage, textOf } from "../../chat/UserMessage.js";
 import { modKey } from "../../keys.js";
+import { providerName } from "../../parts/provider-badge.js";
 import type { SessionClient } from "../../session/session-client.js";
 import type { SessionSnapshot } from "../../session/session-views.js";
 
@@ -24,14 +26,15 @@ const lastOf = (messages: readonly UIMessage[], role: UIMessage["role"]): UIMess
   // What MoonVane tells the session stands there as a message of yours would.
   messages.findLast((m) => m.role === role && !saidBy(m) && wordsOf(m).trim() !== "");
 
-/** What you and Claude said last, and the card Claude waits on. */
+/** What you and the session's provider said last, and the card it waits on. */
 function Said({ maker, asked, mac, onSession }: { maker: Maker; asked: string; mac: boolean; onSession: () => void }) {
   const { client, snap } = maker;
   const { messages, state } = useSyncExternalStore(client.subscribe, client.getSnapshot);
+  const who = providerName(state.provider ?? snap.info.provider);
   const you = lastOf(messages, "user");
-  const claude = lastOf(messages, "assistant");
-  // What Claude said before you last asked is no answer to it.
-  const answers = claude && (!you || messages.indexOf(claude) > messages.indexOf(you)) ? claude : undefined;
+  const reply = lastOf(messages, "assistant");
+  // What the provider said before you last asked is no answer to it.
+  const answers = reply && (!you || messages.indexOf(reply) > messages.indexOf(you)) ? reply : undefined;
   const card = state.cards[0];
   return (
     <>
@@ -40,7 +43,7 @@ function Said({ maker, asked, mac, onSession }: { maker: Maker; asked: string; m
       </p>
       {answers && (
         <div className="kd-make-said">
-          <strong>Claude</strong> <ReplyMarkdown source={wordsOf(answers)} />
+          <strong>{who}</strong> <ReplyMarkdown source={wordsOf(answers)} />
         </div>
       )}
       {state.error && (
@@ -61,11 +64,11 @@ function Said({ maker, asked, mac, onSession }: { maker: Maker; asked: string; m
       )}
       {!card && state.waitingSurfaces > 0 && (
         <p className="kd-make-said">
-          Claude asks you something in a surface of its own. Show this as a session to answer.
+          {who} asks you something in a surface of its own. Show this as a session to answer.
         </p>
       )}
       <span className="kd-sr-only" role="status">
-        Claude: {snap.status}
+        {who}: {snap.status}
       </span>
     </>
   );
@@ -73,6 +76,8 @@ function Said({ maker, asked, mac, onSession }: { maker: Maker; asked: string; m
 
 export function Talk(props: {
   maker: Maker | null;
+  /** Provider name to show before the draft's session opens; defaults to Claude. */
+  provider?: ProviderId | undefined;
   /** What the draft began with, which is all that is said before its session is open. */
   asked: string;
   box: Ref<HTMLTextAreaElement>;
@@ -91,12 +96,17 @@ export function Talk(props: {
   mac: boolean;
   onSession: () => void;
 }) {
-  const { maker, asked, box, words, onWords, changes, offers, onAsk, begins, asking, error, mac, onSession } = props;
+  const { maker, provider, asked, box, words, onWords, changes, offers, onAsk, begins, asking, error, mac, onSession } =
+    props;
+  const who = providerName(maker?.snap.info.provider ?? provider);
   const says = changes ? "Say what to change" : "Say what it should show, or what to change";
   return (
-    <section className="kd-make-talk" aria-label="Claude">
+    <section className="kd-make-talk" aria-label={who}>
       <header className="kd-make-talk-head">
-        <h3>Claude{maker && " · the same talk as in the session"}</h3>
+        <h3>
+          {who}
+          {maker && " · the same talk as in the session"}
+        </h3>
         {maker && (
           <span className="kd-make-talk-status">
             <StatusRing state={maker.snap.ring} size={12} />

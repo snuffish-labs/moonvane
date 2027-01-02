@@ -14,6 +14,7 @@ import type { TurnWords } from "../chat/TurnState.js";
 import { useWaited } from "../chat/WaitingBand.js";
 import { clockTime } from "../clock.js";
 import { errorText } from "../error-text.js";
+import { providerName } from "../parts/provider-badge.js";
 import { counted, nameOf, shortPath } from "../window/sessions.js";
 import { RunsAsLine } from "./RunsAsLine.js";
 import { Switched } from "./Switched.js";
@@ -45,10 +46,10 @@ function titleOf(info: SessionInfo, gone: boolean, turn: TurnInfo | undefined): 
 }
 
 /** `Your files are as Claude left them: 3 files not committed in lanes/42-export.`; "" for a session that changes none. */
-function filesLeft({ workLeft, branch, readOnly }: SessionInfo): string {
+function filesLeft({ workLeft, branch, readOnly, provider }: SessionInfo): string {
   if (readOnly) return "";
   const left = workLeft?.files ? `: ${counted(workLeft.files, "file")} not committed` : "";
-  return `Your files are as Claude left them${left}${left && branch ? ` in ${branch.name}` : ""}.`;
+  return `Your files are as ${providerName(provider)} left them${left}${left && branch ? ` in ${branch.name}` : ""}.`;
 }
 
 /** Whether the band doesn't say why a start failed: with a folder gone, it doesn't say that it was tried. */
@@ -216,7 +217,7 @@ export function SessionChat({
       asks={info?.startedBy !== undefined}
       above={
         <>
-          {info?.switched && <Switched switched={info.switched} told={chat.busy} />}
+          {info?.switched && <Switched switched={info.switched} told={chat.busy} provider={info.provider} />}
           <RunsAsLine views={views} id={id} />
         </>
       }

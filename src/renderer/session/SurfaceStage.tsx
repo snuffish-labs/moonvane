@@ -1,6 +1,7 @@
 // SurfaceStage & InlineSurfaceList: renders a session's open DSL surfaces (committed or streaming).
 
 import type { SurfaceSnapshotItem } from "@moonvane/core";
+import type { ProviderId } from "@moonvane/core/protocol";
 import { type JsonObject, type JsonValue, printSurface, type SurfaceReply } from "@moonvane/dsl";
 import { type LucideIcon, Maximize2, Minimize2, PanelRightClose, Pin } from "lucide-react";
 import {
@@ -23,6 +24,7 @@ import { Folded } from "../find/unfold.js";
 import { ChatMark } from "../help/ChatMark.js";
 import type { HelpPart } from "../help/parts.js";
 import { usePanelSize } from "../panel-size.js";
+import { providerName } from "../parts/provider-badge.js";
 import { onTabKeyDown } from "../parts/tab-keys.js";
 import { useNote } from "../review/menus.js";
 import { CopyDslButton } from "../surface/CopyDslButton.js";
@@ -97,6 +99,8 @@ export type SurfaceStageProps = SurfaceCallbacks & {
   sessionId?: string;
   /** The session's folder, whose kit Save as template adds to; left out until the session says it. */
   cwd?: string | undefined;
+  /** The session's provider backend; absent defaults to Claude. */
+  provider?: ProviderId | undefined;
   /** Starts a session in the same folder with this first message, which has Claude show the surface there. */
   onReopen?: ((message: string) => Promise<void>) | undefined;
   /** Whether the stage fills the session, over the chat (TL14), and what its Maximize or Restore does. */
@@ -638,13 +642,14 @@ function useHandoffScrollPreserve(
 
 function EmptyStage(props: {
   last: SurfaceStoreSnapshot["history"][number] | undefined;
+  provider?: ProviderId | undefined;
   onClose: (() => void) | undefined;
 }) {
-  const { last, onClose } = props;
+  const { last, provider, onClose } = props;
   return (
     <EmptyState
       scene="calm"
-      line="No active surface. When Claude opens a decision, mockup, or live dashboard, it renders here."
+      line={`No active surface. When ${providerName(provider)} opens a decision, mockup, or live dashboard, it renders here.`}
     >
       {last && (
         <p className="kd-stage-last">
@@ -665,6 +670,7 @@ export function SurfaceStage({
   store,
   sessionId,
   cwd,
+  provider,
   onReopen,
   onReply,
   onAction,
@@ -790,7 +796,9 @@ export function SurfaceStage({
             />
           </Held>
         ))}
-        {!hasPrimary && !activePinned && !front && <EmptyStage last={snap.history[0]} onClose={onClose} />}
+        {!hasPrimary && !activePinned && !front && (
+          <EmptyStage last={snap.history[0]} provider={provider} onClose={onClose} />
+        )}
       </div>
 
       {splitWithDock && (

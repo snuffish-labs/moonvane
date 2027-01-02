@@ -1,6 +1,7 @@
 // A template's draft on the stage of the session that makes it (plan LB11, board LB-make-session): the same draft and the
 // same talk as in the Library's view, with the talk large and the bench on the stage.
 
+import type { ProviderId } from "@moonvane/core/protocol";
 import { extractSurfaceSummary, type MacroSet, parseAndValidateSurface } from "@moonvane/dsl";
 import { BookmarkPlus } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useState } from "react";
@@ -38,6 +39,8 @@ const overFrom = new Map<string, Pick<TemplateDraft, "id" | "title" | "asked">>(
 export type StageActs = {
   /** The folder the session works in. */
   cwd: string;
+  /** The provider of the session making this draft. */
+  provider?: ProviderId | undefined;
   /** What the session is called, which its draft doesn't decide. */
   title: string | undefined;
   onRename: (title: string) => Promise<void>;
@@ -160,7 +163,7 @@ function Foot(props: {
       {!empty && side !== "asks" && (
         <p className="kd-library-note">Asks for: {asksWords(data) ?? "nothing, so it shows the same each time"}.</p>
       )}
-      <SourceSays bench={bench} />
+      <SourceSays bench={bench} provider={acts.provider} />
       {over.error && (
         <p className="kd-library-error" role="alert">
           {over.error}
@@ -270,11 +273,12 @@ function DraftStage(props: {
       {side === "picture" && <BeforeMistake bench={bench} />}
     </>
   );
-  const picture = <Picture bench={bench} />;
+  const picture = <Picture bench={bench} provider={acts.provider} />;
   const other = side !== "picture" && (
     <BenchSide
       {...{ side, bench }}
       strip={false}
+      provider={acts.provider}
       onChange={its.write}
       onName={() => setSaving(true)}
       onSource={() => setSide("source")}

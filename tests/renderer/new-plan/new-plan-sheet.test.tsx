@@ -520,4 +520,17 @@ describe("NewPlanSheet changing Claude's plan", () => {
     fireEvent.click(button(/^Draft the phases/));
     expect(await screen.findByText(note)).toBeTruthy();
   });
+
+  it("uses Antigravity copy and Antigravity model options when provider is antigravity", async () => {
+    await goalStep({ provider: "antigravity" });
+    expect(screen.getByText(/Antigravity reads shop-web/)).toBeTruthy();
+    fireEvent.click(button(/^Write it myself/));
+    expect(screen.getByLabelText("Or tell Antigravity what the plan is for")).toBeTruthy();
+    const modelSelect = screen.getByRole<HTMLSelectElement>("combobox", { name: "Model" });
+    expect([...modelSelect.options].map((o) => o.textContent)).toEqual([
+      "Default model",
+      "Gemini 3 Pro",
+      "Gemini 3 Flash",
+    ]);
+  });
 });

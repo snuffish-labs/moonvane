@@ -1,8 +1,10 @@
 // How the New plan sheet gets from a goal to a plan (plan PN3): Claude drafts it, or you go on to write it yourself.
 
 import type { PlanDraft } from "@moonvane/core/plan";
+import type { ProviderId } from "@moonvane/core/protocol";
 import { type RefObject, useRef, useState } from "react";
 import { errorText } from "../error-text.js";
+import { providerName } from "../parts/provider-badge.js";
 import { useClaude } from "./claude.js";
 import type { PlanEditing } from "./PlanEditor.js";
 import type { Line } from "./plan-draft.js";
@@ -20,15 +22,16 @@ export function useDrafting(props: {
   main: RefObject<HTMLElement | null>;
   ask: (goal: string) => Promise<PlanDraft | null>;
   cancel: () => void;
+  provider?: ProviderId | undefined;
 }) {
-  const { editing, main } = props;
+  const { editing, main, provider } = props;
   const { draft } = editing;
   const claude = useClaude(props.cancel);
   const [step, setStep] = useState<"goal" | "drafting" | "edit">("goal");
   const [goal, setGoal] = useState(props.goal);
   /** What is in the line under the plan. */
   const [words, setWords] = useState("");
-  /** The plan is Claude's, with your edits. */
+  /** The plan is the assistant's, with your edits. */
   const [drafted, setDrafted] = useState(false);
   /** Why the last draft failed. */
   const [failure, setFailure] = useState<string | null>(null);
@@ -46,7 +49,7 @@ export function useDrafting(props: {
     ...{ step, goal, setGoal, words, setWords, drafted, failure },
     /** You said something closing the sheet would lose; a plan that is `saved` has its goal in its file. */
     unkept: (saved: boolean) => (said !== draft.goal && isNew(said)) || (!saved && isNew(draft.goal ?? "")),
-    /** Has Claude draft the plan from what is on this step. */
+    /** Has the assistant draft the plan from what is on this step. */
     start() {
       const text = step === "edit" ? words : goal;
       const wanted = text.trim();
@@ -68,7 +71,7 @@ export function useDrafting(props: {
           setStep("edit");
         },
         (err) => {
-          setFailure(`Claude couldn't draft the plan: ${errorText(err).replace(/\.$/, "")}.`);
+          setFailure(`${providerName(provider)} couldn't draft the plan: ${errorText(err).replace(/\.$/, "")}.`);
           setStep("goal");
         },
         back,

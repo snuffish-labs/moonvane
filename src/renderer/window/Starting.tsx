@@ -1,12 +1,14 @@
 // How a session's start shows. While Claude Code starts, a line over the message box, where you can write already. Over the
 // whole view, once it failed or while no process starts it: the session's name and folder, and each check of the start.
 
+import type { ProviderId } from "@moonvane/core/protocol";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { errorText } from "../error-text.js";
 import { ChatMark } from "../help/ChatMark.js";
+import { providerName } from "../parts/provider-badge.js";
 import type { StartingSlotProps } from "../session/types.js";
 import { shortPath } from "./sessions.js";
 
@@ -18,12 +20,20 @@ export function elapsed(ms: number): string {
 
 type Check = { done: boolean; doing: string; did: string };
 
+const runtimeName = (provider?: ProviderId): string =>
+  provider === undefined || provider === "claude" ? "Claude Code" : providerName(provider);
+
 /** The start's checks in order, each with what it says while it runs and once it passed. */
 function startChecks({
   connected,
   projectSettings,
   ready,
-}: Pick<StartingSlotProps, "connected" | "projectSettings" | "ready">): Check[] {
+  provider,
+}: Pick<StartingSlotProps, "connected" | "projectSettings" | "ready"> & {
+  provider?: ProviderId | undefined;
+}): Check[] {
+  const isClaude = provider === undefined || provider === "claude";
+  const who = runtimeName(provider);
   return [
     { done: connected, doing: "Starting the session", did: "Session started" },
     {
@@ -33,8 +43,8 @@ function startChecks({
     },
     {
       done: ready,
-      doing: "Starting Claude Code and checking your subscription",
-      did: "Claude Code runs on your subscription",
+      doing: isClaude ? "Starting Claude Code and checking your subscription" : `Starting ${who}`,
+      did: isClaude ? "Claude Code runs on your subscription" : `${who} is ready`,
     },
     { done: ready, doing: "Ready for your messages", did: "Ready for your messages" },
   ];
@@ -62,24 +72,34 @@ function useElapsed(sessionKey: string, counting: boolean): string {
 }
 
 /** The start in one line over the message box (board `CT-starting`). */
-export function StartingLine({ sessionKey }: Pick<StartingSlotProps, "sessionKey">) {
+export function StartingLine({
+  sessionKey,
+  provider,
+}: Pick<StartingSlotProps, "sessionKey"> & { provider?: ProviderId | undefined }) {
   const time = useElapsed(sessionKey, true);
   return (
     <p className="kd-starting-line">
       <Spark size={12} />
-      <span role="status">Starting Claude Code. Your message goes when it is ready.</span>
+      <span role="status">Starting {runtimeName(provider)}. Your message goes when it is ready.</span>
       <span className="kd-starting-time">{time}</span>
     </p>
   );
 }
 
 /** `retry` starts the session again after a failed start, and rejects with why it couldn't. */
-export function Starting(props: Omit<StartingSlotProps, "covers"> & { name: string; retry: () => Promise<void> }) {
-  const { name, failed, ready, context, error, sessionKey, retry } = props;
+export function Starting(
+  props: Omit<StartingSlotProps, "covers"> & {
+    name: string;
+    provider?: ProviderId | undefined;
+    retry: () => Promise<void>;
+  },
+) {
+  const { name, failed, ready, context, error, sessionKey, provider, retry } = props;
   const counting = !failed && !ready;
   const time = useElapsed(sessionKey, counting);
   const checks = startChecks(props);
   const current = checks.findIndex((c) => !c.done);
+  const failedText = `${runtimeName(provider)} didn't start`;
   const stateOf = (c: Check, i: number): CheckState =>
     c.done ? "done" : i !== current ? "todo" : failed ? "bad" : "now";
   return (
@@ -94,12 +114,12 @@ export function Starting(props: Omit<StartingSlotProps, "covers"> & { name: stri
       </span>
       <ul className="kd-starting-checks" aria-label="Start checks">
         {checks.map((c, i) => (
-          <CheckRow key={c.doing} check={c} state={stateOf(c, i)} time={time} />
+          <CheckRow key={c.doing} check={c} state={stateOf(c, i)} time={time} failedText={failedText} />
         ))}
       </ul>
       {/* Announced once per change of step, never each second. */}
       <span className="kd-sr-only" aria-live="polite">
-        {current === -1 ? "Ready" : failed ? "Claude Code didn't start" : checks[current]?.doing}
+        {current === -1 ? "Ready" : failed ? failedText : checks[current]?.doing}
       </span>
       {failed && <Failed error={error} retry={retry} />}
     </div>
@@ -108,7 +128,17 @@ export function Starting(props: Omit<StartingSlotProps, "covers"> & { name: stri
 
 type CheckState = "done" | "now" | "todo" | "bad";
 
-function CheckRow({ check, state, time }: { check: Check; state: CheckState; time: string }) {
+function CheckRow({
+  check,
+  state,
+  time,
+  failedText,
+}: {
+  check: Check;
+  state: CheckState;
+  time: string;
+  failedText: string;
+}) {
   return (
     <li data-state={state}>
       <span className="kd-starting-mark" aria-hidden="true">
@@ -117,7 +147,7 @@ function CheckRow({ check, state, time }: { check: Check; state: CheckState; tim
         {state === "now" && <Spark size={12} />}
       </span>
       <span className="kd-starting-check">
-        {state === "done" ? check.did : state === "bad" ? "Claude Code didn't start" : check.doing}
+        {state === "done" ? check.did : state === "bad" ? failedText : check.doing}
       </span>
       {state === "now" && <span className="kd-starting-time">{time}</span>}
     </li>

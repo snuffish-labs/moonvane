@@ -355,4 +355,67 @@ describe("a draft from a session's question", () => {
     expect(drafts.of("co").saved).toEqual([]);
     expect(document.activeElement).toBe(add());
   });
+
+  it("hides the 5-hour window limit and effort and resolves Antigravity models for an Antigravity coordinator", () => {
+    const source = {
+      on: vi.fn((_id: string, fn: (rules: Rules) => void) => {
+        fn(none);
+        return () => undefined;
+      }),
+      add: vi.fn(async () => undefined),
+      remove: vi.fn(async () => undefined),
+    };
+    const coordinator: SessionSnapshot = {
+      info: {
+        id: "co",
+        cwd: WEB,
+        folders: [],
+        state: "running",
+        startedAt: 1,
+        provider: "antigravity",
+        coordinator: { mode: "acceptEdits", model: "gemini-3-pro" },
+      },
+      connected: true,
+      unreachable: false,
+      ring: "idle",
+      status: "Idle",
+      since: NOW,
+      usage: EMPTY_USAGE,
+      approval: null,
+      card: null,
+      proposes: null,
+      mcp: { servers: null, said: null },
+      starting: false,
+      covered: false,
+      projectSettings: null,
+      settings: { model: "gemini-3-pro", effort: "high", mode: "default", models: [], readOnly: false },
+      capabilities: {
+        effort: false,
+        steer: false,
+        aside: false,
+        rewind: false,
+        removeTurn: false,
+        extraFolders: false,
+        rateLimits: false,
+        contextParts: false,
+        compactHooks: false,
+        perTaskStop: false,
+        mcpManagement: false,
+        backToCli: false,
+      },
+    };
+    render(
+      <RulesPage
+        coordinator={coordinator}
+        source={source}
+        drafts={new RuleDrafts()}
+        at={undefined}
+        limits={{ sessions: 4, turns: 30, dollars: 20, spentUp: {}, share: 80, raisedAt: null, window: null }}
+        now={NOW}
+      />,
+    );
+    expect(screen.queryByText(/5-hour window/)).toBeNull();
+    expect(rows("Coordinator")).toContain("Its sessions start inAccept edits · Gemini 3 Pro");
+    expect(rows("Coordinator")).not.toContain("Modelgemini-3-pro · high");
+  });
 });

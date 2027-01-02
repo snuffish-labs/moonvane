@@ -2,7 +2,7 @@
 
 import type { CoordinatorHere } from "../../main/sessions/session-folder.js";
 import { folderName } from "../window/sessions.js";
-import { MODELS, MODES } from "./choices.js";
+import { ANTIGRAVITY_MODELS, MODELS, MODES } from "./choices.js";
 import type { StartIn } from "./Home.js";
 
 const keep = (running: number) =>
@@ -17,8 +17,11 @@ export function CoordinatorNote(props: {
   const { its, picks, defaultModel } = props;
   if (its.mode === picks.mode && its.model === picks.model) return null;
   const mode = MODES.find((m) => m.value === picks.mode)?.label ?? "Default mode";
+  const allModels = [...MODELS, ...ANTIGRAVITY_MODELS];
   const model =
-    picks.model === null ? (defaultModel ?? "your default model") : MODELS.find((m) => m.value === picks.model)?.label;
+    picks.model === null
+      ? (defaultModel ?? "your default model")
+      : (allModels.find((m) => m.value === picks.model)?.label ?? picks.model);
   return (
     <p className="kd-home-note">
       <span>

@@ -1,4 +1,4 @@
-import type { SlashCommandInfo } from "@moonvane/core/protocol";
+import type { ProviderId, SlashCommandInfo } from "@moonvane/core/protocol";
 import {
   createTriggerMenuController,
   type TextEditorAdapter,
@@ -33,6 +33,7 @@ import { useKeys } from "../bound-keys.js";
 import { ranked } from "../fuzzy.js";
 import { ChatMark } from "../help/ChatMark.js";
 import { isMac } from "../keys.js";
+import { providerName } from "../parts/provider-badge.js";
 import type { ComposerCodeEditorProps } from "./ComposerCodeEditor.js";
 import { FileChip } from "./FileChip.js";
 import { insideOpenFence } from "./fences.js";
@@ -149,6 +150,8 @@ interface WaitingNotes {
 }
 
 export interface ComposerProps {
+  /** The session's provider backend; absent defaults to Claude. */
+  provider?: ProviderId | undefined;
   value: string;
   onChange: (value: string) => void;
   onSend: (text: string) => void;
@@ -174,13 +177,13 @@ export interface ComposerProps {
   oneLine: boolean;
   /** Why an image or a request didn't go through, over the box. */
   errors: readonly string[];
-  /** Messages sent while Claude works, oldest first, waiting over the box for the turn to end. */
+  /** Messages sent while the assistant works, oldest first, waiting over the box for the turn to end. */
   queued: readonly { id: string; text: string; held?: true | undefined }[];
   /** When set, the phase's handoff is held until the queued messages are answered. */
   holdingPhase?: number | null;
-  /** What the queued messages wait for, where that isn't Claude: your answer on the folder's settings, or the start. */
+  /** What the queued messages wait for, where that isn't the assistant: your answer on the folder's settings, or the start. */
   queueWaits?: "answer" | "start" | undefined;
-  /** Says over the box that Claude Code starts, while it does. */
+  /** Says over the box that the provider starts, while it does. */
   starting?: ReactNode;
   /** Send now on a queued message: it goes into the running turn instead of after it. Null while nobody can take it. */
   onSendNow: ((id: string) => void) | null;
@@ -207,12 +210,18 @@ export interface ComposerProps {
   mac?: boolean;
 }
 
-function Hint(props: { shell: boolean; bare: boolean; files: boolean; says: string | undefined }) {
-  const { shell, bare, files, says } = props;
+function Hint(props: {
+  shell: boolean;
+  bare: boolean;
+  files: boolean;
+  says: string | undefined;
+  provider?: ProviderId | undefined;
+}) {
+  const { shell, bare, files, says, provider } = props;
   return (
     <div className="kd-composer-hint">
       {shell ? (
-        <span>Shell mode. Runs in the session folder, and Claude sees the output.</span>
+        <span>Shell mode. Runs in the session folder, and {providerName(provider)} sees the output.</span>
       ) : says ? (
         <span>{says}</span>
       ) : (
@@ -422,12 +431,17 @@ function queuedLabel(
   held: true | undefined,
   waits: ComposerProps["queueWaits"],
   holdingPhase: number | null | undefined,
+  provider?: ProviderId,
 ): string {
   if (held) return "Not sent yet";
   if (waits === "answer") return "Queued, goes in once you answer";
-  if (waits === "start") return "Queued, goes in when Claude Code is ready";
-  if (holdingPhase != null) return `Queued · Phase ${holdingPhase} handoff waits until Claude answers this`;
-  return "Queued, goes in when Claude finishes";
+  const who = providerName(provider);
+  if (waits === "start") {
+    const runtime = provider === undefined || provider === "claude" ? "Claude Code" : who;
+    return `Queued, goes in when ${runtime} is ready`;
+  }
+  if (holdingPhase != null) return `Queued · Phase ${holdingPhase} handoff waits until ${who} answers this`;
+  return `Queued, goes in when ${who} finishes`;
 }
 
 /** There while a message waits, so the first one slides out of the box. */
@@ -436,6 +450,7 @@ function Queued(props: {
   waits: ComposerProps["queueWaits"];
   onSendNow: ComposerProps["onSendNow"];
   holdingPhase?: number | null | undefined;
+  provider?: ProviderId | undefined;
   onDelete: (id: string) => void;
 }) {
   const ref = useRef<HTMLUListElement>(null);
@@ -458,7 +473,7 @@ function Queued(props: {
         >
           <span className="kd-queued-text">
             <span className="kd-queued-label" data-holding={(holding && !q.held) || undefined}>
-              {queuedLabel(q.held, props.waits, props.holdingPhase)}
+              {queuedLabel(q.held, props.waits, props.holdingPhase, props.provider)}
             </span>
             {/* Only a message of images has no text. */}
             <span className="kd-queued-words">{q.text || "Pasted images"}</span>
@@ -674,7 +689,8 @@ const menuBody =
  * unless an image or a note is attached.
  */
 export function Composer(props: ComposerProps) {
-  const { placeholder = "Message Claude", value, onChange, onSend, onEscape, disabled, commands, history } = props;
+  const defaultLabel = `Message ${providerName(props.provider)}`;
+  const { placeholder = defaultLabel, value, onChange, onSend, onEscape, disabled, commands, history } = props;
   const mac = props.mac ?? isMac();
   const chips = useKeys(mac);
   const box = useRef<HTMLTextAreaElement | null>(null);
@@ -722,6 +738,7 @@ export function Composer(props: ComposerProps) {
           messages={props.queued}
           waits={props.queueWaits}
           holdingPhase={props.holdingPhase}
+          provider={props.provider}
           onSendNow={props.onSendNow}
           onDelete={(id) => {
             props.onDelete(id);
@@ -764,7 +781,7 @@ export function Composer(props: ComposerProps) {
                 data-view-focus
                 rows={1}
                 className="kd-composer-box"
-                aria-label="Message Claude"
+                aria-label={defaultLabel}
                 placeholder={placeholder}
                 value={value}
                 disabled={disabled}
@@ -788,7 +805,15 @@ export function Composer(props: ComposerProps) {
         <Foot
           tools={props.tools}
           attach={props.files && <AttachButton {...props} disabled={disabled} iconOnly={props.tools !== undefined} />}
-          hint={<Hint shell={shell} bare={bare} files={props.files !== undefined} says={props.hint} />}
+          hint={
+            <Hint
+              shell={shell}
+              bare={bare}
+              files={props.files !== undefined}
+              says={props.hint}
+              provider={props.provider}
+            />
+          }
           aside={asideButton(aside, mac, askAside)}
           send={shell ? "Run" : (props.send ?? "Send")}
           disabled={!sendable}

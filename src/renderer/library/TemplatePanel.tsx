@@ -1,12 +1,14 @@
 // The panel at the Library's right (boards LB-library-list and LB-library-pictures): the picked template whole, what
 // you can do with it, and whether Claude is told of it.
 
+import type { ProviderId } from "@moonvane/core/protocol";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { useId } from "react";
 import type { ShelfRef } from "../../shared/templates.js";
 import { Button } from "../../ui/components/Button.js";
 import { useKeys } from "../bound-keys.js";
 import { modKey } from "../keys.js";
+import { providerName } from "../parts/provider-badge.js";
 import type { DraftActs } from "./Drafts.js";
 import { Drawn } from "./Drawn.js";
 import { fileOf, problemText, type Row, usedAgo } from "./shelves.js";
@@ -70,12 +72,14 @@ export function TemplatePanel(props: {
   act: TemplateActs;
   /** What can be done to the change to it that waits in Drafts; null while none does. */
   waits: DraftActs | null;
+  provider?: ProviderId | undefined;
   onSettings: () => void;
 }) {
-  const { row, source, now, mac, targets, act, waits, onSettings } = props;
+  const { row, source, now, mac, targets, act, waits, provider, onSettings } = props;
   const { name, when, told, used, problem } = row.template;
   const chips = useKeys(mac);
   const toldId = useId();
+  const who = providerName(provider);
   return (
     <aside className="kd-library-panel" aria-label="Template">
       <h2 className="kd-library-panel-title">{name}</h2>
@@ -127,7 +131,7 @@ export function TemplatePanel(props: {
           aria-checked={told}
           onClick={() => act.tell(!told)}
         />
-        <span id={toldId}>Claude is told of it in new sessions</span>
+        <span id={toldId}>{who} is told of it in new sessions</span>
         <span className="kd-library-actions-gap" />
         <Button variant="quiet" kbd={chips("window.settings")} onClick={onSettings}>
           Rules in Settings
@@ -139,7 +143,7 @@ export function TemplatePanel(props: {
         </p>
       )}
       <h3 className="kd-library-panel-head">When to use it</h3>
-      <p className="kd-library-panel-text">{when ?? "Its file doesn't say, so Claude goes by its name."}</p>
+      <p className="kd-library-panel-text">{when ?? `Its file doesn't say, so ${who} goes by its name.`}</p>
       {!problem && (
         <>
           <h3 className="kd-library-panel-head">How it looks, with example numbers</h3>

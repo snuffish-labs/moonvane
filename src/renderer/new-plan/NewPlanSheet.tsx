@@ -3,6 +3,7 @@
 
 import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
+import type { ProviderId } from "@moonvane/core/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { PhaseEnding } from "../../main/plans/saved-plans.js";
@@ -13,6 +14,7 @@ import { errorText } from "../error-text.js";
 import { type Next, StartsWith } from "../handoff/StartsWith.js";
 import { Working } from "../handoff/Working.js";
 import { modKey } from "../keys.js";
+import { providerName } from "../parts/provider-badge.js";
 import { CommitChoice } from "../session-menu/CommitChoice.js";
 import { type FromSession, RunIn, type RunPlace } from "../session-menu/RunIn.js";
 import type { News } from "../window/messages.js";
@@ -33,17 +35,19 @@ function whereText(name: string, file: string | null, git: boolean): string {
 }
 
 /** What each choice of Settings' At the end of a phase does. */
-const AT_END: Record<PhaseEnding["phaseEnd"], string> = {
-  auto: "Claude writes a handoff and the next phase starts on its own, in a fresh session with your own model and mode.",
-  ask: "Claude writes a handoff and the handoff sheet opens. The next phase starts once you press Start there.",
-  off: "The session shows a Phase done card. The next phase starts from the handoff you write there.",
-};
+function atEndText(phaseEnd: PhaseEnding["phaseEnd"], who: string): string {
+  return {
+    auto: `${who} writes a handoff and the next phase starts on its own, in a fresh session with your own model and mode.`,
+    ask: `${who} writes a handoff and the handoff sheet opens. The next phase starts once you press Start there.`,
+    off: "The session shows a Phase done card. The next phase starts from the handoff you write there.",
+  }[phaseEnd];
+}
 
-function endText({ phaseEnd, git }: PhaseEnding, folder: string): string {
+function endText({ phaseEnd, git }: PhaseEnding, folder: string, who: string): string {
   // A handoff is kept in the repository, so without one no setting brings the next phase.
   if (!git)
     return `${folder} isn't in a git repository, which a handoff needs. Start each next phase from Run as phases.`;
-  return `${AT_END[phaseEnd]} Change this in Settings › Sessions.`;
+  return `${atEndText(phaseEnd, who)} Change this in Settings › Sessions.`;
 }
 
 /** What follows a phase, read again when the window gets the focus back. */
@@ -65,38 +69,45 @@ function useEnding(read: () => Promise<PhaseEnding>, onError: (message: string) 
   return ending;
 }
 
+type AskKind = "discard" | "replace" | "undo";
+
 /** What the footer asks before something you wrote goes, and the button that does it. */
-const ASKS = {
-  discard: { note: "Discard this plan? What you wrote isn't saved.", yes: "Discard" },
-  replace: { note: "Replace this plan? Claude's draft takes its place.", yes: "Replace it" },
-  undo: { note: "Undo the change? What you wrote since goes too.", yes: "Undo it" },
-};
+function askFor(kind: AskKind, who: string): { note: string; yes: string } {
+  return {
+    discard: { note: "Discard this plan? What you wrote isn't saved.", yes: "Discard" },
+    replace: { note: `Replace this plan? ${who}'s draft takes its place.`, yes: "Replace it" },
+    undo: { note: "Undo the change? What you wrote since goes too.", yes: "Undo it" },
+  }[kind];
+}
 
 /** The footer's note and buttons; or, before something you wrote goes, whether it may. */
 function Foot(props: {
-  asking: keyof typeof ASKS | null;
-  yes: (to: keyof typeof ASKS) => void;
+  asking: AskKind | null;
+  who: string;
+  yes: (to: AskKind) => void;
   keep: () => void;
   note: string | null;
   cancel: (() => void) | null;
   children: ReactNode;
 }) {
-  const { asking, cancel } = props;
-  if (asking)
+  const { asking, who, cancel } = props;
+  if (asking) {
+    const asked = askFor(asking, who);
     return (
       // Its own footer, not the other's buttons with new words, so Keep writing is new and takes the focus.
       <footer key="asking" className="kd-handoff-foot">
         <p className="kd-sheet-note" role="alert">
-          {ASKS[asking].note}
+          {asked.note}
         </p>
         <Button variant="quiet" onClick={() => props.yes(asking)}>
-          {ASKS[asking].yes}
+          {asked.yes}
         </Button>
         <Button variant="primary" kbd="Esc" autoFocus onClick={props.keep}>
           Keep writing
         </Button>
       </footer>
     );
+  }
   return (
     <footer className="kd-handoff-foot">
       <p className="kd-sheet-note" role="status">
@@ -121,11 +132,11 @@ function keyOf(e: KeyboardEvent, mac: boolean): "save" | "start" | "phase" | "no
   return enter ? "start" : "none";
 }
 
-/** What the sheet says under its name, on the goal step, of Claude's plan and of your own. */
-const aboutText = (folder: string, of: "goal" | "drafted" | "own", git: boolean) =>
+/** What the sheet says under its name, on the goal step, of the assistant's plan and of your own. */
+const aboutText = (folder: string, of: "goal" | "drafted" | "own", git: boolean, who: string) =>
   ({
-    goal: `Claude reads ${folder} and splits the work into phases, one session each.`,
-    drafted: `Claude read ${folder} and drafted this. Edit anything; nothing runs until you start it.`,
+    goal: `${who} reads ${folder} and splits the work into phases, one session each.`,
+    drafted: `${who} read ${folder} and drafted this. Edit anything; nothing runs until you start it.`,
     own: `In ${folder}. Each phase runs in its own session${git ? ", and a handoff joins them" : ""}.`,
   })[of];
 
@@ -180,6 +191,7 @@ function Side(
     busy,
     ...starts
   } = props;
+  const who = providerName(starts.provider);
   return (
     <aside className="kd-handoff-side" aria-label="How the plan runs">
       {goal && (
@@ -194,13 +206,13 @@ function Side(
       <CommitChoice value={commitEachPhase} disabled={busy} set={setCommitEachPhase} />
       <section className="kd-handoff-next">
         <h3 className="kd-handoff-caps">When a phase is done</h3>
-        {ending && <p className="kd-sheet-note">{endText(ending, starts.folder)}</p>}
+        {ending && <p className="kd-sheet-note">{endText(ending, starts.folder, who)}</p>}
       </section>
     </aside>
   );
 }
 
-/** The plan to edit, with its file over it and the line to tell Claude what it is for under it. */
+/** The plan to edit, with its file over it and the line to tell the assistant what it is for under it. */
 function EditStep(props: {
   editing: PlanEditing;
   mac: boolean;
@@ -210,10 +222,11 @@ function EditStep(props: {
   drafting: Drafting;
   changing: Changing;
   readOnly: boolean;
+  who: string;
   onDraft: () => void;
   onUndo: () => void;
 }) {
-  const { editing, error, drafting, changing, readOnly } = props;
+  const { editing, error, drafting, changing, readOnly, who } = props;
   const { running, change } = changing;
   const { draft } = editing;
   return (
@@ -248,8 +261,8 @@ function EditStep(props: {
         setWords={drafting.setWords}
         disabled={readOnly}
         {...(drafting.drafted
-          ? { label: "Ask Claude to change it, such as “split phase 2”", act: "Change it", onAsk: changing.start }
-          : { label: "Or tell Claude what the plan is for", act: "Draft it", onAsk: props.onDraft })}
+          ? { label: `Ask ${who} to change it, such as “split phase 2”`, act: "Change it", onAsk: changing.start }
+          : { label: `Or tell ${who} what the plan is for`, act: "Draft it", onAsk: props.onDraft })}
       />
     </>
   );
@@ -292,6 +305,8 @@ const placeOf = (from: FromSession | null, picked: RunPlace): RunPlace => (from?
 export function NewPlanSheet(props: {
   mac: boolean;
   folder: string;
+  /** The provider that drafts and runs the plan; absent defaults to Claude. */
+  provider?: ProviderId | undefined;
   /** The session it was opened from, and where the phase was to run there; null from home. */
   from: (FromSession & { where: RunPlace }) | null;
   /** The model and mode picked on home, which phase 1 starts with until others are picked here. */
@@ -301,9 +316,9 @@ export function NewPlanSheet(props: {
   /** The model a session starts on without a pick, in words; null while unknown. */
   defaultModel: string | null;
   ending: () => Promise<PhaseEnding>;
-  /** Has Claude draft a plan from a goal; null when it was stopped. */
+  /** Has the assistant draft a plan from a goal; null when it was stopped. */
   draftFrom: (goal: string) => Promise<PlanDraft | null>;
-  /** Has Claude change the plan as asked; null when it was stopped. */
+  /** Has the assistant change the plan as asked; null when it was stopped. */
   change: (draft: PlanDraft, asked: string) => Promise<PlanChange | null>;
   /** Stops the draft or the change. */
   cancelDraft: () => void;
@@ -317,18 +332,26 @@ export function NewPlanSheet(props: {
   start: (file: string, next: Next, where: RunPlace, commitEachPhase: boolean, worktree?: boolean) => Promise<void>;
   onClose: () => void;
 }) {
-  const { mac, folder, from, onClose } = props;
+  const { mac, folder, provider, from, onClose } = props;
+  const who = providerName(provider);
   const editing = usePlanEditing(blankPlan);
   const { draft } = editing;
   const main = useRef<HTMLDivElement>(null);
-  const drafting = useDrafting({ editing, main, goal: props.goal, ask: props.draftFrom, cancel: props.cancelDraft });
+  const drafting = useDrafting({
+    editing,
+    main,
+    goal: props.goal,
+    ask: props.draftFrom,
+    cancel: props.cancelDraft,
+    provider,
+  });
   const { step, goal, words, drafted, failure } = drafting;
   const [next, setNext] = useState(props.picks);
   const [picked, setPicked] = useState<RunPlace>(from?.where ?? "new");
   const [worktree, setWorktree] = useState(props.initialWorktree ?? false);
   const [commitEachPhase, setCommitEachPhase] = useState(true);
   const where = placeOf(from, picked);
-  const [asking, setAsking] = useState<keyof typeof ASKS | null>(null);
+  const [asking, setAsking] = useState<AskKind | null>(null);
   const gitRef = useRef(false);
   const { file, saved, busy, error, setError, save, start } = useSaving({
     ...{ draft, main, next, save: props.save, onSaved: props.onSaved, onClose },
@@ -339,6 +362,7 @@ export function NewPlanSheet(props: {
   });
   const changing = useChanging({
     ...{ editing, words, setWords: drafting.setWords, setError, ask: props.change, cancel: props.cancelDraft },
+    provider,
   });
   const locked = busy !== null || changing.running;
   const ending = useEnding(props.ending, setError);
@@ -350,7 +374,7 @@ export function NewPlanSheet(props: {
     setAsking(null);
     if (step === "edit") editing.refocus();
   };
-  const yes = (to: keyof typeof ASKS) => {
+  const yes = (to: AskKind) => {
     setAsking(null);
     ({ discard: onClose, replace: drafting.start, undo: changing.undo })[to]();
   };
@@ -385,7 +409,7 @@ export function NewPlanSheet(props: {
           <div className="kd-handoff-heading">
             <h2 className="kd-handoff-title">New plan</h2>
             <p className="kd-sheet-note">
-              {aboutText(folder, step === "edit" ? (drafted ? "drafted" : "own") : "goal", git)}
+              {aboutText(folder, step === "edit" ? (drafted ? "drafted" : "own") : "goal", git, who)}
             </p>
           </div>
           <Button variant="quiet" kbd="Esc" onClick={close}>
@@ -396,7 +420,7 @@ export function NewPlanSheet(props: {
           <div className="kd-handoff-main" ref={main} tabIndex={-1}>
             {step === "edit" ? (
               <EditStep
-                {...{ editing, mac, git, file, error, drafting, changing }}
+                {...{ editing, mac, git, file, error, drafting, changing, who }}
                 readOnly={locked || asking !== null}
                 onDraft={() => (written(draft) ? setAsking("replace") : drafting.start())}
                 onUndo={() => (changing.edited ? setAsking("undo") : changing.undo())}
@@ -408,6 +432,7 @@ export function NewPlanSheet(props: {
                 drafting={step === "drafting"}
                 failure={failure}
                 asking={asking !== null}
+                provider={provider}
               />
             )}
           </div>
@@ -425,6 +450,7 @@ export function NewPlanSheet(props: {
               busy={busy !== null}
               next={next}
               defaultModel={props.defaultModel}
+              provider={provider}
               folder={folder}
               set={setNext}
             />
@@ -432,6 +458,7 @@ export function NewPlanSheet(props: {
         </div>
         <Foot
           asking={asking}
+          who={who}
           yes={yes}
           keep={keep}
           note={

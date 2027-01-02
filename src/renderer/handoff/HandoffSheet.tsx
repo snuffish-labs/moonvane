@@ -3,7 +3,7 @@
 // the next session from the handoff with the model and mode picked under Next session.
 
 import type { HandoffChecks, HandoffOutline } from "@moonvane/core";
-import type { PermissionMode } from "@moonvane/core/protocol";
+import type { PermissionMode, ProviderId } from "@moonvane/core/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { WrittenHandoff } from "../../main/plans/handoffs.js";
@@ -12,18 +12,19 @@ import { isKey, useKeys } from "../bound-keys.js";
 import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { modKey, windowKey } from "../keys.js";
+import { providerName } from "../parts/provider-badge.js";
 import type { News } from "../window/messages.js";
 import { type Draft, draftOf, Outline, outlineOfDraft } from "./Outline.js";
 import { type Next, StartsWith } from "./StartsWith.js";
 import { Working } from "./Working.js";
 
-/** The working line while Claude writes: the working spinner, as a running turn in the chat has it, and the time so far. */
-function Writing() {
+/** The working line while the assistant writes: the working spinner, as a running turn in the chat has it, and the time so far. */
+function Writing({ who }: { who: string }) {
   return (
     <>
       <Working>Writing the handoff…</Working>
       <p className="kd-sheet-note">
-        Claude is writing it from a copy of this session, which stays as it was. This takes a minute or two.
+        {who} is writing it from a copy of this session, which stays as it was. This takes a minute or two.
       </p>
     </>
   );
@@ -52,9 +53,18 @@ function pullRow(pull: HandoffChecks["pull"]): [string, string][] {
   return [["Pull request", pull === "none" ? "none open" : `${pull.number} · open`]];
 }
 
-function Checks({ handoff, children }: { handoff: WrittenHandoff; children: ReactNode }) {
+function Checks({
+  handoff,
+  provider,
+  children,
+}: {
+  handoff: WrittenHandoff;
+  provider?: ProviderId | undefined;
+  children: ReactNode;
+}) {
   const c = handoff.checks;
   const inPlan = handoff.from !== null;
+  const instructions = provider === "antigravity" ? "Project instructions" : "CLAUDE.md";
   const rows: [string, string][] = [
     ["Branch", c.branch ?? "none"],
     ["Last commit", c.commit ?? "none"],
@@ -81,8 +91,8 @@ function Checks({ handoff, children }: { handoff: WrittenHandoff; children: Reac
       </dl>
       <p className="kd-sheet-note">
         {inPlan
-          ? "CLAUDE.md, your settings and plan.md load in every session anyway, so the handoff leaves them out."
-          : "CLAUDE.md and your settings load in every session anyway, so the handoff leaves them out."}
+          ? `${instructions}, your settings and plan.md load in every session anyway, so the handoff leaves them out.`
+          : `${instructions} and your settings load in every session anyway, so the handoff leaves them out.`}
       </p>
       {children}
     </aside>
@@ -130,7 +140,7 @@ function Foot(props: {
 
 /**
  * Mounted while open. `pending` is the handoff main is writing; `retry` asks for it again after a failure. Cancel (Esc)
- * keeps the file as Claude wrote it; Save only (⌘S) writes the edits over it and closes; Start (⌘↵) saves them, starts
+ * keeps the file as written; Save only (⌘S) writes the edits over it and closes; Start (⌘↵) saves them, starts
  * the next session from the file and hands `onStarted` its id and first message, as home does.
  * `readOnly` shows a handoff a session started from, opened from its banner: the sections to read, and Close.
  */
@@ -138,6 +148,7 @@ export function HandoffSheet(props: {
   mac: boolean;
   pending: Promise<WrittenHandoff>;
   readOnly: boolean;
+  provider?: ProviderId | undefined;
   retry: () => void;
   save: (file: string, outline: HandoffOutline) => Promise<WrittenHandoff>;
   /** Says where the edits went, once they are saved. */
@@ -150,7 +161,9 @@ export function HandoffSheet(props: {
   onStarted: (id: string, message: string) => void;
   onClose: () => void;
 }) {
-  const { mac, pending, readOnly, retry, save, onSaved, defaultModel, begins, start, onStarted, onClose } = props;
+  const { mac, pending, readOnly, provider, retry, save, onSaved, defaultModel, begins, start, onStarted, onClose } =
+    props;
+  const who = providerName(provider);
   const [handoff, setHandoff] = useState<WrittenHandoff | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -169,12 +182,12 @@ export function HandoffSheet(props: {
       },
       (err: unknown) =>
         !gone &&
-        setError(`${readOnly ? "Couldn't read the handoff" : "Claude couldn't write the handoff"}: ${errorText(err)}`),
+        setError(`${readOnly ? "Couldn't read the handoff" : `${who} couldn't write the handoff`}: ${errorText(err)}`),
     );
     return () => {
       gone = true;
     };
-  }, [pending, readOnly]);
+  }, [pending, readOnly, who]);
   const saveOnly = () => {
     if (!handoff || !draft || saving || starting || readOnly) return;
     setSaving(true);
@@ -230,7 +243,7 @@ export function HandoffSheet(props: {
             <p className="kd-sheet-note">
               {readOnly
                 ? "This session read it as its first message."
-                : "Claude wrote this from this session. Edit anything; the new session reads it as its first message."}
+                : `${who} wrote this from this session. Edit anything; the new session reads it as its first message.`}
             </p>
           </div>
           <Button variant="quiet" kbd="Esc" onClick={onClose}>
@@ -248,7 +261,7 @@ export function HandoffSheet(props: {
                 <Outline draft={draft} inPlan={handoff.from !== null} onChange={readOnly ? undefined : setDraft} />
               </>
             ) : (
-              !error && (readOnly ? <p className="kd-sheet-note">Reading the handoff…</p> : <Writing />)
+              !error && (readOnly ? <p className="kd-sheet-note">Reading the handoff…</p> : <Writing who={who} />)
             )}
             {error && (
               <p className="kd-sheet-note kd-sheet-error" role="alert">
@@ -257,12 +270,13 @@ export function HandoffSheet(props: {
             )}
           </div>
           {handoff && draft && (
-            <Checks handoff={handoff}>
+            <Checks handoff={handoff} provider={provider}>
               {!readOnly && (
                 <StartsWith
                   title="Next session"
                   next={next}
                   defaultModel={defaultModel}
+                  provider={provider}
                   folder="Same folder"
                   set={setNext}
                 >

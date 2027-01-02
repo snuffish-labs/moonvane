@@ -17,10 +17,13 @@ export function LimitBanner({
   usages,
   now,
   rateLimits = true,
+  scopeProvider = false,
 }: {
   usages: readonly UsageInfo[];
   now: number;
   rateLimits?: boolean;
+  /** True when another provider is active or default, so the banner clarifies that only Claude sessions pause. */
+  scopeProvider?: boolean;
 }) {
   if (!rateLimits) return null;
   const hit = limitReached(usages, now);
@@ -29,8 +32,8 @@ export function LimitBanner({
     hit.resetsAt === null ? "until it resets" : `until ${clock(hit.resetsAt, now)} (${resetsIn(hit.resetsAt, now)})`;
   return (
     <p className="kd-limit-banner" role="status">
-      <strong>You've reached your {hit.name}.</strong> Sessions pause {until}. Reading, reviewing and answering still
-      work.
+      <strong>You've reached your {scopeProvider ? `Claude ${hit.name}` : hit.name}.</strong>{" "}
+      {scopeProvider ? "Claude sessions" : "Sessions"} pause {until}. Reading, reviewing and answering still work.
     </p>
   );
 }

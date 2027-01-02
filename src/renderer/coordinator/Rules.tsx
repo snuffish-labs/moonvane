@@ -1,6 +1,7 @@
 // A coordinator's Rules (plan CO7, board CO-rules): what it may decide without you and what it never may. The words and
 // the standing rules come from main, which holds the coordinator to them; only this page adds and removes a rule.
 
+import { CLAUDE_CAPABILITIES } from "@moonvane/core/protocol";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -24,7 +25,7 @@ import { useKeys } from "../bound-keys.js";
 import { useOwnModel } from "../chat/Proposal.js";
 import { clock, clockTime } from "../clock.js";
 import { errorText } from "../error-text.js";
-import { MODELS, MODES } from "../home/choices.js";
+import { ANTIGRAVITY_MODELS, MODELS, MODES } from "../home/choices.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { menuLabel } from "../session-menu/SessionMenu.js";
 import { Badge } from "../surface/Badge.js";
@@ -315,16 +316,18 @@ function Standing(props: {
 
 /** What it runs on and where, and how its sessions start. */
 function Itself({ coordinator }: { coordinator: SessionSnapshot }) {
-  const { info, settings, usage } = coordinator;
+  const { info, settings, usage, capabilities } = coordinator;
   const { mode = null, model = null } = info.coordinator ?? {};
-  const own = useOwnModel(model === null);
+  const isClaude = (info.provider ?? "claude") === "claude";
+  const own = useOwnModel(model === null && isClaude);
+  const allModels = [...MODELS, ...ANTIGRAVITY_MODELS];
   const startsOn =
-    model === null ? (own ?? "your default model") : (MODELS.find((m) => m.value === model)?.label ?? model);
+    model === null ? (own ?? "your default model") : (allModels.find((m) => m.value === model)?.label ?? model);
   return (
     <Card title="Coordinator">
       {settings && (
         <Row title="Model">
-          <Badge>{menuLabel(settings, usage.model, null)}</Badge>
+          <Badge>{menuLabel(settings, usage.model, null, capabilities)}</Badge>
         </Row>
       )}
       <Row title="Folders">
@@ -343,7 +346,7 @@ function Itself({ coordinator }: { coordinator: SessionSnapshot }) {
 }
 
 /** What MoonVane holds its sessions to. Settings changes it, so there is nothing to press here. */
-function Held({ limits }: { limits: Limits }) {
+function Held({ limits, rateLimits = true }: { limits: Limits; rateLimits?: boolean }) {
   const raised = shareNow(limits) !== limits.share;
   return (
     <Card title="Limits" note="held by MoonVane, not by the coordinator">
@@ -356,11 +359,13 @@ function Held({ limits }: { limits: Limits }) {
       <Row title="Dollars per day">
         <Badge>${limits.dollars}</Badge>
       </Row>
-      <Row title="No new sessions past this share of the 5-hour window">
-        <Badge>
-          {shareNow(limits)}%{raised && " today"}
-        </Badge>
-      </Row>
+      {rateLimits && (
+        <Row title="No new sessions past this share of the 5-hour window">
+          <Badge>
+            {shareNow(limits)}%{raised && " today"}
+          </Badge>
+        </Row>
+      )}
     </Card>
   );
 }
@@ -380,6 +385,7 @@ export function RulesPage(props: {
   const { coordinator, source, drafts, at, limits, now } = props;
   const { id } = coordinator.info;
   const { rules, unread } = useRules(source, id);
+  const rateLimits = (coordinator.capabilities ?? CLAUDE_CAPABILITIES).rateLimits;
   if (!rules && unread === null) return null;
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a tab's page takes focus, so the keys scroll it.
@@ -410,7 +416,7 @@ export function RulesPage(props: {
             <Row key={what} title={what} />
           ))}
         </Card>
-        {limits && <Held limits={limits} />}
+        {limits && <Held limits={limits} rateLimits={rateLimits} />}
         <Itself coordinator={coordinator} />
       </div>
     </div>
