@@ -418,21 +418,24 @@ describe("the Library", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "shop-web, 4" })).toBeTruthy());
   });
 
-  it("keeps the moved template picked when onChange refreshes before the action's own read finishes", async () => {
+  it("keeps the moved template picked when onChange fires before move resolves", async () => {
     const templates = bridgeWith();
-    const list = templates.list.bind(templates);
-    let calls = 0;
-    let finishSecondRead: (() => void) | undefined;
-    templates.list = () => {
-      calls += 1;
-      if (calls === 3) return new Promise((done) => void (finishSecondRead = () => void list().then(done)));
-      return list();
-    };
+    const move = templates.move.bind(templates);
+    let finishMove: (() => void) | undefined;
+    templates.move = (at, to) =>
+      new Promise<string>((resolve, reject) => {
+        // Trigger the mutation (and its synchronous onChange) before the invoke promise settles.
+        const moved = move(at, to);
+        finishMove = () => void moved.then(resolve, reject);
+      });
     await open(templates);
     fireEvent.click(within(panel()).getByRole("button", { name: "Move to Yours" }));
+    // Flush microtasks while move() has not settled yet: onChange must not render the new shelf with the old key.
+    await act(async () => {});
+    expect(screen.queryByRole("heading", { name: "Yours, in every project, 3" })).toBeNull();
+    await act(async () => finishMove?.());
     await waitFor(() => expect(screen.getByRole("heading", { name: "Yours, in every project, 3" })).toBeTruthy());
     expect(panel().textContent).toContain("Yours · late-orders-by-week.kdl");
-    await act(async () => finishSecondRead?.());
   });
 
   it("says why a change couldn't be made, and leaves the template", async () => {
