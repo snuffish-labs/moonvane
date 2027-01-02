@@ -127,6 +127,15 @@ export {
   surfaceActionMsgOf,
   surfaceReplyMsgOf,
 } from "./protocol.js";
+export { type AgyStatus, agyPath, checkAgyStatus } from "./providers/antigravity/env.js";
+export {
+  antigravityFolderSettings,
+  antigravityTrustFingerprint,
+} from "./providers/antigravity/folder-settings.js";
+export {
+  type AntigravityProviderDeps,
+  createAntigravityProvider,
+} from "./providers/antigravity/provider.js";
 export { type ClaudeProviderDeps, createClaudeProvider } from "./providers/claude.js";
 export type { ProviderLaunchConfig, ProviderSessionAgent, SessionProvider } from "./providers/provider.js";
 export { askHost, type Host, type HostProcess, WATCHDOG_GRACE_MS } from "./read-only/host-ask.js";

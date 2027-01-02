@@ -1,0 +1,340 @@
+// Antigravity (`agy acp`) SessionProvider implementation (plan MP5).
+// Drives `agy acp --process-per-session` over stdio JSON-RPC 2.0, exposes MoonVane's in-process tool groups via
+// `LocalMcpBridge`, injects system prompts via `_meta.antigravity.systemPrompt.append`, and bridges
+// `session/request_permission` through `CardBroker.decide` with send and read-only guards.
+
+import { randomUUID } from "node:crypto";
+import type { AgentEvents } from "../../agent/agent.js";
+import { suggestCommentToolGroup } from "../../agent/suggest-comment.js";
+import type { ToolGroup } from "../../feature.js";
+import { type LocalMcpBridge, startLocalMcpBridge } from "../../mcp/local-bridge.js";
+import { ANTIGRAVITY_CAPABILITIES, type ImageInput, type ModelOption, type PermissionMode } from "../../protocol.js";
+import type { SessionControl } from "../../session/hub-core.js";
+import { AcpClient } from "../acp/client.js";
+import type { AcpContentBlock, AcpPermissionRequest, AcpSessionResult, AcpSessionUpdate } from "../acp/protocol.js";
+import { AcpTurnTranslator } from "../acp/translate.js";
+import type { ProviderLaunchConfig, ProviderSessionAgent, SessionProvider } from "../provider.js";
+import { agyPath } from "./env.js";
+import { handleAcpPermission } from "./permissions.js";
+
+const AUTH_ERROR = /not logged in|unauthenticated|login required|auth(entication)?\s+(failed|required)|sign in/i;
+const CITE_LINES = "When you point at code, write its path from the working folder and its line, as in src/app.ts:12.";
+
+export type AntigravityProviderDeps = {
+  /** Overrides the `agy` executable path (used in tests or `MOONVANE_AGY`). */
+  command?: string;
+  /** Overrides the CLI arguments; defaults to `["acp", "--process-per-session"]`. */
+  args?: readonly string[];
+  env?: Record<string, string | undefined>;
+  /** Coordinator-started or scheduled session: remote sends must always go through CardBroker. */
+  asksToSend?: boolean;
+  /** Scheduled session with no user present when opening another app. */
+  scheduled?: boolean;
+};
+
+type QueuedTurn = {
+  text: string;
+  runId: string;
+  images: ImageInput[];
+};
+
+function modelsFromSession(res: AcpSessionResult): {
+  configId: string;
+  current: string | null;
+  options: ModelOption[];
+} {
+  const cfg = res.configOptions?.find((c) => c.category === "model" || c.id === "model");
+  if (cfg?.options && cfg.options.length > 0) {
+    return {
+      configId: cfg.id,
+      current: cfg.currentValue ?? null,
+      options: cfg.options.map((o) => ({
+        value: o.value,
+        displayName: o.name || o.value,
+        description: o.description ?? "",
+        resolvedModel: o.value,
+        efforts: [],
+      })),
+    };
+  }
+  const available = res.models?.availableModels ?? [];
+  return {
+    configId: "model",
+    current: res.models?.currentModelId ?? null,
+    options: available.map((m) => ({
+      value: m.modelId,
+      displayName: m.name || m.modelId,
+      description: m.description ?? "",
+      resolvedModel: m.modelId,
+      efforts: [],
+    })),
+  };
+}
+
+function buildPromptBlocks(text: string, images: readonly ImageInput[]): AcpContentBlock[] {
+  const blocks: AcpContentBlock[] = images.map((img) => ({
+    type: "image",
+    data: img.data,
+    mimeType: img.mimeType,
+  }));
+  if (text) blocks.push({ type: "text", text });
+  return blocks;
+}
+
+class AntigravityAgent implements ProviderSessionAgent {
+  sessionId: string | null = null;
+  isClosed = false;
+  mode: string | null = null;
+  readonly control: SessionControl;
+
+  private client: AcpClient | null = null;
+  private bridge: LocalMcpBridge | null = null;
+  private translator: AcpTurnTranslator;
+  private localGroups: readonly ToolGroup[];
+  private modelConfigId = "model";
+  private currentModel: string | null = null;
+  private availableModels: ModelOption[] = [];
+  private queue: QueuedTurn[] = [];
+  private running = false;
+  private closeAbort = new AbortController();
+
+  constructor(
+    private readonly deps: AntigravityProviderDeps,
+    private readonly config: ProviderLaunchConfig,
+    private readonly events: AgentEvents,
+  ) {
+    this.localGroups = config.readOnly ? [suggestCommentToolGroup(config.cwd)] : (config.feature?.toolGroups ?? []);
+    this.translator = new AcpTurnTranslator({
+      threadId: config.threadId,
+      onChunk: (chunk) => events.onChunk(chunk),
+      onMode: (next) => {
+        const before = this.mode;
+        this.mode = next;
+        events.onMode?.(next, before);
+      },
+      onCommands: (cmds) => events.onCommands?.(cmds),
+      onUsage: (u) => events.onUsage?.(u),
+    });
+    this.control = {
+      setModel: async (model) => this.applyModel(model),
+      setMode: async (mode) => this.applyMode(mode),
+      setEffort: async () => {
+        throw new Error("Effort levels are not supported by Antigravity.");
+      },
+      models: async () => this.availableModels,
+    };
+  }
+
+  async start(): Promise<void> {
+    try {
+      if (this.localGroups.length > 0) {
+        this.bridge = await startLocalMcpBridge(this.localGroups);
+      }
+      this.client = new AcpClient({
+        command: this.deps.command ?? agyPath(),
+        args: this.deps.args ?? ["acp", "--process-per-session"],
+        cwd: this.config.cwd,
+        env: this.deps.env ?? process.env,
+        onNotification: (method, params) => this.handleNotification(method, params),
+        onRequest: (method, params) => this.handleRequest(method, params),
+        onExit: (err) => this.handleProcessExit(err),
+      });
+
+      await this.client.initialize({
+        protocolVersion: 1,
+        clientInfo: { name: "moonvane", version: "0.1.0" },
+        clientCapabilities: {},
+      });
+
+      const session = await this.openSession(this.client);
+      await this.applyInitialSessionState(session);
+      this.events.onReady(session.sessionId);
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      this.close();
+      if (AUTH_ERROR.test(error.message)) this.events.onAuthFailed(error);
+      throw error;
+    }
+  }
+
+  private async applyInitialSessionState(session: AcpSessionResult): Promise<void> {
+    this.sessionId = session.sessionId;
+    const models = modelsFromSession(session);
+    this.modelConfigId = models.configId;
+    this.currentModel = models.current;
+    this.availableModels = models.options;
+    this.mode = session.modes?.currentModeId ?? "default";
+
+    const initialMode = this.effectiveMode(this.config.permissionMode ?? null);
+    if (initialMode && initialMode !== this.mode) {
+      await this.applyMode(initialMode).catch(() => undefined);
+    }
+    if (this.config.model && this.config.model !== this.currentModel) {
+      await this.applyModel(this.config.model).catch(() => undefined);
+    }
+    if (this.currentModel) this.events.onUsage?.({ fields: { model: this.currentModel } });
+    this.events.onMode?.(this.mode ?? "default", null);
+  }
+
+  send(text: string, runId: string = randomUUID(), images: ImageInput[] = []): void {
+    if (this.isClosed) throw new Error("Antigravity session has stopped.");
+    this.queue.push({ text, runId, images });
+    if (!this.running) void this.drain();
+  }
+
+  async interrupt(): Promise<void> {
+    if (!this.client || !this.sessionId) return;
+    this.client.cancel(this.sessionId);
+  }
+
+  close(): void {
+    if (this.isClosed) return;
+    this.isClosed = true;
+    this.closeAbort.abort();
+    this.queue.length = 0;
+    this.client?.close();
+    this.client = null;
+    const bridge = this.bridge;
+    this.bridge = null;
+    if (bridge) void bridge.close().catch(() => undefined);
+  }
+
+  private async openSession(client: AcpClient): Promise<AcpSessionResult> {
+    const mcpServers = this.bridge?.mcpServers() ?? [];
+    const append = this.config.readOnly ? CITE_LINES : this.config.feature?.prompt;
+    const _meta = append ? { antigravity: { systemPrompt: { append } } } : undefined;
+    const base = { cwd: this.config.cwd, mcpServers, ...(_meta ? { _meta } : {}) };
+
+    const target = this.config.resume ?? (this.config.forkOf ? { id: this.config.forkOf, fork: true } : null);
+    if (!target) return client.newSession(base);
+    if (target.fork) return client.forkSession({ ...base, sessionId: target.id });
+    try {
+      return await client.resumeSession({ ...base, sessionId: target.id });
+    } catch {
+      return client.loadSession({ ...base, sessionId: target.id });
+    }
+  }
+
+  private effectiveMode(requested: PermissionMode | null): PermissionMode | null {
+    // Coordinator-started, scheduled, and read-only sessions keep ACP in ask (`default`) mode so every send or write
+    // passes through `session/request_permission` and MoonVane's CardBroker / read-only guard.
+    if (this.config.readOnly || this.deps.asksToSend) {
+      return requested === "plan" ? "plan" : "default";
+    }
+    return requested;
+  }
+
+  private async applyMode(mode: PermissionMode): Promise<string> {
+    if (!this.client || !this.sessionId) throw new Error("Antigravity session is not running.");
+    const next = this.effectiveMode(mode) ?? "default";
+    await this.client.setMode(this.sessionId, next);
+    const before = this.mode;
+    this.mode = next;
+    this.events.onMode?.(next, before);
+    return next;
+  }
+
+  private async applyModel(model: string | null): Promise<void> {
+    if (!this.client || !this.sessionId) throw new Error("Antigravity session is not running.");
+    if (!model) return;
+    await this.client.setConfigOption(this.sessionId, this.modelConfigId, model);
+    this.currentModel = model;
+    this.events.onUsage?.({ fields: { model } });
+  }
+
+  private async drain(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      while (!this.isClosed) {
+        const next = this.queue.shift();
+        if (!next) break;
+        await this.runTurn(next);
+      }
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async runTurn(turn: QueuedTurn): Promise<void> {
+    if (!this.client || !this.sessionId) return;
+    this.events.onBusy(true);
+    this.translator.start(turn.runId, this.currentModel ?? "");
+    try {
+      const injected = await this.beforeTurnContext();
+      const text = injected ? `${injected}\n\n${turn.text}` : turn.text;
+      const res = await this.client.prompt({
+        sessionId: this.sessionId,
+        prompt: buildPromptBlocks(text, turn.images),
+      });
+      if (this.currentModel) this.events.onAnsweredBy?.(this.currentModel);
+      this.translator.finish(res.stopReason);
+      this.events.onAnswered?.();
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      if (AUTH_ERROR.test(error.message)) this.events.onAuthFailed(error);
+      this.events.onFailed?.(error.message, 1);
+      this.translator.fail(error.message);
+    } finally {
+      this.events.onBusy(false);
+    }
+  }
+
+  private async beforeTurnContext(): Promise<string> {
+    const hooks = this.config.feature?.beforeTurn;
+    if (!hooks || hooks.length === 0) return "";
+    const parts: string[] = [];
+    for (const hook of hooks) {
+      const text = await hook();
+      if (text) parts.push(text);
+    }
+    return parts.join("\n\n");
+  }
+
+  private handleNotification(method: string, params: Record<string, unknown>): void {
+    if (method !== "session/update") return;
+    const update = params.update as AcpSessionUpdate | undefined;
+    if (update && typeof update.sessionUpdate === "string") {
+      this.translator.onUpdate(update);
+    }
+  }
+
+  private async handleRequest(method: string, params: Record<string, unknown>): Promise<unknown> {
+    if (method !== "session/request_permission") {
+      throw Object.assign(new Error(`Unsupported ACP client request: ${method}`), { rpcCode: -32601 });
+    }
+    return handleAcpPermission(
+      params as unknown as AcpPermissionRequest,
+      {
+        cards: this.config.cards,
+        localGroups: this.localGroups,
+        asksToSend: this.deps.asksToSend === true,
+        scheduled: this.deps.scheduled === true,
+        readOnly: this.config.readOnly,
+      },
+      this.closeAbort.signal,
+    );
+  }
+
+  private handleProcessExit(err?: Error): void {
+    if (this.translator.active) {
+      this.translator.fail(err?.message ?? "Antigravity process exited.", "agent_stopped");
+      this.events.onBusy(false);
+    }
+    this.isClosed = true;
+    this.closeAbort.abort();
+    const bridge = this.bridge;
+    this.bridge = null;
+    if (bridge) void bridge.close().catch(() => undefined);
+    this.events.onExit(err);
+  }
+}
+
+/** Creates a `SessionProvider` backed by `agy acp --process-per-session`. */
+export function createAntigravityProvider(deps: AntigravityProviderDeps = {}): SessionProvider {
+  return {
+    id: "antigravity",
+    capabilities: ANTIGRAVITY_CAPABILITIES,
+    createAgent: (config, events) => new AntigravityAgent(deps, config, events),
+  };
+}
