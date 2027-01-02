@@ -1,3 +1,4 @@
+import type { ProviderId } from "@moonvane/core/protocol";
 import { type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import type { Group } from "../../shared/workspaces.js";
 import { Button } from "../../ui/components/Button.js";
@@ -17,6 +18,7 @@ import {
 } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { isKey, useKeys } from "../bound-keys.js";
+import { ProviderBadge, providerOf } from "../parts/provider-badge.js";
 import type { SessionDrag } from "./drag.js";
 import { fold, isShown, useFolded } from "./folded.js";
 import type { Words as RailWords } from "./rail-words.js";
@@ -47,12 +49,27 @@ export function summaryOf(sessions: readonly SessionEntry[]): string {
   return parts.length > 0 ? parts.join(" · ") : "Idle";
 }
 
+/** Shows a non-default provider pill ONLY when 2+ providers are running simultaneously (MP9, Direction E). */
+function providerBadgeOf(
+  session: SessionEntry,
+  mixedProviders: boolean | undefined,
+  defaultProvider: ProviderId | undefined,
+): ReactNode {
+  if (!mixedProviders) return undefined;
+  const provider = providerOf(session.provider);
+  return provider !== (defaultProvider ?? "claude") ? <ProviderBadge provider={provider} /> : undefined;
+}
+
 interface WorkspaceRowProps {
   row: WorkspaceEntry;
   selected: string | null;
   /** On the rail, the word under each session's ring; null beside a full sidebar's names. */
   words: RailWords | null;
   kbd?: string;
+  /** True only when 2+ distinct providers are open across the sidebar. */
+  mixedProviders?: boolean | undefined;
+  /** The user's default provider from Settings; rows matching it never show a pill. */
+  defaultProvider?: ProviderId | undefined;
   /** Settings › Vim's Vim keys: with them on, l and h step in and out as → and ← always do. */
   vimKeys: boolean;
   /** macOS: the menu's keys are ⌘'s, Ctrl's elsewhere. */
@@ -229,10 +246,11 @@ function PlainRow({
   under,
   ...p
 }: PlainRowProps) {
-  const { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace } = p;
+  const { selected, words, mixedProviders, defaultProvider, vimKeys, mac, actions, onSelect, drag, onPlace } = p;
   const own = fold && !listed ? fold : undefined;
   // Folded, the first row stands for all of them.
   const current = isShown(session, selected) || own?.holds === true;
+  const badge = providerBadgeOf(session, mixedProviders, defaultProvider);
   const onKeyDown = (e: KeyboardEvent) =>
     nudges(nudge, e) || (fold && walks(fold, e, vimKeys)) || diffs(session, e, p) || places(session.id, e, p);
   if (thin !== undefined) {
@@ -253,6 +271,7 @@ function PlainRow({
             state: ring,
             status,
             age,
+            badge,
             checked,
             clashes,
             under,
@@ -288,6 +307,7 @@ function PlainRow({
         status={session.status}
         age={session.age}
         steps={session.steps}
+        badge={badge}
         path={whereOf(session)}
         folder={session.folder}
         checked={session.checked}
@@ -420,7 +440,17 @@ function CloudRow(
 }
 
 /** A row's two-line words beside its ring or map: the focused session's name, the row's tag, a summary and a path. */
-function Words({ row, tag }: { row: WorkspaceEntry; tag: string }) {
+function Words({
+  row,
+  tag,
+  mixedProviders,
+  defaultProvider,
+}: {
+  row: WorkspaceEntry;
+  tag: string;
+  mixedProviders: boolean | undefined;
+  defaultProvider: ProviderId | undefined;
+}) {
   const more = topsOf(row.sessions).length - 1;
   return (
     <span className="kd-workspace-words">
@@ -432,6 +462,7 @@ function Words({ row, tag }: { row: WorkspaceEntry; tag: string }) {
       </span>
       <span className="kd-session-status">
         <span>{summaryOf(row.sessions)}</span>
+        {providerBadgeOf(row.focus, mixedProviders, defaultProvider)}
         {whereOf(row.focus) === "" && <WorkLeftMarks workLeft={row.focus.workLeft} />}
       </span>
       <PathLine
@@ -478,6 +509,8 @@ export function WorkspaceRow({
   selected,
   words,
   kbd,
+  mixedProviders,
+  defaultProvider,
   vimKeys,
   mac,
   actions,
@@ -495,7 +528,20 @@ export function WorkspaceRow({
   const only = row.sessions.length === 1 ? row.sessions[0] : undefined;
   const place = placeOf(row, drag, lands);
   const groups: RowGroups = { list, its: list.find((g) => g.id === row.group)?.id };
-  const plain = { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace, pinned, groups };
+  const plain = {
+    selected,
+    words,
+    mixedProviders,
+    defaultProvider,
+    vimKeys,
+    mac,
+    actions,
+    onSelect,
+    drag,
+    onPlace,
+    pinned,
+    groups,
+  };
   if (only?.cloud) return <CloudRow session={only} {...{ selected, words, vimKeys, mac, actions, onSelect, kbd }} />;
   if (only && row.under) return <PlainRow session={only} {...plain} kbd={kbd} listed called={row.under.name} />;
   if (only) return <PlainRow session={only} {...plain} kbd={kbd} moves={row.id} nudge={nudge} place={place} />;
@@ -572,7 +618,12 @@ export function WorkspaceRow({
         onFocus={() => setWithin(true)}
         onBlur={left}
       >
-        <Words row={row} tag={split ? `${row.panes.length} panes` : `group · ${tops.length}`} />
+        <Words
+          row={row}
+          tag={split ? `${row.panes.length} panes` : `group · ${tops.length}`}
+          mixedProviders={mixedProviders}
+          defaultProvider={defaultProvider}
+        />
         <span className="kd-workspace-end">
           {kbd && <Kbd keys={kbd} />}
           {!split && !its && (
@@ -621,6 +672,7 @@ export function WorkspaceRow({
               status={s.status}
               age={s.age}
               steps={s.steps}
+              badge={providerBadgeOf(s, mixedProviders, defaultProvider)}
               pull={s.pull}
               own={s.own}
               server={s.server !== undefined}

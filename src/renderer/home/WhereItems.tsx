@@ -74,6 +74,8 @@ function WayItems(props: {
   cloud: string;
   /** Whether a cloud session can start from the folder, and why not; undefined until that is read. */
   start: CloudStart | undefined;
+  /** Whether the picked provider supports Run in cloud (claude.ai). */
+  cloudSupported?: boolean;
   /** Whether a session on your server can start from the folder, and why not; undefined while you have none. */
   there: ServerStart | undefined;
   mac: boolean;
@@ -82,7 +84,19 @@ function WayItems(props: {
   onPick: (where: Place) => void;
   onPhases: () => void;
 }) {
-  const { folder, where, coordinator, coordinates, noWorktree, cloud, start, there, onPick, onPhases } = props;
+  const {
+    folder,
+    where,
+    coordinator,
+    coordinates,
+    noWorktree,
+    cloud,
+    start,
+    cloudSupported = true,
+    there,
+    onPick,
+    onPhases,
+  } = props;
   const { mac, serverDoes } = props;
   return (
     <>
@@ -128,7 +142,7 @@ function WayItems(props: {
         <Kbd keys="3" />
       </MenuItem>
       {there && <ServerItem {...{ where, there, serverDoes, mac, onPick }} />}
-      <CloudItem {...{ where, start, cloud, onPick }} keys={there ? "5" : "4"} />
+      {cloudSupported && <CloudItem {...{ where, start, cloud, onPick }} keys={there ? "5" : "4"} />}
       <MenuSeparator className="kd-ctx-rule" />
       <MenuItem className="kd-ctx-item" value="phases" label="Run as phases" closeOnSelect={false} onSelect={onPhases}>
         <Way name="Run as phases…" says="one session per phase of a plan" />

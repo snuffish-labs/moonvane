@@ -81,6 +81,7 @@ import type {
   Kind,
   Noted,
   PermissionMode,
+  ProviderId,
   RecentFolder,
   SessionMatch,
   SessionPreview,
@@ -480,6 +481,22 @@ export type Project = RecentFolder & {
  * those it takes. `forced` is the one `CLAUDE_CODE_EFFORT_LEVEL` puts over it, if set.
  */
 export type DefaultEffort = { model: string; level: string | null; levels: EffortLevel[]; forced?: string };
+/** Availability and sign-in status of an AI session provider (Claude Code, Antigravity). */
+export type ProviderStatus = {
+  id: ProviderId;
+  name: string;
+  installed: boolean;
+  signedIn: boolean;
+  version?: string;
+  error?: string;
+};
+
+/** Provider installation and sign-in status checks for Settings › Accounts, Guided start and New session. */
+export type ProvidersBridge = {
+  /** Checks each known AI provider's CLI availability and sign-in status. */
+  status(): Promise<ProviderStatus[]>;
+};
+
 export type SettingKey =
   | "theme"
   | "textSize"
@@ -495,6 +512,7 @@ export type SettingKey =
   | "openAt"
   | "dockBounce"
   | "launchAtLogin"
+  | "defaultProvider"
   | Switch
   | "model"
   | "effort"
@@ -1040,7 +1058,10 @@ export type MoonVaneBridge = {
     worktree?: string,
     folders?: string[],
     worktreeBase?: WorktreeBase,
+    provider?: ProviderId,
   ): Promise<string>;
+  /** Availability and sign-in status of AI session providers (Claude Code, Antigravity). */
+  providers: ProvidersBridge;
   /** Claude Code started for the session you are about to start, which `start` then takes over (decision 2711). */
   earlyStart: {
     /** Has one start for this session, or sets on the running one what changed; null ends it. */

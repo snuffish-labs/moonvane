@@ -226,6 +226,7 @@ import { ClaudeServers } from "./settings/claude-servers.js";
 import { ClaudeAccountStore, claudeTokenFile } from "./settings/claude-token.js";
 import { installOf, keptModels } from "./settings/kept-models.js";
 import { MainSettings } from "./settings/main-settings.js";
+import { providersStatus } from "./settings/provider-status.js";
 import { runClaude } from "./settings/run-claude.js";
 import { byKeychain } from "./settings/sealed-file.js";
 import { serveServers } from "./settings/serve-servers.js";
@@ -355,6 +356,7 @@ const SETUP_WELCOME = "setup:welcome";
 const SETUP_DONE = "setup:done";
 const SETUP_TOOLS = "setup:tools";
 const SETUP_SIGN_IN = "setup:sign-in";
+const PROVIDERS_STATUS = "providers:status";
 const TOUR_MARKS = "tour:marks";
 const TOUR_CHANGED = "tour:marks-changed";
 const TOUR_TRIED = "tour:tried";
@@ -1567,8 +1569,13 @@ function forkHost(path: string, name: string, cwd: string): HostProcess {
     stderr: child.stderr,
     postMessage(msg: unknown) {
       // Without a sign-in no request goes out, but the host still has to stop.
-      if (msg === STOP || typeof msg !== "object" || msg === null) child.postMessage(msg);
-      else child.postMessage({ ...msg, signIn: signIn() });
+      if (msg === STOP || typeof msg !== "object" || msg === null) {
+        child.postMessage(msg);
+        return;
+      }
+      const given = "provider" in msg ? (msg as { provider?: unknown }).provider : undefined;
+      const provider = given ?? settingsStore.current.defaultProvider;
+      child.postMessage(provider === "antigravity" ? { ...msg, provider } : { ...msg, provider, signIn: signIn() });
     },
     once: (event, fn) => child.once(event as never, fn as never),
     kill: () => child.kill(),
@@ -3063,6 +3070,7 @@ app.whenReady().then(async () => {
         rememberItemFolder: (item, folder) => settingsStore.rememberItemFolder(item, folder),
         startsInWorktree: (folder) => settingsStore.startsInWorktree(folder),
         checkoutOf: checkoutIn,
+        defaultProvider: () => settingsStore.current.defaultProvider,
       },
       sessionHostPath,
       home: app.getPath("home"),
@@ -3214,6 +3222,7 @@ app.whenReady().then(async () => {
     handle(SETUP_DONE, () => firstRun.done());
     handle(SETUP_TOOLS, () => findTools(computer));
     handle(SETUP_SIGN_IN, (tool) => openSignIn(tool, { ...computer, platform: process.platform, temp: tmpdir() }));
+    handle(PROVIDERS_STATUS, () => providersStatus({ ...computer, signIn }));
     handle(TOUR_MARKS, () => tourMarks.now());
     handle(TOUR_TRIED, (id) => tourMarks.tried(id));
     handle(TOUR_CLOSED, (ids) => tourMarks.closed(ids));

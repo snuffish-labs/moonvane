@@ -99,7 +99,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **The Tour's example.** `src/renderer/example.html` and `src/renderer/example/main.ts`, `src/shared/example.ts`, `src/main/windows/main-windows.ts` (`serveExampleRequest`), `src/main/app/shell.ts` (`EXAMPLE_CSP`). The app on that data, in a frame that is sealed off from the window, and the one message each way between the two. [The window](#the-window)
 
-- **The guided start.** `src/main/setup/`, `src/renderer/setup/`. Welcome a new user and sign them in to Claude, GitHub and Azure DevOps, one step at a time. [The window](#the-window)
+- **The guided start.** `src/main/setup/`, `src/renderer/setup/`. Welcome a new user and connect Claude or Antigravity (choosing `defaultProvider`), plus GitHub and Azure DevOps, one step at a time. [The window](#the-window)
 
 - **What you have tried.** `src/renderer/tour/notice.ts` and `uses.ts`, `src/main/settings/tour-marks.ts`. Notice the first time you use each feature and keep the day in `tour.json`, for the Tour's marks. [The window](#the-window)
 
@@ -135,7 +135,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **History.** `src/main/sessions/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
 
-- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/kept-models.ts`, `src/main/settings/always.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/shared/default-keys.ts`, `src/shared/shortcut-list.ts`, `src/renderer/bound-keys.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, Claude Code's model list, what the user always allows, the key map, the list of every shortcut, the window's look-up of a key and per-window look. [Settings](#settings)
+- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/provider-status.ts`, `src/main/settings/kept-models.ts`, `src/main/settings/always.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/shared/default-keys.ts`, `src/shared/shortcut-list.ts`, `src/renderer/bound-keys.ts`, `src/renderer/settings`. MoonVane's settings (including `defaultProvider`), Claude Code's settings, the encrypted Claude subscription token, provider CLI status checks (`providers:status`, via `@moonvane/core/antigravity-env`), provider-scoped cached model lists, what the user always allows, the key map, the list of every shortcut, the window's look-up of a key and per-window look. [Settings](#settings)
 
 - **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `keep-awake.ts`, `phone-follows.ts`, `phone-messages.ts`, `phone-pushes.ts`, `web-push.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 

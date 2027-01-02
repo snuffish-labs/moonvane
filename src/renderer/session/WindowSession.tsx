@@ -185,11 +185,11 @@ function usePushedSince(cwd: string): CloudRow | null {
   return row;
 }
 
-/** What an empty message box says for a coordinator and for a session that makes a template; undefined for any other. */
-function placeholderOf({ coordinator, makes }: SessionInfo, began: boolean): string | undefined {
+/** What an empty message box says for a coordinator, a template maker, or an Antigravity session; undefined for Claude. */
+function placeholderOf({ coordinator, makes, provider }: SessionInfo, began: boolean): string | undefined {
   if (coordinator) return "Write to the coordinator";
-  if (makes === undefined) return undefined;
-  return began ? "Say what to change" : "Say what the template should show";
+  if (makes !== undefined) return began ? "Say what to change" : "Say what the template should show";
+  return provider === "antigravity" ? "Message Antigravity" : undefined;
 }
 
 /** Its props stay the same while only the window changes, which then doesn't draw every chat that was opened. */

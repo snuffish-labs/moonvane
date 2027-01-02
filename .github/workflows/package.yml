@@ -167,6 +167,7 @@ jobs:
             const names = [
               "@moonvane/dsl",
               "@moonvane/core",
+              "@moonvane/core/antigravity-env",
               "@moonvane/core/asked-lines",
               "@moonvane/core/carried",
               "@moonvane/core/checklist-store",

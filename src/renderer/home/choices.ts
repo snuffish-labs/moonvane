@@ -42,5 +42,12 @@ export const MODELS: { value: string | null; label: string; note: string }[] = [
   { value: "haiku", label: "Haiku", note: "fastest" },
 ];
 
+/** The models an Antigravity session can start with; null keeps Antigravity's own default model. */
+export const ANTIGRAVITY_MODELS: { value: string | null; label: string; note: string }[] = [
+  { value: null, label: "Default model", note: "from your Antigravity settings" },
+  { value: "gemini-3-pro", label: "Gemini 3 Pro", note: "for complex work" },
+  { value: "gemini-3-flash", label: "Gemini 3 Flash", note: "faster" },
+];
+
 /** Plans that get a number key. */
 export const KEYED_PLANS = 4;

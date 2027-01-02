@@ -10,7 +10,7 @@ import { lazyView } from "../lazy-view.js";
 import { meterStatus, PLAN_WINDOWS, percent } from "./usage.js";
 
 /** One session's usage, named as its sidebar row is. */
-export type SessionUsage = { id: string; name: string; usage: UsageInfo };
+export type SessionUsage = { id: string; name: string; usage: UsageInfo; rateLimits?: boolean };
 
 /** One of the plan's windows as the foot and the popover show it. */
 export type WindowMeter = (typeof PLAN_WINDOWS)[number] & {
@@ -28,10 +28,14 @@ type UsageMetersProps = {
   spendByDay: () => Promise<DaySpend[]>;
   /** The use, in percent, at which a meter turns amber; null warns only when the plan does. */
   warnAt: number | null;
+  /** False when the active provider doesn't report subscription rate-limit windows. */
+  rateLimits?: boolean;
 };
 
-export function UsageMeters({ sessions, now, spendByDay, warnAt }: UsageMetersProps) {
-  const usages = sessions.map((s) => s.usage);
+export function UsageMeters({ sessions, now, spendByDay, warnAt, rateLimits = true }: UsageMetersProps) {
+  const allHidden = sessions.length > 0 && sessions.every((s) => s.rateLimits === false);
+  if (!rateLimits || allHidden) return null;
+  const usages = sessions.filter((s) => s.rateLimits !== false).map((s) => s.usage);
   const windows: WindowMeter[] = PLAN_WINDOWS.map((w) => {
     const reading = planReading(usages, w.window, now);
     return { ...w, reading, status: meterStatus(reading, warnAt) };

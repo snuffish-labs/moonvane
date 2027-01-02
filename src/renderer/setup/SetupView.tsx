@@ -1,19 +1,22 @@
-// The guided start (plan GS, boards GS-*): what a new user meets, one step at a time over the whole window. Claude is
-// needed, GitHub and Azure DevOps can wait. What is done is read from the sign-ins themselves, so quitting halfway
-// loses nothing.
+// The guided start (plan GS, boards GS-*): what a new user meets, one step at a time over the whole window. One AI
+// provider (Claude or Antigravity) is needed; GitHub and Azure DevOps can wait. What is done is read from the sign-ins
+// themselves, so quitting halfway loses nothing.
 
 import type { DevOpsState } from "@moonvane/azure-devops/protocol";
+import type { ProviderId } from "@moonvane/core/protocol";
 import type { GitHubState } from "@moonvane/github/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import type { SetupTools } from "../../main/setup/tools.js";
-import type { SettingsSnapshot } from "../../shared/ipc.js";
+import type { ProviderStatus, SettingsSnapshot } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { bridge } from "../bridge.js";
 import { Ground, Sky } from "../chat/EmptySession.js";
 import { errorText } from "../error-text.js";
 import { DevOpsAccount } from "../settings/Accounts.js";
+import { AntigravityStep, antigravityWho } from "./AntigravityStep.js";
 import { ClaudeStep, claudeWho } from "./ClaudeStep.js";
 import { GitHubStep, gitHubWho } from "./GitHubStep.js";
 import { type How, Mark, OutLink, Row, SignInCommand } from "./parts.js";
@@ -24,20 +27,35 @@ const STEPS = ["claude", "github", "azure"] as const;
 type Step = (typeof STEPS)[number];
 type At = "welcome" | Step | "end";
 
-const NAMES: Record<Step, string> = { claude: "Claude", github: "GitHub", azure: "Azure DevOps" };
+const stepName = (step: Step, provider: ProviderId): string => {
+  if (step === "claude") return provider === "antigravity" ? "Antigravity" : "Claude";
+  return step === "github" ? "GitHub" : "Azure DevOps";
+};
 
 /** Where each sign-in is; null while it is asked. */
-type Standing = { claude: ClaudeAccountState | null; github: GitHubState | null; azure: DevOpsState | null };
+type Standing = {
+  claude: ClaudeAccountState | null;
+  antigravity: ProviderStatus | null;
+  github: GitHubState | null;
+  azure: DevOpsState | null;
+};
 
 /** What stands for a step whose sign-in works, by who it is; null while it doesn't. */
-const whoIn = ({ claude, github, azure }: Standing, tracked: number): Who => ({
-  claude: claude?.state === "signed-in" ? claudeWho(claude.account) : null,
+const whoIn = ({ claude, antigravity, github, azure }: Standing, provider: ProviderId, tracked: number): Who => ({
+  claude:
+    provider === "antigravity"
+      ? antigravity?.installed && antigravity.signedIn
+        ? antigravityWho(antigravity)
+        : null
+      : claude?.state === "signed-in"
+        ? claudeWho(claude.account)
+        : null,
   github: gitHubWho(github, tracked),
   azure: azure?.state === "signed-in" ? azure.account.name : null,
 });
 
-const failedIn = ({ claude, github, azure }: Standing): Record<Step, boolean> => ({
-  claude: claude?.state === "error",
+const failedIn = ({ claude, antigravity, github, azure }: Standing, provider: ProviderId): Record<Step, boolean> => ({
+  claude: provider === "antigravity" ? Boolean(antigravity && !antigravity.installed) : claude?.state === "error",
   github: github?.state === "on" && github.error !== null,
   azure: azure?.state === "error",
 });
@@ -60,8 +78,27 @@ function useTools(onError: (error: string) => void) {
   return { tools, look };
 }
 
-/** The three sign-ins and the settings beside them. Claude's needs Claude Code, so it is asked once `claudeCode` is there. */
-function useSignIns(claudeCode: string | null) {
+/** Checks AI provider CLIs (including `agy`), refreshed whenever the window regains focus. */
+function useAntigravityStatus(onError: (error: string) => void) {
+  const [antigravity, setAntigravity] = useState<ProviderStatus | null>(null);
+  const checkProviders = useCallback(() => {
+    const status = bridge().providers?.status;
+    if (!status) return;
+    void status().then(
+      (list) => setAntigravity(list.find((p) => p.id === "antigravity") ?? null),
+      (err: unknown) => onError(`Couldn't check provider status: ${errorText(err)}`),
+    );
+  }, [onError]);
+  useEffect(() => {
+    checkProviders();
+    window.addEventListener("focus", checkProviders);
+    return () => window.removeEventListener("focus", checkProviders);
+  }, [checkProviders]);
+  return { antigravity, checkProviders };
+}
+
+/** The sign-ins and the settings beside them. Claude's needs Claude Code, so it is asked once `claudeCode` is there. */
+function useSignIns(claudeCode: string | null, antigravity: ProviderStatus | null) {
   const accounts = bridge().settings;
   const [settings, setSettings] = useState<SettingsSnapshot | null>(null);
   const [claude, setClaude] = useState<ClaudeAccountState | null>(null);
@@ -93,7 +130,7 @@ function useSignIns(claudeCode: string | null) {
       .account()
       .then(setAzure, (err: unknown) => setAzure({ state: "error", via: null, error: errorText(err) }));
   }, [accounts]);
-  return { accounts, settings, standing: { claude, github, azure }, askClaude, onClaude, onAzure };
+  return { accounts, settings, standing: { claude, antigravity, github, azure }, askClaude, onClaude, onAzure };
 }
 
 type SignIns = ReturnType<typeof useSignIns>;
@@ -105,6 +142,11 @@ function howOf(step: Step, at: At, who: Who, failed: Record<Step, boolean>): How
   if (who[step]) return "done";
   if (failed[step]) return "failed";
   return step === at ? "now" : "later";
+}
+
+function standingOf(step: Step, standing: Standing, provider: ProviderId): unknown {
+  if (step === "claude") return provider === "antigravity" ? standing.antigravity : standing.claude;
+  return standing[step];
 }
 
 /** All of the window but the title bar's own buttons, which close and minimise it on Linux. */
@@ -137,22 +179,38 @@ export function SetupView({
   const [at, setAt] = useState<At>("welcome");
   const early = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [pickedProvider, setPickedProvider] = useState<ProviderId | null>(null);
   const { tools, look } = useTools(setError);
+  const { antigravity, checkProviders } = useAntigravityStatus(setError);
   useWindowBehind();
-  const signIns = useSignIns(tools && tools.claude);
-  const who = whoIn(signIns.standing, Object.keys(signIns.settings?.trackedRepositories ?? {}).length);
-  const failed = failedIn(signIns.standing);
+  const signIns = useSignIns(tools && tools.claude, antigravity);
+  const provider: ProviderId = pickedProvider ?? signIns.settings?.defaultProvider ?? "claude";
+  const pickProvider = (next: ProviderId) => {
+    early.current = false;
+    setError(null);
+    const save = signIns.accounts.set;
+    if (!save) {
+      setPickedProvider(next);
+      return;
+    }
+    void save("defaultProvider", next).then(
+      () => setPickedProvider(next),
+      (err: unknown) => setError(`Couldn't save default provider: ${errorText(err)}`),
+    );
+  };
+  const who = whoIn(signIns.standing, provider, Object.keys(signIns.settings?.trackedRepositories ?? {}).length);
+  const failed = failedIn(signIns.standing, provider);
   const how = (step: Step) => howOf(step, at, who, failed);
   /** The first step after `from` that still has something to do. */
   const goOn = (from: At) => {
     const next = STEPS.slice(STEPS.indexOf(from as Step) + 1).find((step) => !who[step]);
-    early.current = next !== undefined && signIns.standing[next] === null;
+    early.current = next !== undefined && standingOf(next, signIns.standing, provider) === null;
     setError(null);
     setAt(next ?? "end");
   };
   // A step reached before its sign-in was answered is passed over all the same, if that turns out to work.
   useEffect(() => {
-    if (!early.current || !isStep(at) || signIns.standing[at] === null) return;
+    if (!early.current || !isStep(at) || standingOf(at, signIns.standing, provider) === null) return;
     early.current = false;
     if (who[at]) goOn(at);
   });
@@ -176,7 +234,7 @@ export function SetupView({
             {STEPS.map((step) => (
               <li key={step} aria-current={step === at ? "step" : undefined}>
                 <Mark how={how(step)} />
-                {NAMES[step]}
+                {stepName(step, provider)}
               </li>
             ))}
           </ol>
@@ -190,6 +248,8 @@ export function SetupView({
           {at === "welcome" && (
             <Welcome
               claudeCode={tools && tools.claude !== null}
+              antigravity={antigravity}
+              provider={provider}
               how={how}
               who={who}
               onSkip={() => onDone("back")}
@@ -198,9 +258,13 @@ export function SetupView({
           )}
           {isStep(at) && (
             <>
-              <StepBody step={at} {...{ mac, tools, look, signIns, who }} />
+              <StepBody
+                step={at}
+                {...{ mac, tools, look, signIns, who, provider, onPickProvider: pickProvider, checkProviders }}
+              />
               <StepFoot
                 step={at}
+                provider={provider}
                 done={who[at] !== null}
                 onBack={() => setAt(STEPS[STEPS.indexOf(at) - 1] ?? "welcome")}
                 onNext={() => goOn(at)}
@@ -208,28 +272,40 @@ export function SetupView({
               />
             </>
           )}
-          {at === "end" && <End who={who} failed={failed} onDone={onDone} />}
+          {at === "end" && <End provider={provider} who={who} failed={failed} onDone={onDone} />}
         </div>
       </DialogContent>
     </Dialog>
   );
 }
 
+function welcomeAntigravityNote(antigravity: ProviderStatus): string {
+  if (antigravity.installed && antigravity.signedIn) return antigravityWho(antigravity);
+  if (antigravity.installed) return "Installed. Optional, or run agy auth login to use instead of Claude.";
+  return "Optional. Install agy to run Antigravity sessions.";
+}
+
 function Welcome(props: {
   /** Whether Claude Code is on this computer; null while it is looked for. */
   claudeCode: boolean | null;
+  antigravity: ProviderStatus | null;
+  provider: ProviderId;
   how: (step: Step) => How;
   who: Who;
   onSkip: () => void;
   onStart: () => void;
 }) {
-  const { claudeCode, how, who } = props;
+  const { claudeCode, antigravity, provider, how, who } = props;
+  const claudeNote =
+    provider === "claude"
+      ? (who.claude ?? "Needed to start a session. About two minutes.")
+      : "Optional while Antigravity is your default provider.";
   return (
     <>
       <h1 tabIndex={-1}>Welcome to MoonVane</h1>
       <p>
-        Run Claude Code sessions side by side, answer them from one place and review what they change. Let's connect
-        what you use.
+        Run AI coding sessions side by side, answer them from one place and review what they change. Let's connect what
+        you use.
       </p>
       <div className="kd-settings-rows">
         {claudeCode !== null && (
@@ -237,9 +313,14 @@ function Welcome(props: {
             {claudeCode ? "Found on this computer" : "Not found on this computer. The first step helps."}
           </Row>
         )}
-        <Row how={how("claude")} name="Claude">
-          {who.claude ?? "Needed to start a session. About two minutes."}
+        <Row how={provider === "claude" ? how("claude") : "later"} name="Claude">
+          {claudeNote}
         </Row>
+        {antigravity !== null && (
+          <Row how={antigravity.installed && antigravity.signedIn ? "done" : "later"} name="Antigravity">
+            {welcomeAntigravityNote(antigravity)}
+          </Row>
+        )}
         <Row how={how("github")} name="GitHub">
           {who.github ?? "Optional. Your pull requests and issues."}
         </Row>
@@ -259,6 +340,42 @@ function Welcome(props: {
   );
 }
 
+function ProviderSwitch({ provider, onPick }: { provider: ProviderId; onPick: (provider: ProviderId) => void }) {
+  return (
+    <div className="kd-settings-rows">
+      <div className="kd-settings-row">
+        <div className="kd-settings-text">
+          <span className="kd-settings-label" id="kd-setup-provider">
+            Default provider
+          </span>
+          <span className="kd-settings-note">
+            Choose which AI provider new sessions start with. You can switch any time in Settings › Accounts.
+          </span>
+        </div>
+        <RadioGroup
+          className="kd-segmented"
+          aria-labelledby="kd-setup-provider"
+          value={provider}
+          onValueChange={(value) => {
+            if (value === "claude" || value === "antigravity") onPick(value);
+          }}
+        >
+          {/* biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names. */}
+          <label className="kd-segment">
+            <Radio value="claude" className="kd-sr-only" />
+            Claude
+          </label>
+          {/* biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names. */}
+          <label className="kd-segment">
+            <Radio value="antigravity" className="kd-sr-only" />
+            Antigravity
+          </label>
+        </RadioGroup>
+      </div>
+    </div>
+  );
+}
+
 function StepBody(props: {
   step: Step;
   mac: boolean;
@@ -266,22 +383,34 @@ function StepBody(props: {
   look: () => void;
   signIns: SignIns;
   who: Who;
+  provider: ProviderId;
+  onPickProvider: (provider: ProviderId) => void;
+  checkProviders: () => void;
 }) {
-  const { tools, look, who } = props;
+  const { tools, look, who, provider, onPickProvider, checkProviders } = props;
   const { accounts, settings, standing, askClaude, onClaude, onAzure } = props.signIns;
   if (props.step === "claude")
     return (
       <>
-        <h1 tabIndex={-1}>Sign in to Claude</h1>
-        <p>MoonVane runs Claude Code on your Claude subscription. It needs a token for that, once.</p>
-        {tools && (
-          <ClaudeStep
-            account={standing.claude}
-            path={tools.claude}
-            onLook={look}
-            onAsk={askClaude}
-            onAccount={onClaude}
-          />
+        <h1 tabIndex={-1}>{provider === "antigravity" ? "Connect Antigravity" : "Sign in to Claude"}</h1>
+        <p>
+          {provider === "antigravity"
+            ? "MoonVane runs Antigravity sessions through the agy CLI and never reads your login."
+            : "MoonVane runs Claude Code on your Claude subscription. It needs a token for that, once."}
+        </p>
+        <ProviderSwitch provider={provider} onPick={onPickProvider} />
+        {provider === "antigravity" ? (
+          <AntigravityStep status={standing.antigravity} onCheck={checkProviders} />
+        ) : (
+          tools && (
+            <ClaudeStep
+              account={standing.claude}
+              path={tools.claude}
+              onLook={look}
+              onAsk={askClaude}
+              onAccount={onClaude}
+            />
+          )
         )}
       </>
     );
@@ -332,10 +461,19 @@ function StepBody(props: {
   );
 }
 
-function StepFoot(props: { step: Step; done: boolean; onBack: () => void; onNext: () => void; onSkipAll: () => void }) {
-  // No session starts without Claude, so there is nothing to go on to from there.
+function StepFoot(props: {
+  step: Step;
+  provider: ProviderId;
+  done: boolean;
+  onBack: () => void;
+  onNext: () => void;
+  onSkipAll: () => void;
+}) {
+  // No session starts without an AI provider, so there is nothing to go on to from step 1.
   const [skip, skipped] =
-    props.step === "claude" ? ["Skip setup", props.onSkipAll] : [`Skip ${NAMES[props.step]}`, props.onNext];
+    props.step === "claude"
+      ? ["Skip setup", props.onSkipAll]
+      : [`Skip ${stepName(props.step, props.provider)}`, props.onNext];
   return (
     <footer className="kd-setup-foot">
       <Button variant="quiet" onClick={props.onBack}>
@@ -354,15 +492,24 @@ function StepFoot(props: { step: Step; done: boolean; onBack: () => void; onNext
   );
 }
 
-function End(props: { who: Who; failed: Record<Step, boolean>; onDone: (to: "home" | "tour") => void }) {
-  const { who, failed, onDone } = props;
+function End(props: {
+  provider: ProviderId;
+  who: Who;
+  failed: Record<Step, boolean>;
+  onDone: (to: "home" | "tour") => void;
+}) {
+  const { provider, who, failed, onDone } = props;
   return (
     <>
       <h1 tabIndex={-1}>You're ready</h1>
-      <p>Pick a folder and tell Claude what to work on.</p>
+      <p>Pick a folder and tell {provider === "antigravity" ? "Antigravity" : "Claude"} what to work on.</p>
       <div className="kd-settings-rows">
         {STEPS.map((step) => (
-          <Row key={step} how={who[step] ? "done" : failed[step] ? "failed" : "skipped"} name={NAMES[step]}>
+          <Row
+            key={step}
+            how={who[step] ? "done" : failed[step] ? "failed" : "skipped"}
+            name={stepName(step, provider)}
+          >
             {who[step] ??
               `${failed[step] ? "Doesn't work yet" : "Skipped"}. Connect it any time in Settings › Accounts.`}
           </Row>

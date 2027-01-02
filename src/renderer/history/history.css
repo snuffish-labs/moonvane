@@ -169,7 +169,21 @@
   margin: 0;
   font: 600 var(--text-2xl) / var(--leading-2xl) var(--font-ui);
 }
+.kd-history-what {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.kd-history-what > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .kd-history-preview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--fg-2);
   font: var(--text-sm) / var(--leading-sm) var(--font-mono);
 }

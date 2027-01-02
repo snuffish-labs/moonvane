@@ -1,5 +1,6 @@
 import {
   type PreviewLine,
+  type ProviderId,
   SEARCH_MIN,
   type SessionMatch,
   type SessionPreview,
@@ -39,6 +40,7 @@ import { HelpKeys } from "../help/HelpKeys.js";
 import { HelpMark } from "../help/HelpMark.js";
 import { modKey, typing } from "../keys.js";
 import { usePanelSize, useWidth } from "../panel-size.js";
+import { ProviderBadge } from "../parts/provider-badge.js";
 import { CopyDslButton } from "../surface/CopyDslButton.js";
 import { OpenSurfaceButton } from "../surface/OpenSurfaceButton.js";
 import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
@@ -305,10 +307,11 @@ function PreviewPane(props: {
   now: number;
   /** Why its worktree is still there with nobody in it. */
   kept: string | undefined;
+  defaultProvider?: ProviderId;
   surfaces: SurfaceSessions;
   act: PreviewActions & { toCli: () => Promise<Report>; switchBranch?: (() => Promise<Report>) | undefined };
 }) {
-  const { row, preview, now, kept, act } = props;
+  const { row, preview, now, kept, defaultProvider = "claude", act } = props;
   const { session, snippet } = row;
   return (
     <aside className="kd-history-preview" aria-label="Preview">
@@ -317,9 +320,14 @@ function PreviewPane(props: {
         <HelpMark part="history.session" />
       </h2>
       <p className="kd-history-preview-meta">
-        {placeOf(session)}
-        {!session.review && session.gitBranch && ` · ${session.gitBranch}`} ·{" "}
-        {ageOf(Math.max(0, now - session.lastModified))}
+        <span>
+          {placeOf(session)}
+          {!session.review && session.gitBranch && ` · ${session.gitBranch}`} ·{" "}
+          {ageOf(Math.max(0, now - session.lastModified))}
+        </span>
+        {session.provider !== undefined && session.provider !== defaultProvider && (
+          <ProviderBadge provider={session.provider} />
+        )}
       </p>
       {kept !== undefined && (
         <p className="kd-history-kept-why">
@@ -1012,6 +1020,7 @@ export function HistoryView({
   onNew,
   at,
   onAt,
+  defaultProvider = "claude",
 }: {
   history: HistoryBridge;
   /** Ask phase N and Start again from a plan's handoff. */
@@ -1034,6 +1043,8 @@ export function HistoryView({
   onNew: () => void;
   at: HistoryAt;
   onAt: (change: (was: HistoryAt) => HistoryAt) => void;
+  /** The user's default provider from Settings; rows matching it show no provider pill. */
+  defaultProvider?: ProviderId;
 }) {
   const [everywhere, setEverywhere] = useState<PastSession[] | null>(null);
   const sessions = useMemo(
@@ -1221,6 +1232,7 @@ export function HistoryView({
             only={only}
             kept={kept}
             opening={reopening}
+            defaultProvider={defaultProvider}
             onPick={pick}
             onOpen={openRow}
             onKeyDown={onRowKey}
@@ -1235,6 +1247,7 @@ export function HistoryView({
           preview={preview}
           now={now}
           kept={kept?.[shown.session.sessionId]}
+          defaultProvider={defaultProvider}
           handoff={handoffActions}
           asking={asking === rowKey(shown)}
           onAsking={(on) => setAsking(on ? rowKey(shown) : null)}

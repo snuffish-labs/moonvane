@@ -158,6 +158,7 @@ const AS_IS = [
   "reduceMotion",
   "dockBounce",
   "openAt",
+  "defaultProvider",
   "queueOrder",
   "templatesTold",
   "phaseEnd",
@@ -245,7 +246,7 @@ const KEY_MAP_WORDS = "your key map remap rebind change keys shortcuts keys.json
 
 /** What a search finds Accounts by, since its rows aren't Settings rows. */
 const ACCOUNT_WORDS =
-  "accounts claude oauth sessions sign in with claude code's login claude.ai connectors setup-token subscription token keychain azure devops sign in personal access token azure cli organizations where it goes terms local checkouts repository folder antigravity your team sprint follow github cli repositories you track tracking";
+  "accounts default provider new sessions start with claude oauth sessions sign in with claude code's login claude.ai connectors setup-token subscription token keychain antigravity agy acp auth login azure devops sign in personal access token azure cli organizations where it goes terms local checkouts repository folder your team sprint follow github cli repositories you track tracking";
 
 /** What a search finds Servers and plugins by, for the same reason. */
 const SERVER_WORDS =

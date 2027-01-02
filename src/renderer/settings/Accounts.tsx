@@ -9,10 +9,18 @@ import type {
   Team,
   TokenRights,
 } from "@moonvane/azure-devops/protocol";
+import type { ProviderId } from "@moonvane/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
-import type { ClaudeAccountBridge, DevOpsBridge, GitHubBridge, SettingsBridge } from "../../shared/ipc.js";
+import type {
+  ClaudeAccountBridge,
+  DevOpsBridge,
+  GitHubBridge,
+  ProviderStatus,
+  ProvidersBridge,
+  SettingsBridge,
+} from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { timeOfDay } from "../clock.js";
@@ -475,6 +483,136 @@ type Following = {
   follow: (team: Team) => Promise<void>;
 };
 
+/** Default AI provider for new sessions and background reads (Direction A, Settings › Accounts). */
+function DefaultProviderSection({
+  defaultProvider,
+  onDefaultProvider,
+}: {
+  defaultProvider: ProviderId;
+  onDefaultProvider: (provider: ProviderId) => Promise<void>;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const pick = (value: string | null) => {
+    if (value !== "claude" && value !== "antigravity") return;
+    setError(null);
+    onDefaultProvider(value).catch((err: unknown) => setError(errorText(err)));
+  };
+  return (
+    <div className="kd-settings-group">
+      <h2 className="kd-settings-caps">Default provider</h2>
+      <div className="kd-settings-rows">
+        <div className="kd-settings-row">
+          <div className="kd-settings-text">
+            <span className="kd-settings-label" id="kd-default-provider">
+              New sessions start with
+            </span>
+            <span className="kd-settings-note">
+              Also used for background reads like PR first reads and plan drafts. You can still switch per session.
+            </span>
+            {error && (
+              <span className="kd-settings-note kd-settings-error" role="alert">
+                {error}
+              </span>
+            )}
+          </div>
+          <RadioGroup
+            className="kd-segmented"
+            aria-labelledby="kd-default-provider"
+            value={defaultProvider}
+            onValueChange={pick}
+          >
+            {/* biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names. */}
+            <label className="kd-segment">
+              <Radio value="claude" className="kd-sr-only" />
+              Claude
+            </label>
+            {/* biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names. */}
+            <label className="kd-segment">
+              <Radio value="antigravity" className="kd-sr-only" />
+              Antigravity
+            </label>
+          </RadioGroup>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function antigravityNote(heard: Heard<ProviderStatus | null>): ReactNode {
+  if (heard === null) return "Checking Antigravity CLI…";
+  if ("error" in heard) return heard.error;
+  const agy = heard.value;
+  if (!agy || !agy.installed) {
+    return (
+      <>
+        Antigravity CLI (<code className="kd-settings-file">agy</code>) wasn't found on this computer. Install{" "}
+        <code className="kd-settings-file">agy</code> and run <code className="kd-settings-file">agy auth login</code>{" "}
+        in a terminal to use Antigravity sessions.
+      </>
+    );
+  }
+  if (!agy.signedIn) {
+    return (
+      <>
+        {agy.version ? `Antigravity CLI ${agy.version} found, but not signed in. ` : "Not signed in. "}
+        Run <code className="kd-settings-file">agy auth login</code> in a terminal, then check again.
+      </>
+    );
+  }
+  const version = agy.version ? ` (${agy.version})` : "";
+  return `Signed in via Antigravity CLI${version}. MoonVane talks to agy over ACP and never reads your login.`;
+}
+
+/** Antigravity CLI (`agy`) availability and sign-in guidance under Settings › Accounts (Direction A). */
+function AntigravityAccountSection({ providers }: { providers: ProvidersBridge }) {
+  const ask = useCallback(
+    () => providers.status().then((list) => list.find((p) => p.id === "antigravity") ?? null),
+    [providers],
+  );
+  const [heard, again] = useHeard(ask);
+  const failed = heard !== null && "error" in heard;
+  const ready =
+    heard !== null && "value" in heard && heard.value !== null && heard.value.installed && heard.value.signedIn;
+  return (
+    <div className="kd-settings-group">
+      <h2 className="kd-settings-caps">Antigravity</h2>
+      <div className="kd-settings-rows">
+        <div className="kd-settings-row">
+          <div className="kd-settings-text">
+            <span className="kd-settings-label">Antigravity CLI (agy)</span>
+            <span className={failed ? "kd-settings-note kd-settings-error" : "kd-settings-note"}>
+              {antigravityNote(heard)}
+            </span>
+          </div>
+          <span className="kd-settings-buttons">
+            {ready && (
+              <span className="kd-settings-state" role="status">
+                <StatusRing state="done" size={14} />
+                Works
+              </span>
+            )}
+            {heard === null ? (
+              <span className="kd-settings-state" role="status">
+                Checking…
+              </span>
+            ) : (
+              <Button variant="secondary" onClick={again}>
+                Check again
+              </Button>
+            )}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type ProviderAccount = {
+  defaultProvider: ProviderId;
+  onDefaultProvider: (provider: ProviderId) => Promise<void>;
+  providers: ProvidersBridge;
+};
+
 type ClaudeSignIn = {
   claude: ClaudeAccountBridge;
   /** Sessions sign in with Claude Code's own login, not with MoonVane's token. */
@@ -483,6 +621,9 @@ type ClaudeSignIn = {
 };
 
 export function Accounts({
+  defaultProvider,
+  onDefaultProvider,
+  providers,
   claude,
   claudeLogin,
   onClaudeLogin,
@@ -490,6 +631,7 @@ export function Accounts({
   tracked,
   ...azure
 }: Following &
+  ProviderAccount &
   ClaudeSignIn & {
     devOps: DevOpsBridge;
     gitHub: GitHubBridge;
@@ -498,7 +640,9 @@ export function Accounts({
   }) {
   return (
     <>
+      <DefaultProviderSection defaultProvider={defaultProvider} onDefaultProvider={onDefaultProvider} />
       <ClaudeAccountSection claude={claude} claudeLogin={claudeLogin} onClaudeLogin={onClaudeLogin} />
+      <AntigravityAccountSection providers={providers} />
       <DevOpsAccount {...azure} />
       <GitHubAccount gitHub={gitHub} tracked={tracked} />
     </>

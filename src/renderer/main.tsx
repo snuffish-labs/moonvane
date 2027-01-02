@@ -2,7 +2,14 @@
 // (4b), and every session main runs (2a), each shown with the session view and the chat
 // column in its chat slot (0d4c2c2).
 
-import type { ImageInput, RecentFolder } from "@moonvane/core/protocol";
+import {
+  CLAUDE_CAPABILITIES,
+  capabilitiesFor,
+  type ImageInput,
+  type ProviderCapabilities,
+  type ProviderId,
+  type RecentFolder,
+} from "@moonvane/core/protocol";
 import {
   Activity,
   type ComponentProps,
@@ -25,6 +32,12 @@ import { errorText } from "./error-text.js";
 import { Findable } from "./find/Findable.js";
 import { lazyView } from "./lazy-view.js";
 import { Linked, SignedIn } from "./linked.js";
+import {
+  defaultProviderOf,
+  type ProviderModelChoice,
+  readProviderModels,
+  startWithProvider,
+} from "./parts/provider-badge.js";
 import { CodeLooks, codeLookCss } from "./review/code-look.js";
 import type { ReviewAsk, ZenAt } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
@@ -703,7 +716,7 @@ function useSetupChecks(
  * or one in a new worktree, whose branch is named after `text`.
  */
 const startAt = (
-  { cwd, folders, mode, model }: StartIn,
+  { cwd, folders, mode, model, provider }: StartIn,
   item?: SessionItem,
   where: Where = "folder",
   text = "",
@@ -711,15 +724,19 @@ const startAt = (
 ) => {
   const base = where === "worktree" ? worktreeBase : undefined;
   const extra = base === undefined ? ([] as const) : ([base] as const);
-  return bridge().start(
-    cwd,
-    mode ?? undefined,
-    model ?? undefined,
-    item,
-    where === "coordinate",
-    where === "worktree" ? text : undefined,
-    where === "coordinate" ? undefined : folders,
-    ...extra,
+  return startWithProvider(
+    bridge().start,
+    [
+      cwd,
+      mode ?? undefined,
+      model ?? undefined,
+      item,
+      where === "coordinate",
+      where === "worktree" ? text : undefined,
+      where === "coordinate" ? undefined : folders,
+      ...extra,
+    ],
+    provider,
   );
 };
 
@@ -895,7 +912,26 @@ function HomeView(
   const [server, setServer] = useState<ServerState | null>(null);
   useEffect(() => bridge().settings.ownServer.onChange(setServer), []);
   const [offersTemplates, setOffersTemplates] = useState(DEFAULT_SETTINGS.templatesOnNewSession);
-  useEffect(() => bridge().settings.onChange((s) => setOffersTemplates(s.templatesOnNewSession)), []);
+  const [defaultProvider, setDefaultProvider] = useState<ProviderId>(() => defaultProviderOf(DEFAULT_SETTINGS));
+  const [providerModels, setProviderModels] = useState<Partial<Record<ProviderId, readonly ProviderModelChoice[]>>>({});
+  useEffect(
+    () =>
+      bridge().settings.onChange((s) => {
+        setOffersTemplates(s.templatesOnNewSession);
+        setDefaultProvider(defaultProviderOf(s));
+      }),
+    [],
+  );
+  useEffect(() => {
+    let alive = true;
+    void readProviderModels(bridge()).then(
+      (models) => alive && setProviderModels(models),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
   const listedPlans = useRef(new Map<string, OpenPlan>());
   const [confirmPlan, setConfirmPlan] = useState<{ from: PlanFrom; plan: OpenPlan } | null>(null);
   const busy = useSyncExternalStore(views.subscribe, views.getSnapshot)
@@ -907,6 +943,8 @@ function HomeView(
         {...home}
         covered={covered || newPlan !== null || confirmPlan !== null}
         defaultModel={defaultModel}
+        defaultProvider={defaultProvider}
+        providerModels={providerModels}
         mac={mac}
         recent={recent}
         pickFolder={bridge().pickFolder}
@@ -1315,6 +1353,7 @@ function useRows(
       const row = {
         id: s.info.id,
         name: nameOf(s.info),
+        ...(s.info.provider && { provider: s.info.provider }),
         ring: s.ring,
         status: s.status,
         age: ageIn(s, now),
@@ -2689,6 +2728,147 @@ function PerformancePage({
   );
 }
 
+const capabilitiesOf = (session: SessionSnapshot): ProviderCapabilities => session.capabilities ?? CLAUDE_CAPABILITIES;
+
+const rateLimitUsagesOf = (sessions: readonly SessionSnapshot[]) =>
+  sessions.filter((s) => capabilitiesOf(s).rateLimits).map((s) => s.usage);
+
+function metersRateLimitsOf(
+  shown: SessionSnapshot | undefined,
+  sessions: readonly SessionSnapshot[],
+  defaultProvider: ProviderId,
+): boolean {
+  if (shown) return capabilitiesOf(shown).rateLimits;
+  if (sessions.length === 0) return capabilitiesFor(defaultProvider).rateLimits;
+  return sessions.some((s) => capabilitiesOf(s).rateLimits);
+}
+
+function WindowBanners({
+  quitting,
+  views,
+  sessions,
+  shown,
+  now,
+  setNotice,
+}: {
+  quitting: Quitting | null;
+  views: SessionViews;
+  sessions: readonly SessionSnapshot[];
+  shown: SessionSnapshot | undefined;
+  now: number;
+  setNotice: (message: string | null) => void;
+}) {
+  return (
+    <div className="kd-window-banners">
+      <ErrorBoundary view="The error banner">
+        <Suspense fallback={null}>
+          <ErrorBanner errors={appErrors} />
+        </Suspense>
+      </ErrorBoundary>
+      {quitting && (
+        <ErrorBoundary view="The quit question">
+          <Suspense fallback={null}>
+            <QuitView quitting={quitting} views={views} sessions={sessions} notice={setNotice} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+      <LimitBanner
+        usages={rateLimitUsagesOf(sessions)}
+        now={now}
+        rateLimits={shown ? capabilitiesOf(shown).rateLimits : true}
+      />
+    </div>
+  );
+}
+
+function SessionChromeMenu({
+  mac,
+  shown,
+  pullShown,
+  views,
+  configure,
+  openSettings,
+  reset,
+  setNotice,
+  onRename,
+  onMarkDone,
+  onArchive,
+  backToCli,
+  onHandOff,
+  onRunPlan,
+}: {
+  mac: boolean;
+  shown: SessionSnapshot | undefined;
+  pullShown: boolean;
+  views: SessionViews;
+  configure: (
+    id: string,
+    message:
+      | Parameters<ComponentProps<typeof SessionMenu>["change"]>[0]
+      | Parameters<ComponentProps<typeof McpMenu>["ask"]>[0],
+  ) => void;
+  openSettings: (find?: string) => void;
+  reset: (
+    id: string,
+    folder: string | undefined,
+    readOnly: boolean,
+    capabilities?: ProviderCapabilities,
+  ) => Promise<void>;
+  setNotice: (message: string | null) => void;
+  onRename: () => void;
+  onMarkDone: () => void;
+  onArchive: () => void;
+  backToCli: (id: string) => void;
+  onHandOff: () => void;
+  onRunPlan: (id: string) => void;
+}) {
+  const settings = shown?.settings;
+  if (!shown || !settings) return null;
+  const capabilities = capabilitiesOf(shown);
+  return (
+    <>
+      {capabilities.mcpManagement && (
+        <Suspense fallback={null}>
+          <McpMenu
+            key={shown.info.id}
+            mac={mac}
+            session={shown}
+            ask={(msg) => configure(shown.info.id, msg)}
+            bridge={bridge().settings.servers}
+            onSettings={openSettings}
+          />
+        </Suspense>
+      )}
+      <SessionMenu
+        key={`menu ${shown.info.id}`}
+        mac={mac}
+        settings={settings}
+        capabilities={capabilities}
+        review={pullShown}
+        current={shown.usage.model}
+        context={shown.usage.context}
+        live={isLive(shown)}
+        change={(msg) => configure(shown.info.id, msg)}
+        server={shown.info.server?.name}
+        askDefault={() => bridge().claudeDefaultModel(settingsFolder(shown))}
+        onReset={() => {
+          void reset(shown.info.id, settingsFolder(shown), settings.readOnly, capabilities);
+        }}
+        onCompact={contextActions(views, shown, setNotice).onCompact}
+        onRename={onRename}
+        done={shown.info.done === true}
+        onMarkDone={onMarkDone}
+        onArchive={onArchive}
+        onBackToCli={() => backToCli(shown.info.id)}
+        onHandOff={onHandOff}
+        starting={shown.starting}
+        onRunPlan={() => onRunPlan(shown.info.id)}
+        folders={capabilities.extraFolders ? <FoldersMenu session={shown.info} onError={setNotice} /> : undefined}
+      />
+    </>
+  );
+}
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (home's folders, a first message), until the next ⌘N.
@@ -2783,6 +2963,8 @@ function App({ views }: { views: SessionViews }) {
   const [quitting, setQuitting] = useState<Quitting | null>(null);
   useEffect(() => bridge().quit.onChange(setQuitting), []);
   const warnAt = useUsageWarning(setNotice);
+  const [defaultProvider, setDefaultProvider] = useState<ProviderId>(() => defaultProviderOf(DEFAULT_SETTINGS));
+  useEffect(() => bridge().settings.onChange((s) => setDefaultProvider(defaultProviderOf(s))), []);
   const vim = useVimKeys(setNotice);
   useLimits(views, setNotice);
   useWorkingSpinner(setNotice);
@@ -3112,9 +3294,9 @@ function App({ views }: { views: SessionViews }) {
     }
   };
   // Reset to my settings: the mode Claude Code would start this folder in, and its own model and effort, in turn.
-  const reset = async (id: string, cwd: string | undefined, readOnly: boolean) => {
+  const reset = async (id: string, cwd: string | undefined, readOnly: boolean, capabilities?: ProviderCapabilities) => {
     try {
-      const { msgs, kept } = resetTo(await bridge().claudeDefaultMode(cwd), readOnly);
+      const { msgs, kept } = resetTo(await bridge().claudeDefaultMode(cwd), readOnly, capabilities);
       await views.configureInTurn(id, msgs);
       setNotice(
         kept ? `Reset, but your default mode, ${kept}, isn't one MoonVane sets; the mode stays as it was.` : null,
@@ -3357,6 +3539,7 @@ function App({ views }: { views: SessionViews }) {
   const content = (
     <Window
       mac={mac}
+      defaultProvider={defaultProvider}
       rows={order.rows}
       order={order}
       clear={{
@@ -3412,63 +3595,24 @@ function App({ views }: { views: SessionViews }) {
           <RunsInBar {...{ now, mac, place: onlyIn, onError: setNotice, ...runsButton }} />
         </ErrorBoundary>
       }
-      banner={
-        <div className="kd-window-banners">
-          <ErrorBoundary view="The error banner">
-            <Suspense fallback={null}>
-              <ErrorBanner errors={appErrors} />
-            </Suspense>
-          </ErrorBoundary>
-          {quitting && (
-            <ErrorBoundary view="The quit question">
-              <Suspense fallback={null}>
-                <QuitView quitting={quitting} views={views} sessions={sessions} notice={setNotice} />
-              </Suspense>
-            </ErrorBoundary>
-          )}
-          <LimitBanner usages={sessions.map((s) => s.usage)} now={now} />
-        </div>
-      }
+      banner={<WindowBanners {...{ quitting, views, sessions, shown, now, setNotice }} />}
       sessionMenu={
-        shown?.settings && (
-          <>
-            <Suspense fallback={null}>
-              <McpMenu
-                key={shown.info.id}
-                mac={mac}
-                session={shown}
-                ask={(msg) => configure(shown.info.id, msg)}
-                bridge={bridge().settings.servers}
-                onSettings={openSettings}
-              />
-            </Suspense>
-            <SessionMenu
-              key={`menu ${shown.info.id}`}
-              mac={mac}
-              settings={shown.settings}
-              review={pullShown}
-              current={shown.usage.model}
-              context={shown.usage.context}
-              live={isLive(shown)}
-              change={(msg) => configure(shown.info.id, msg)}
-              server={shown.info.server?.name}
-              askDefault={() => bridge().claudeDefaultModel(settingsFolder(shown))}
-              onReset={() => {
-                void reset(shown.info.id, settingsFolder(shown), shown.settings?.readOnly ?? false);
-              }}
-              onCompact={contextActions(views, shown, setNotice).onCompact}
-              onRename={onRename}
-              done={shown.info.done === true}
-              onMarkDone={onMarkDone}
-              onArchive={onArchive}
-              onBackToCli={() => rowActions.backToCli(shown.info.id)}
-              onHandOff={onHandOff}
-              starting={shown.starting}
-              onRunPlan={() => setPhaseFor(shown.info.id)}
-              folders={<FoldersMenu session={shown.info} onError={setNotice} />}
-            />
-          </>
-        )
+        <SessionChromeMenu
+          mac={mac}
+          shown={shown}
+          pullShown={pullShown}
+          views={views}
+          configure={configure}
+          openSettings={openSettings}
+          reset={reset}
+          setNotice={setNotice}
+          onRename={onRename}
+          onMarkDone={onMarkDone}
+          onArchive={onArchive}
+          backToCli={rowActions.backToCli}
+          onHandOff={onHandOff}
+          onRunPlan={setPhaseFor}
+        />
       }
       setup={setup}
       scheduled={scheduled}
@@ -3485,7 +3629,13 @@ function App({ views }: { views: SessionViews }) {
       }
       meters={
         <UsageMeters
-          sessions={sessions.map((s) => ({ id: s.info.id, name: nameOf(s.info), usage: s.usage }))}
+          sessions={sessions.map((s) => ({
+            id: s.info.id,
+            name: nameOf(s.info),
+            usage: s.usage,
+            rateLimits: capabilitiesOf(s).rateLimits,
+          }))}
+          rateLimits={metersRateLimitsOf(shown, sessions, defaultProvider)}
           now={now}
           spendByDay={spendByDay}
           warnAt={warnAt}
@@ -3603,6 +3753,7 @@ function App({ views }: { views: SessionViews }) {
                 mac={mac}
                 now={now}
                 only={onlyIn}
+                defaultProvider={defaultProvider}
                 onPlaces={setPast}
                 synced={inbox.state === "synced" && !inbox.kept}
                 last={last.running}
@@ -3911,6 +4062,7 @@ function App({ views }: { views: SessionViews }) {
           {...stripPull(shown, sessions, inbox, sessionPull, go, now)}
           onArchive={onArchive}
           live={isLive(shown)}
+          contextParts={shown?.capabilities?.contextParts ?? true}
           {...contextActions(views, shown, setNotice)}
           onGoToPull={(key) => (sessionPull.opened ? showPull(sessionPull.opened) : openPullOf(key, null))}
           tab={pages.tab}
