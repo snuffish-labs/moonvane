@@ -31,6 +31,7 @@ import {
   lastModel,
   promptText,
   rewindPoint,
+  SESSION_ID,
   sessionTitle,
   storedMessages,
   toUIMessages,
@@ -60,6 +61,7 @@ import {
   worktreesOf,
 } from "../protocol.js";
 import { antigravityFolderSettings, antigravityTrustFingerprint } from "../providers/antigravity/folder-settings.js";
+import { antigravityHistoryMessages, antigravityHistorySession } from "../providers/antigravity/history.js";
 import { createAntigravityProvider } from "../providers/antigravity/provider.js";
 import { createClaudeProvider } from "../providers/claude.js";
 import type { ProviderLaunchConfig, ProviderSessionAgent, SessionProvider } from "../providers/provider.js";
@@ -667,10 +669,16 @@ function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): Sessi
   if (args.coordinator && !args.resume && !args.fork) args.model ??= COORDINATOR_MODEL;
   if (args.coordinator) args.effort ??= COORDINATOR_EFFORT;
   try {
+    const forkCwd =
+      args.fork === null
+        ? opts.cwd
+        : args.provider === "antigravity"
+          ? (antigravityHistorySession(args.fork)?.cwd ?? opts.cwd)
+          : sessionCwd(args.fork);
     return {
       args,
-      signIn: opts.signIn ?? { token: loadToken() },
-      cwd: args.fork ? sessionCwd(args.fork) : opts.cwd,
+      signIn: opts.signIn ?? (args.provider === "antigravity" ? { token: "" } : { token: loadToken() }),
+      cwd: forkCwd,
       remembered: rememberedTrustOf(opts.trustedEnv),
       planTrusted: rememberedTrustOf(opts.planTrustedEnv),
       readOnly: args.readOnly || [args.resume, args.fork].some((id) => id !== null && isMarkedReadOnly(id)),
@@ -687,6 +695,13 @@ async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): P
   const fromId = args.fork ?? args.resume;
   if (!fromId) return [];
   hub.surfaces.broker.rehydrate(readShownSurfaces(fromId));
+  if (args.provider === "antigravity") {
+    const history = antigravityHistoryMessages(fromId) ?? [];
+    if (history.length > 0) {
+      hub.reset({ cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) }, history);
+    }
+    return [];
+  }
   let unread: unknown = null;
   const stored = await storedMessages(fromId).catch((err) => {
     unread = err;
@@ -718,7 +733,7 @@ async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): P
 
 /** Has main hear only what comes on top of what session `id` cost before; a copy a rewind makes starts at zero by itself. */
 async function countOn(hub: SessionHub, id: string | null, countFrom: (totals: UsageTotals) => void): Promise<void> {
-  if (id === null) return;
+  if (id === null || hub.provider === "antigravity") return;
   try {
     const before = await storedUsage(id);
     if (before) countFrom(before);
@@ -940,7 +955,9 @@ function createSessionAgent(
   const keepId = (sessionId: string) => {
     try {
       // Before main hears the id, so nothing can resume it unmarked.
-      if (boot.readOnly) markReadOnly(sessionId);
+      if (boot.readOnly && (boot.args.provider !== "antigravity" || SESSION_ID.test(sessionId))) {
+        markReadOnly(sessionId);
+      }
     } catch (err) {
       agent.close();
       onAgentExit(err instanceof Error ? err : new Error(String(err)));
@@ -1071,6 +1088,7 @@ function keepSaidBefore(hub: SessionHub, idOf: ReadonlyMap<string, string>): voi
 
 /** Goes on with the checklist of the session `from`, which this one resumes or copies. */
 function reopenChecklist(hub: SessionHub, from: string): void {
+  if (hub.provider === "antigravity" && !SESSION_ID.test(from)) return;
   try {
     hub.reopenChecklist(readChecklist(from));
   } catch (err) {
@@ -1241,7 +1259,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     resolveDone = r;
   });
 
-  let askRules: readonly string[] | null = null;
+  let askRules: readonly string[] | null = args.provider === "antigravity" ? [] : null;
   // Read again with each turn, as Claude Code takes a change of its settings while it runs.
   const readAskRules = async () => {
     try {
@@ -1294,6 +1312,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
       }
     },
     onChecklist: (sessionId, noted) => {
+      if (args.provider === "antigravity" && !SESSION_ID.test(sessionId)) return;
       try {
         keepChecklist(sessionId, noted);
         checklistKept = true;

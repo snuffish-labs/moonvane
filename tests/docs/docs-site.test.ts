@@ -50,7 +50,7 @@ describe("the docs site's pages", () => {
     const dom = new DOMParser().parseFromString(homePage({ pages }), "text/html");
     expect(dom.querySelector(".night h1")?.textContent).toBe("What do you want to do?");
     const sessions = [...dom.querySelectorAll(".tile")].find((t) => t.querySelector("h2")?.textContent === "Sessions");
-    expect(sessions?.querySelector("summary")?.textContent).toBe("12 more");
+    expect(sessions?.querySelector("summary")?.textContent).toBe("13 more");
   });
 });
 

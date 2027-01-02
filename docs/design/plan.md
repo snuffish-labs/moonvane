@@ -273,7 +273,7 @@ each land as one pull request ([decision 1572](../decisions/1572-big-features-la
 - **MP10.** Live verification against a real `agy acp` install
   ([#3031](https://github.com/snuffish-labs/moonvane/issues/3031)).
 
-- **MP11.** Decision record, Tour feature row and guide page with screenshots
+- ✓ **MP11.** Decision record, Tour feature row and guide page with screenshots
   ([#3032](https://github.com/snuffish-labs/moonvane/issues/3032)).
 
 ## Ideas
