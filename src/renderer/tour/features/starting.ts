@@ -476,5 +476,28 @@ export const STARTING: FeatureGroup = {
         ],
       },
     },
+    {
+      id: "pick-a-provider",
+      name: "Use another provider",
+      does: "Start a session on Antigravity (agy) or Claude Code from the grouped Model menu, or switch your default provider in Settings › Accounts.",
+      wayIn: "The Model menu on New session, or Settings › Accounts › Default provider.",
+      needs: "Antigravity CLI (agy) signed in for Antigravity sessions.",
+      place: "home",
+      demonstration: {
+        from: "home",
+        steps: [
+          {
+            says: "New session opens with your default provider. Open the Model menu under the message box.",
+            does: [{ press: "{window.newSession}" }, { click: "Model:" }],
+            shows: "ANTIGRAVITY",
+          },
+          {
+            says: "Pick an Antigravity model. The Model button shows an Antigravity pill while a non-default provider is picked.",
+            does: [{ click: "Gemini 3 Pro" }],
+            shows: "Message Antigravity",
+          },
+        ],
+      },
+    },
   ],
 };

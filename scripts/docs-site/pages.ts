@@ -19,6 +19,7 @@ export const GROUPS: readonly Group[] = [
     name: "Sessions",
     pages: guide(
       "start-a-session",
+      "use-other-providers",
       "answer-from-needs-you",
       "work-in-workspaces",
       "work-in-a-new-worktree",

@@ -32,6 +32,7 @@ claims.
 | Drop a folder to start in it | New session opens with the folder you dropped. | Drag a folder from your file manager onto the window or the sidebar. | | |
 | Trust a folder | Lists the hooks, MCP servers and CLAUDE.md a folder would load, before it loads them. You can start without them. | A card on the first session in a folder with settings of its own, and on your own pull request's page. | ⌘↵ trusts and loads | A folder with Claude Code settings. |
 | Setup checks | Says whether Claude Code is found and signed in, whether sessions can start and whether alerts reach you. | The foot of the sidebar, while New session shows. | | |
+| Use another provider | Start a session on Antigravity (agy) or Claude Code from the grouped Model menu, or switch your default provider in Settings › Accounts. | The Model menu on New session, or Settings › Accounts › Default provider. | | Antigravity CLI (agy) signed in for Antigravity sessions. |
 
 ## In a session
 
