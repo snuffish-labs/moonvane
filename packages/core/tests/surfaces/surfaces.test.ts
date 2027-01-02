@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { parseMacros, printSurface } from "@moonvane/dsl";
 import type { StreamChunk } from "@tanstack/ai";
 import { describe, expect, it, vi } from "vitest";
+import { toClaudeMcpServers } from "../../src/claude-code/feature.js";
 import { Transcript } from "../../src/conversation/transcript.js";
 import {
   CODE_DRAWING_PROMPT,
@@ -560,10 +561,10 @@ describe("SurfaceController & SurfaceFeature", () => {
     expect(submit).toHaveBeenCalledWith('surface-event "mock" { action "activate" }');
   });
 
-  it("creates a valid Feature with kladler_ui in-process MCP server and SURFACE_PROMPT", () => {
+  it("creates a valid SessionFeature with kladler_ui tool group and SURFACE_PROMPT", () => {
     const broker = new SurfaceBroker({ onChunk: () => undefined });
     const feature = createSurfaceFeature(broker);
-    expect(feature.mcpServers[SURFACE_SERVER_NAME]).toBeDefined();
+    expect(feature.toolGroups.find((g) => g.name === SURFACE_SERVER_NAME)).toBeDefined();
     expect(feature.prompt).toBe(SURFACE_PROMPT);
     broker.codeAllowed = true;
     expect(createSurfaceFeature(broker, { extraPrompt: "Macros" }).prompt).toBe(
@@ -744,7 +745,7 @@ describe("SurfaceController & SurfaceFeature", () => {
 
 /** Asks a feature's tools the way Claude Code does: JSON-RPC to its in-process MCP server. */
 async function connectServer<Result>(broker: SurfaceBroker, opts: Parameters<typeof createSurfaceFeature>[1] = {}) {
-  const server = createSurfaceFeature(broker, opts).mcpServers[SURFACE_SERVER_NAME];
+  const server = toClaudeMcpServers(createSurfaceFeature(broker, opts).toolGroups)[SURFACE_SERVER_NAME];
   if (!server) throw new Error("the feature has no surface server");
   type Reply = { id: number; result: Result };
   const pending = new Map<number, (result: Result) => void>();
@@ -1093,17 +1094,17 @@ describe("surface tools", () => {
       const broker = new SurfaceBroker({ onChunk: () => undefined });
       const { drew, making } = hearing();
       const feature = createSurfaceFeature(broker, { making });
-      const [asked] = feature.hooks?.UserPromptSubmit?.[0]?.hooks ?? [];
-      const hears = () => asked?.({} as never, undefined, { signal: new AbortController().signal });
+      const [asked] = feature.beforeTurn ?? [];
+      const hears = () => asked?.();
       const call = await connectTools(broker, { making });
       await call("surface_open", { dsl: LATE, data: week });
-      expect(await hears()).toEqual({});
+      expect(await hears()).toBeNull();
       // The same source again changes nothing.
       takeEdit(broker, making, drew[0] ?? "");
-      expect(await hears()).toEqual({});
+      expect(await hears()).toBeNull();
       takeEdit(broker, making, MINE);
-      expect(JSON.stringify(await hears())).toContain("My own line");
-      expect(await hears()).toEqual({});
+      expect(await hears()).toContain("My own line");
+      expect(await hears()).toBeNull();
 
       for (const [name, args] of [
         ["surface_patch", { dsl: 'patch "late" { data /note = "From Claude" }' }],
@@ -1123,9 +1124,9 @@ describe("surface tools", () => {
       // Data that is too long to say stays out, and a source that is waits for the tool.
       await call("surface_open", { dsl: LATE, data: week });
       takeEdit(broker, making, MINE.replace("Friday does", "x".repeat(60_000)));
-      expect(JSON.stringify(await hears())).toMatch(/^.{0,1000}Its \$data is too long to show here.{0,1000}$/);
+      expect(await hears()).toMatch(/^.{0,1000}Its \$data is too long to show here.{0,1000}$/s);
       takeEdit(broker, making, MINE.replace("My own line", "y".repeat(10_000)));
-      expect(await hears()).toEqual({});
+      expect(await hears()).toBeNull();
       const long = await call("surface_patch", { dsl: 'patch "late" { data /n = 1 }' });
       expect(long.text).toContain("y".repeat(10_000));
     });

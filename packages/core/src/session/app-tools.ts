@@ -2,8 +2,8 @@
 // call asks main. Looking needs no card; using the app, and starting a server, asks the user as any other tool does.
 
 import { randomUUID } from "node:crypto";
-import { createSdkMcpServer, type McpSdkServerConfigWithInstance, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { defineTool, type ToolGroup, type ToolResult } from "../feature.js";
 import {
   type AnyAppCall,
   APP_KEYS,
@@ -71,8 +71,8 @@ const step = z.discriminatedUnion("do", [
   z.object({ do: z.literal("reload") }),
 ]);
 
-/** What a tool gives Claude of main's answer. */
-export async function answered(calls: AppCalls, call: AnyAppCall) {
+/** What a tool gives the agent of main's answer. */
+export async function answered(calls: AppCalls, call: AnyAppCall): Promise<ToolResult> {
   const answer = await calls.ask(call);
   if ("error" in answer) return { content: [{ type: "text" as const, text: answer.error }], isError: true };
   const { text, picture } = answer;
@@ -80,10 +80,10 @@ export async function answered(calls: AppCalls, call: AnyAppCall) {
   return { content: [{ type: "text" as const, text }, ...seen] };
 }
 
-/** Claude's tools for the app. One for each agent, as an MCP server serves one connection. */
-export function appServer(calls: AppCalls): McpSdkServerConfigWithInstance {
+/** Tools for the app beside the chat. */
+export function appToolGroup(calls: AppCalls): ToolGroup {
   const ask = (call: AppCall) => answered(calls, call);
-  const look = tool(
+  const look = defineTool(
     "look_at_app",
     "Look at the app beside the chat: its servers, which page is open, and what you ask to see of it.",
     {
@@ -105,14 +105,14 @@ export function appServer(calls: AppCalls): McpSdkServerConfigWithInstance {
         ...(server !== undefined && { server }),
       }),
   );
-  const use = tool(
+  const use = defineTool(
     "use_app",
     "Use the app beside the chat as a person would: the steps in order, until one can't be done. Returns the page's text after them, and new errors in its console.",
     { steps: z.array(step).min(1).max(20) },
     // Zod's own type has each key that can be left out as undefined too.
     ({ steps }) => ask({ tool: "use_app", steps: steps as AppStep[] }),
   );
-  const start = tool(
+  const start = defineTool(
     "start_app",
     "Start one of the servers .claude/launch.json names and open its page beside the chat. The user is asked first, with the command. Returns once it answers, or says why it doesn't.",
     {
@@ -121,17 +121,17 @@ export function appServer(calls: AppCalls): McpSdkServerConfigWithInstance {
     },
     ({ server, command }) => ask({ tool: "start_app", server, command }),
   );
-  const stop = tool(
+  const stop = defineTool(
     "stop_app",
     "Stop a server that MoonVane runs for this session, such as to start it again after a change to its settings.",
     { server: z.string().describe("Its name, from look_at_app") },
     ({ server }) => ask({ tool: "stop_app", server }),
   );
-  return createSdkMcpServer({
+  return {
     name: APP_SERVER,
     version: "1.0.0",
     tools: [look, use, start, stop],
     // Behind tool search Claude would try the app with a browser of its own.
     alwaysLoad: true,
-  });
+  };
 }

@@ -246,7 +246,7 @@ each land as one pull request ([decision 1572](../decisions/1572-big-features-la
 - ✓ **MP1.** Decouple `CardBroker` and Always kinds from Claude SDK types
   ([#3022](https://github.com/snuffish-labs/moonvane/issues/3022)).
 
-- **MP2.** Provider-neutral `ToolGroup` contract and `LocalMcpBridge`
+- ✓ **MP2.** Provider-neutral `ToolGroup` contract and `LocalMcpBridge`
   ([#3023](https://github.com/snuffish-labs/moonvane/issues/3023)).
 
 - **MP3.** `SessionProvider` seam, `ProviderCapabilities` and `ClaudeProvider`

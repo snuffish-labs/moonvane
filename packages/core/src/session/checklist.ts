@@ -2,10 +2,9 @@
 // with two tools of MoonVane's own, and MoonVane keeps it by session id, since a compact takes calls out of Claude Code's
 // transcript and a fork or a rewind starts Claude Code's own task list over.
 
-import { createSdkMcpServer, type McpSdkServerConfigWithInstance, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { defineTool, type ToolCallMeta, type ToolDef, type ToolGroup, type ToolResult } from "../feature.js";
 import type { ChecklistItem, Choice, Noted } from "../protocol.js";
-import { extractToolUseId } from "../surfaces/feature.js";
 import { atRest } from "./checklist-store.js";
 import type { PendingAsker } from "./pending-work.js";
 
@@ -91,40 +90,47 @@ export class Checklist {
   }
 }
 
-const answer = (said: string, isError = false) => ({
+const answer = (said: string, isError = false): ToolResult => ({
   content: [{ type: "text" as const, text: said }],
-  ...(isError && { isError }),
+  ...(isError ? { isError: true } : {}),
 });
 
 type AskerFor = (toolUseId: string | undefined) => PendingAsker;
 
-/** The tools Claude keeps it with. A subagent has the session's tools too, and its part isn't the session's work. */
-export function checklistTools(checklist: Pick<Checklist, "list" | "chose">, askerFor: AskerFor) {
-  const fromSubagent = (extra: unknown) => askerFor(extractToolUseId(extra)).kind === "subagent";
+/** The tools a session keeps its checklist with. A subagent has the session's tools too, and its part isn't the session's work. */
+export function checklistTools(
+  checklist: Pick<Checklist, "list" | "chose">,
+  askerFor: AskerFor,
+): readonly [ToolDef, ToolDef] {
+  const fromSubagent = (meta: ToolCallMeta) => askerFor(meta.toolUseId).kind === "subagent";
   const refused = answer("Only the session's main agent keeps the checklist. Say it in your answer instead.", true);
-  const list = tool(
+  const list = defineTool(
     "checklist",
     "Show the user what the work consists of and how far it is: the whole list, each time it changes.",
     { items: items.describe("Every item, in order, also those that are done") },
-    async (input, extra) => {
-      if (fromSubagent(extra)) return refused;
+    async (input, meta) => {
+      if (fromSubagent(meta)) return refused;
       checklist.list(input.items);
       return answer("Shown.");
     },
   );
-  const noteChoice = tool("note_choice", "Show the user a choice you made for them.", choice, async (input, extra) => {
-    if (fromSubagent(extra)) return refused;
-    checklist.chose(input);
-    return answer("Shown.");
-  });
+  const noteChoice = defineTool(
+    "note_choice",
+    "Show the user a choice you made for them.",
+    choice,
+    async (input, meta) => {
+      if (fromSubagent(meta)) return refused;
+      checklist.chose(input);
+      return answer("Shown.");
+    },
+  );
   return [list, noteChoice] as const;
 }
 
-export const checklistServer = (...of: Parameters<typeof checklistTools>): McpSdkServerConfigWithInstance =>
-  createSdkMcpServer({
-    name: CHECKLIST_SERVER,
-    version: "1.0.0",
-    tools: [...checklistTools(...of)],
-    // Behind tool search Claude never looks them up, so there would be no list.
-    alwaysLoad: true,
-  });
+export const checklistToolGroup = (...of: Parameters<typeof checklistTools>): ToolGroup => ({
+  name: CHECKLIST_SERVER,
+  version: "1.0.0",
+  tools: [...checklistTools(...of)],
+  // Behind tool search Claude never looks them up, so there would be no list.
+  alwaysLoad: true,
+});

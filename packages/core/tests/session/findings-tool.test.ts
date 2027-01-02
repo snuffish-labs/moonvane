@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
+import { toClaudeMcpServer } from "../../src/claude-code/feature.js";
 import { AppCalls } from "../../src/session/app-tools.js";
-import { findingsServer } from "../../src/session/findings-tool.js";
+import { findingsToolGroup } from "../../src/session/findings-tool.js";
 
 type Answer = { content: [{ text: string }]; isError?: boolean };
 
@@ -10,7 +11,7 @@ async function handIn(args: Record<string, unknown>) {
     if (msg.type === "app") calls.answer({ type: "app-answered", ask: msg.ask, text: "Shown." });
   });
   const ask = vi.spyOn(calls, "ask");
-  const { instance } = findingsServer(calls);
+  const { instance } = toClaudeMcpServer(findingsToolGroup(calls));
   let answered: (answer: Answer) => void = () => undefined;
   const answer = new Promise<Answer>((resolve) => {
     answered = resolve;

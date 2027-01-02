@@ -14,9 +14,9 @@ import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
 import { type AgentSdkMessage, translateSdkStream } from "@tanstack/ai-claude-code";
 import { modelFromSettings } from "../claude-code/default-model.js";
 import { assertAccount, assertSubscription } from "../claude-code/env.js";
+import { type ClaudeFeature, claudeFeatureOptions, toClaudeMcpServers } from "../claude-code/feature.js";
 import { compactMessage } from "../conversation/history.js";
 import { sumModelUsage } from "../conversation/stored-usage.js";
-import { type Feature, featureOptions } from "../feature.js";
 import type { Aside } from "../protocol.js";
 import {
   asksToCompact,
@@ -37,7 +37,7 @@ import { Channel, isStopped, normalizeResult, resultErrorText, toAgentSdk } from
 import { type BackgroundTask, BackgroundTaskTracker } from "./background-tasks.js";
 import { McpServers } from "./mcp.js";
 import { SubagentTracker } from "./subagents.js";
-import { suggestCommentServer } from "./suggest-comment.js";
+import { suggestCommentToolGroup } from "./suggest-comment.js";
 
 /** A plain string, or image blocks followed by the text when the user pasted images. */
 export function userContent(text: string, images: ImageInput[]): SDKUserMessage["message"]["content"] {
@@ -96,7 +96,7 @@ export type AgentConfig = {
   /** Tool specs to explicitly disallow in this session (e.g. opt-in blocking of user's own MCP servers). */
   disallowedTools?: string[];
   /** The feature the session runs with (vc); null for a plain Claude Code session. */
-  feature: Feature | null;
+  feature: ClaudeFeature | null;
 };
 
 /**
@@ -261,14 +261,15 @@ function readOnlyOptionsFor(cfg: AgentConfig): Options {
     systemPrompt: { type: "preset", preset: "claude_code", append: CITE_LINES },
     ...startOptions(cfg),
     ...READ_ONLY_OPTIONS,
-    mcpServers: suggestCommentServer(cfg.cwd),
+    mcpServers: toClaudeMcpServers([suggestCommentToolGroup(cfg.cwd)]),
     allowedTools: [...READ_ONLY_OPTIONS.allowedTools, SUGGEST_COMMENT_TOOL],
   };
 }
 
 /** A coordinator's options: none of Claude Code's tools or settings, and no `canUseTool`, so a call is allowed or refused. */
 function coordinatorOptionsFor(cfg: AgentConfig): Options {
-  const { mcpServers = {}, prompt = "", hooks } = cfg.feature ?? {};
+  const { mcpServers = {}, hooks } = claudeFeatureOptions(cfg.feature);
+  const prompt = cfg.feature?.prompt ?? "";
   return {
     pathToClaudeCodeExecutable: cfg.claudePath,
     env: withoutMemory(cfg.env),
@@ -304,7 +305,7 @@ export function buildOptions(cfg: AgentConfig): Options {
     ...startOptions(cfg),
     ...(cfg.permissionMode ? { permissionMode: cfg.permissionMode } : {}),
     ...(cfg.disallowedTools?.length ? { disallowedTools: cfg.disallowedTools } : {}),
-    ...featureOptions(cfg.feature),
+    ...claudeFeatureOptions(cfg.feature),
   };
 }
 

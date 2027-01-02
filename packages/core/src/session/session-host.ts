@@ -4,13 +4,11 @@
 import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
-  createSdkMcpServer,
   forkSession,
   type Options,
   resolveSettings,
   type SessionMessage,
   type SyncHookJSONOutput,
-  tool,
 } from "@anthropic-ai/claude-agent-sdk";
 import { extractSurfaceSummary, parseDsl } from "@moonvane/dsl";
 import type { UIMessage } from "@tanstack/ai";
@@ -19,6 +17,7 @@ import { storedSubagents } from "../agent/stored-subagents.js";
 import type { CardBroker } from "../cards/cards.js";
 import { askBeforeOpening, askBeforeSending, seeCalls } from "../cards/sends.js";
 import { buildSdkEnv, claudePath, loadToken, ownLogin } from "../claude-code/env.js";
+import type { ClaudeFeature } from "../claude-code/feature.js";
 import {
   folderSettings,
   repositoryIn,
@@ -43,18 +42,14 @@ import { keepSaid, keepSaidOfCopy, unattributed } from "../conversation/said.js"
 import { storedUsage, type UsageTotals } from "../conversation/stored-usage.js";
 import { newestPart } from "../conversation/whole-conversation.js";
 import { callsIn, type TakenOut, withoutTurn } from "../conversation/without-turn.js";
-import type { Feature } from "../feature.js";
+import { defineTool, type SessionFeature, type ToolDef, type ToolGroup } from "../feature.js";
 import {
-  ANSWERS_SERVER,
-  APP_SERVER,
   COMPACT_FLAG,
   type ContextMsg,
   EFFORT_LEVELS,
   type EffortLevel,
-  FINDINGS_SERVER,
   type HostMsg,
   type Noted,
-  OTHER_APPS_SERVER,
   PERMISSION_MODES,
   type PermissionMode,
   type PhaseDoneReplyMsg,
@@ -87,17 +82,17 @@ import {
   readStage,
 } from "../surfaces/history-store.js";
 import { readSurfaceKit, type Told } from "../surfaces/kit.js";
-import { answersServer } from "./answers-tool.js";
-import { APP_PROMPT, appServer } from "./app-tools.js";
+import { answersToolGroup } from "./answers-tool.js";
+import { APP_PROMPT, appToolGroup } from "./app-tools.js";
 import { runShell } from "./bash.js";
-import { CHECKLIST_PROMPT, CHECKLIST_SERVER, checklistServer } from "./checklist.js";
+import { CHECKLIST_PROMPT, CHECKLIST_SERVER, checklistToolGroup } from "./checklist.js";
 import { keepChecklist, readChecklist } from "./checklist-store.js";
 import { coordinatorFeature, STARTED_PROMPT, startedTools } from "./coordinator.js";
-import { FINDINGS_PROMPT, findingsServer } from "./findings-tool.js";
+import { FINDINGS_PROMPT, findingsToolGroup } from "./findings-tool.js";
 import { connectHostPort, rememberedTrustOf } from "./host-port.js";
 import { SessionHub } from "./hub.js";
 import { modelWindows } from "./model-windows.js";
-import { OTHER_APPS_PROMPT, otherAppsServer } from "./other-app-tools.js";
+import { OTHER_APPS_PROMPT, otherAppsToolGroup } from "./other-app-tools.js";
 import { isMarkedReadOnly, markReadOnly } from "./read-only-mark.js";
 import { nextSession } from "./switch.js";
 
@@ -366,35 +361,35 @@ const WORK_DONE_PROMPT = `## When the work is finished
 MoonVane marks a session done once you say its work is finished. Call \`work_done\` when everything the user asked for in this session is done and checked, and nothing is left to do, to ask or to wait for. Call it once, as the last thing in the turn, before your closing words. Don't call it after only answering a question or making a plan, for one phase of a plan with more to go (that is \`phase_done\`), or while something is unfinished or failing. It doesn't ask you to commit or push: do that only when the user wants it. Don't mention the call to the user.`;
 
 function buildCombinedFeature(
-  surfaceFeature: Feature,
+  surfaceFeature: SessionFeature,
   onPhaseDone: () => Promise<PhaseDoneResult>,
   onWorkDone: () => void,
   compact: ReturnType<typeof createCompactHold>,
-  checklist: ReturnType<typeof checklistServer>,
-  app: ReturnType<typeof appServer>,
+  checklist: ToolGroup,
+  app: ToolGroup,
   /** Null where nothing can use other apps. */
-  otherApps: ReturnType<typeof otherAppsServer> | null,
-  findings: ReturnType<typeof findingsServer>,
-  answers: ReturnType<typeof answersServer>,
+  otherApps: ToolGroup | null,
+  findings: ToolGroup,
+  answers: ToolGroup,
   cards: CardBroker,
   readAskRules: () => Promise<void>,
   /** Null for a session no coordinator started: it has nobody to report to, and no notes. */
-  started: ReturnType<typeof startedTools> | null,
+  started: readonly ToolDef[] | null,
   /** Whether it asks before it sends something, whatever its mode says. */
   asksToSend: boolean,
   scheduled: boolean,
-): Feature {
-  const phaseServer = createSdkMcpServer({
+): ClaudeFeature {
+  const phaseGroup: ToolGroup = {
     name: "kladler-phase",
     version: "0.1.0",
     tools: [
-      tool(
+      defineTool(
         "phase_done",
         "Signal MoonVane that the current plan phase is finished so MoonVane can run its phase checks.",
         {},
         async () => onPhaseDone(),
       ),
-      tool(
+      defineTool(
         "work_done",
         "Tell MoonVane that everything the user asked for in this session is finished, so it can mark the session done.",
         {},
@@ -407,7 +402,7 @@ function buildCombinedFeature(
     ],
     // Behind tool search, saying that the work is finished takes a turn more, and each sends the whole conversation.
     alwaysLoad: true,
-  });
+  };
 
   const sending = asksToSend ? askBeforeSending(cards) : null;
   const hooks: Options["hooks"] = {
@@ -420,7 +415,6 @@ function buildCombinedFeature(
           },
         ],
       },
-      ...(surfaceFeature.hooks?.UserPromptSubmit ?? []),
     ],
     ...sending,
     PreToolUse: [...(sending?.PreToolUse ?? seeCalls(cards)), ...askBeforeOpening(cards, scheduled)],
@@ -458,15 +452,16 @@ function buildCombinedFeature(
       WORK_DONE_PROMPT,
       ...(started ? [STARTED_PROMPT] : []),
     ].join("\n\n"),
-    mcpServers: {
-      ...surfaceFeature.mcpServers,
-      "kladler-phase": phaseServer,
-      [CHECKLIST_SERVER]: checklist,
-      [APP_SERVER]: app,
-      ...(otherApps && { [OTHER_APPS_SERVER]: otherApps }),
-      [FINDINGS_SERVER]: findings,
-      [ANSWERS_SERVER]: answers,
-    },
+    toolGroups: [
+      ...surfaceFeature.toolGroups,
+      phaseGroup,
+      checklist,
+      app,
+      ...(otherApps ? [otherApps] : []),
+      findings,
+      answers,
+    ],
+    ...(surfaceFeature.beforeTurn ? { beforeTurn: surfaceFeature.beforeTurn } : {}),
     hooks,
   };
 }
@@ -897,7 +892,7 @@ function createSessionAgent(
   boot: SessionBootstrap,
   start: AgentStart,
   trusted: boolean,
-  feature: Feature,
+  feature: ClaudeFeature,
   onAgentExit: (err?: Error) => void,
 ): { agent: Agent; retire: () => void } {
   let retired = false;
@@ -1002,7 +997,7 @@ type Launcher = {
   folders: () => readonly string[];
   boot: SessionBootstrap;
   trusted: boolean;
-  feature: () => Feature;
+  feature: () => ClaudeFeature;
   compact: ReturnType<typeof createCompactHold>;
   phaseDone: ReturnType<typeof createPhaseDoneCheck>;
   host: HostPort;
@@ -1391,7 +1386,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     ...template.options,
   };
   // One for each agent: an MCP server serves one connection.
-  const featureFor = (): Feature =>
+  const featureFor = (): ClaudeFeature =>
     args.coordinator
       ? coordinatorFeature(hub.coordinatorCalls, hub.cards, cwd)
       : buildCombinedFeature(
@@ -1399,11 +1394,11 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
           () => phaseDone.check(),
           () => opts.host.postMessage({ type: "work-done" }),
           compact,
-          checklistServer(hub.checklist, (toolUseId) => hub.askerFor(toolUseId)),
-          appServer(hub.appCalls),
-          args.otherApps ? otherAppsServer(hub.appCalls) : null,
-          findingsServer(hub.appCalls),
-          answersServer(hub.appCalls),
+          checklistToolGroup(hub.checklist, (toolUseId) => hub.askerFor(toolUseId)),
+          appToolGroup(hub.appCalls),
+          args.otherApps ? otherAppsToolGroup(hub.appCalls) : null,
+          findingsToolGroup(hub.appCalls),
+          answersToolGroup(hub.appCalls),
           hub.cards,
           readAskRules,
           args.startedByCoordinator

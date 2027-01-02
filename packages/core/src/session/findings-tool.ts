@@ -2,8 +2,8 @@
 // itself (plan RV6). Main knows the pull requests and the sessions, so the call asks main, which keeps the findings; only
 // the user sees them.
 
-import { createSdkMcpServer, type McpSdkServerConfigWithInstance, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { defineTool, type ToolGroup } from "../feature.js";
 import { FINDINGS_SERVER, SEVERITIES } from "../protocol.js";
 import { type AppCalls, answered } from "./app-tools.js";
 
@@ -26,9 +26,9 @@ const finding = z.object({
   text: filled.describe("The comment to the author, in Markdown. It is sent only if the user picks it"),
 });
 
-/** The server that holds the tool. One for each agent, as an MCP server serves one connection. */
-export function findingsServer(calls: AppCalls): McpSdkServerConfigWithInstance {
-  const handIn = tool(
+/** The tool group that holds `hand_in_findings`. */
+export function findingsToolGroup(calls: AppCalls): ToolGroup {
+  const handIn = defineTool(
     "hand_in_findings",
     "Show the user in MoonVane what your review found: of a pull request, on its lines in their review, or of the changes in this folder, in the chat of the session that made them. Only the user sees it, and nothing is posted. Give everything in one call: a later call by the same skill for the same changes takes the place of the earlier one.",
     {
@@ -55,5 +55,5 @@ export function findingsServer(calls: AppCalls): McpSdkServerConfigWithInstance 
       return { content: [{ type: "text" as const, text }], isError: true };
     },
   );
-  return createSdkMcpServer({ name: FINDINGS_SERVER, version: "1.0.0", tools: [handIn] });
+  return { name: FINDINGS_SERVER, version: "1.0.0", tools: [handIn] };
 }

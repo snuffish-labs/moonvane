@@ -30,6 +30,7 @@ export {
   STRIPPED_CREDENTIALS,
   type SubscriptionPromptOpts,
 } from "./claude-code/env.js";
+export type { ClaudeFeature } from "./claude-code/feature.js";
 export { folderSettings, trustFingerprint } from "./claude-code/folder-settings.js";
 export { findTranscript, PROJECTS_ROOT, sessionCwd, transcriptCwd } from "./conversation/cwd.js";
 export {
@@ -53,7 +54,8 @@ export {
 } from "./conversation/history.js";
 export { sumModelUsage } from "./conversation/stored-usage.js";
 export { Transcript } from "./conversation/transcript.js";
-export type { Feature } from "./feature.js";
+export type { SessionFeature, ToolDef, ToolGroup, ToolResult } from "./feature.js";
+export { type LocalMcpBridge, type McpHttpServerConfig, startLocalMcpBridge } from "./mcp/local-bridge.js";
 export type {
   AskRequest,
   Handoff,
