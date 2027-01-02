@@ -1,6 +1,7 @@
 // Draws the view (boards SV-home, SV-settings, SV-command, SV-narrow and SV-narrow-session): the menu with what is
 // chosen beside it, and in a narrow terminal one of the two at a time.
 
+import type { ProviderId } from "@moonvane/core/protocol";
 import type { ServerSession } from "@moonvane/core/server-control";
 import { HELD_SAYS } from "../../shared/server-limits.js";
 import { MARK } from "../look-after.js";
@@ -80,6 +81,19 @@ function updateShort({ versions }: Data): Span {
   return soft(versions.newest === versions.mine ? "the newest" : "ready");
 }
 
+function accountsShort({ parts, status }: Data): Span {
+  const claude = parts?.find(({ name }) => name === "Claude");
+  const agy = parts?.find(({ name }) => name === "Antigravity");
+  if (!claude && !agy) return soft("");
+  const [hasClaude, hasAgy] = [claude?.state === "right", agy?.state === "right"];
+  if (!hasClaude && !hasAgy) return span("signed out", "waiting");
+  const chosen = status?.defaultProvider ?? "claude";
+  if (chosen === "claude" && !hasClaude) return span("Claude out", "waiting");
+  if (chosen === "antigravity" && !hasAgy) return span("agy out", "waiting");
+  if (hasClaude && hasAgy) return soft("Claude, agy");
+  return soft(hasClaude ? "Claude" : "Antigravity");
+}
+
 /** The short word beside an item of the menu. */
 const SHORT: Record<Item, (data: Data, now: number) => Span> = {
   Sessions: sessionsShort,
@@ -88,11 +102,7 @@ const SHORT: Record<Item, (data: Data, now: number) => Span> = {
     const here = devices.phones.filter((phone) => isHere(phone, now)).length + (devices.app ? 1 : 0);
     return soft(here > 0 ? `${here} connected` : "none connected");
   },
-  Accounts: ({ parts }) => {
-    const claude = parts?.find(({ name }) => name === "Claude");
-    if (!claude) return soft("");
-    return claude.state === "right" ? soft("signed in") : span("signed out", "waiting");
-  },
+  Accounts: accountsShort,
   Repositories: ({ look }) => soft(look ? `${look.repositories.length}` : ""),
   Settings: ({ status }) => {
     if (!status) return soft("");
@@ -133,12 +143,25 @@ function age({ state, since, stops, held }: ServerSession, now: number): string 
 }
 
 const placeOf = ({ repository, folder }: ServerSession) => repository ?? folder.split("/").at(-1) ?? folder;
+const PROVIDER_TAG: Record<ProviderId, string> = { claude: "claude", antigravity: "agy" };
 
-function sessionRow(session: ServerSession, now: number, width: number, on: boolean): Line {
+function providerTag(session: ServerSession, mixed: boolean, defaultProvider: ProviderId): Span[] {
+  const provider = session.provider ?? "claude";
+  if (!mixed || provider === defaultProvider) return [];
+  return [span(` ${PROVIDER_TAG[provider]} `, "accent")];
+}
+
+function hasMultipleProviders(sessions: readonly ServerSession[]): boolean {
+  const first = sessions[0]?.provider ?? "claude";
+  return sessions.some((one) => (one.provider ?? "claude") !== first);
+}
+
+function sessionRow(session: ServerSession, now: number, width: number, on: boolean, tag: readonly Span[] = []): Line {
   const { state, name } = session;
   const ago = soft(age(session, now).padEnd(11));
   const right = width < 60 ? [ago] : [soft(cut(placeOf(session), 28).padEnd(17)), ago];
-  const line = apart([span(" "), span(SESSION_MARK[state], STATE[state]), span(` ${name} `)], right, width);
+  const left = [span(" "), span(SESSION_MARK[state], STATE[state]), span(` ${name} `), ...tag];
+  const line = apart(left, right, width);
   return on ? filled(line, width, "chosen") : line;
 }
 
@@ -214,10 +237,14 @@ function sessionsPane(model: Model, width: number, height: number): Line[] {
   const sessions = sessionsOf(data);
   const open = openSession(model);
   if (!open) return [[soft(" No sessions. n starts one.")]];
+  const mixed = hasMultipleProviders(sessions);
+  const chosenProvider = data.status?.defaultProvider ?? "claude";
   // The chosen one stays in sight, with as many of the others as leave its details room.
   const most = Math.max(3, Math.floor(height / 3));
   const at = Math.max(0, Math.min(sessions.indexOf(open) - most + 1, sessions.length - most));
-  const list = sessions.slice(at, at + most).map((one) => sessionRow(one, now, width, state.inside && one === open));
+  const list = sessions
+    .slice(at, at + most)
+    .map((one) => sessionRow(one, now, width, state.inside && one === open, providerTag(one, mixed, chosenProvider)));
   const more = sessions.length > most ? [[soft(` ${sessions.length - most} more`)]] : [];
   const head = [NOTHING, [soft("─".repeat(width))], [bold(` ${open.name}   `), leftOf(open)], NOTHING];
   return [...list, ...more, ...head, ...details(model, open, width, height - list.length - more.length - head.length)];
@@ -233,7 +260,8 @@ function settingLine({ name, says, turns }: Row, on: boolean, width: number): Li
   const named = span(`  ${name}`.padEnd(settingAt(width)));
   if (!turns) return filled([named, span(says)], width, on ? "chosen" : undefined);
   const [less, more] = [turns.less === null ? soft("‹") : span("‹"), turns.more === null ? soft("›") : span("›")];
-  const line = [named, less, span(`  ${says.padEnd(9)}`), more];
+  const value = says.length > 7 ? `${says}  ` : says.padEnd(9);
+  const line = [named, less, span(`  ${value}`), more];
   return filled(line, width, on ? "chosen" : undefined);
 }
 
@@ -303,8 +331,12 @@ function pane(model: Model, width: number, height: number): Line[] {
   return [...over.slice(Math.max(0, over.length + lines.length - height)), ...lines].slice(0, height);
 }
 
-function meters({ look, memory, disk }: Data, narrow: boolean): Line {
-  const plan = look?.limits.find(({ window }) => window === "five_hour")?.utilization ?? null;
+function meters({ look, memory, disk, parts }: Data, narrow: boolean): Line {
+  const claude = parts?.find(({ name }) => name === "Claude");
+  const plan =
+    claude && claude.state !== "right"
+      ? null
+      : (look?.limits.find(({ window }) => window === "five_hour")?.utilization ?? null);
   const used = gigabytes(memory.used).toFixed(1);
   const free = Math.floor(gigabytes(disk));
   const gap = narrow ? "  " : "    ";
@@ -413,9 +445,12 @@ function wide(model: Model, height: number): Line[] {
 function narrowMenu(model: Model, height: number): Line[] {
   const { data, columns, now } = model;
   const most = Math.max(1, height - ITEMS.length - 3);
-  const sessions = sessionsOf(data).slice(0, most);
+  const all = sessionsOf(data);
+  const mixed = hasMultipleProviders(all);
+  const chosenProvider = data.status?.defaultProvider ?? "claude";
+  const sessions = all.slice(0, most);
   return [
-    ...sessions.map((one) => sessionRow(one, now, columns, false)),
+    ...sessions.map((one) => sessionRow(one, now, columns, false, providerTag(one, mixed, chosenProvider))),
     ...(sessions.length > 0 ? [NOTHING] : []),
     ...[[soft("─".repeat(columns))], ...menu(model, columns)],
   ];

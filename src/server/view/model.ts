@@ -1,5 +1,6 @@
 // What the full-screen view of `moonvane --remote-control` shows, and what a person has chosen and typed in it.
 
+import type { ProviderId } from "@moonvane/core/protocol";
 import type {
   ServerAlerts,
   ServerLimits,
@@ -210,11 +211,35 @@ const repositoryRows = (names: readonly string[], trusted: readonly string[]): R
   { name: "Clone one", says: "From GitHub, Azure DevOps or elsewhere", word: "clone <address>" },
 ];
 
-export function rowsOf(item: Item, { status, look, parts, versions, devices }: Data, now: number): Row[] {
+const PROVIDER_NAMES: Record<ProviderId, string> = { claude: "Claude", antigravity: "Antigravity" };
+const AI_PART_NAMES = new Set<string>(Object.values(PROVIDER_NAMES));
+
+function accountRows(parts: readonly Part[], status: ServerStatus | null): Row[] {
   const ofPart = ({ name, says, state, word }: Part): Row => ({ name, says, mark: state, ...(word && { word }) });
   const notAccounts = ["This server", "MoonVane", "Limits", "Your iPhone"];
+  const rows = parts.filter(({ name }) => !notAccounts.includes(name)).map(ofPart);
+  const ai = rows.filter(({ name }) => AI_PART_NAMES.has(name));
+  const hosts = rows.filter(({ name }) => !AI_PART_NAMES.has(name));
+  if (hosts[0]) hosts[0] = { ...hosts[0], under: "Code hosts" };
+  if (!status) {
+    if (ai[0]) ai[0] = { ...ai[0], under: "AI providers" };
+    return [...ai, ...hosts];
+  }
+  const current = status.defaultProvider ?? "claude";
+  const pick: Row = {
+    under: "AI providers",
+    name: "Default provider",
+    says: PROVIDER_NAMES[current],
+    turns:
+      current === "claude" ? { less: null, more: "provider antigravity" } : { less: "provider claude", more: null },
+  };
+  return [pick, ...ai, ...hosts];
+}
+
+export function rowsOf(item: Item, { status, look, parts, versions, devices }: Data, now: number): Row[] {
+  const ofPart = ({ name, says, state, word }: Part): Row => ({ name, says, mark: state, ...(word && { word }) });
   if (item === "Devices") return devices ? devicesOf(devices, now) : [];
-  if (item === "Accounts") return (parts ?? []).filter(({ name }) => !notAccounts.includes(name)).map(ofPart);
+  if (item === "Accounts") return parts ? accountRows(parts, status) : [];
   if (item === "Check") return (parts ?? []).map(ofPart);
   if (item === "Repositories") return repositoryRows(look?.repositories ?? [], status?.trusted ?? []);
   if (item === "Update" && versions && "newest" in versions && versions.newest !== versions.mine)
@@ -232,7 +257,7 @@ function ofServer(item: Item, status: ServerStatus | null): Row[] {
 function stopRows(status: ServerStatus | null): Row[] {
   const pause = status?.paused
     ? { name: "Go on", says: "The sessions that worked go on", word: "resume" }
-    : { name: "Pause all", says: "Claude stops where it works", word: "pause" };
+    : { name: "Pause all", says: "Sessions stop where they work", word: "pause" };
   return [
     ...(status ? [pause] : []),
     { name: "Remove MoonVane", says: "It says first what is only here", word: "remove" },

@@ -192,9 +192,24 @@ it("writes a forget for a repository that is trusted, and for no other", () => {
   expect(at(["f"])).toBeNull();
 });
 
+it("switches the default AI provider in Accounts with h and l", () => {
+  const claudeDefault = { status: statusOf({ defaultProvider: "claude" }) };
+  expect(pressed(["↵", "l"], { item: "Accounts" }, claudeDefault).act).toEqual(run("provider", "antigravity"));
+  expect(pressed(["↵", "h"], { item: "Accounts" }, claudeDefault)).toMatchObject({
+    act: undefined,
+    state: { inside: true },
+  });
+  const agyDefault = { status: statusOf({ defaultProvider: "antigravity" }) };
+  expect(pressed(["↵", "h"], { item: "Accounts" }, agyDefault).act).toEqual(run("provider", "claude"));
+  expect(pressed(["↵", "l"], { item: "Accounts" }, agyDefault)).toMatchObject({
+    act: undefined,
+    state: { inside: true },
+  });
+});
+
 it("does what a row says, or starts to write it", () => {
-  expect(pressed(["↵", "↵"], { item: "Accounts" }).act).toEqual(run("sign-in", "claude"));
-  expect(pressed(["↵", "j", "j", "j", "↵"], { item: "Accounts" }).state.command).toMatchObject({
+  expect(pressed(["↵", "j", "↵"], { item: "Accounts" }).act).toEqual(run("sign-in", "claude"));
+  expect(pressed(["↵", "j", "j", "j", "j", "↵"], { item: "Accounts" }).state.command).toMatchObject({
     before: "commits-as ",
   });
   expect(pressed(["↵", "↵"], { item: "Repositories" }).state.command).toMatchObject({ before: "start acme/api " });

@@ -4,7 +4,7 @@
 import { hostname } from "node:os";
 import { basename, join } from "node:path";
 import { claudePath } from "@moonvane/core/env";
-import type { Doing, FollowMsg, HostMsg, RunningTask, WriteMsg } from "@moonvane/core/protocol";
+import type { Doing, FollowMsg, HostMsg, ProviderId, RunningTask, WriteMsg } from "@moonvane/core/protocol";
 import type {
   ControlOpts,
   ForPhones,
@@ -27,10 +27,10 @@ import type { Waiting } from "../shared/cards.js";
 import { computerOf, type PhoneState } from "../shared/phone.js";
 import { DEFAULT_SETTINGS } from "../shared/settings.js";
 import { restarts } from "./about.js";
-import { claudeAccount } from "./accounts.js";
+import { antigravityAccount, claudeAccount } from "./accounts.js";
 import { ALERT_CHECK_MS, type AlertSources, diskAt, endedWorktreesIn, ServerAlertWatcher } from "./server-alerts.js";
 
-const PAUSED = "The server is paused, so Claude can't take a message until you resume it there.";
+const PAUSED = "The server is paused, so sessions can't take a message until you resume it there.";
 const NO_ADDRESS = "Tailscale doesn't bring your phone to MoonVane yet. `moonvane --remote-control pair` asks it to.";
 
 /** How long what waits has to be answered where MoonVane shows it, before a phone hears of it. */
@@ -40,6 +40,16 @@ const SEEN_MS = 60_000;
 type Says = { folder: string; works: boolean; doing: Doing | null; background: RunningTask[] };
 
 const NOTHING_YET = { works: false, doing: null, background: [] };
+
+function providerCounts(rows: readonly ServerSession[]): Partial<Record<ProviderId, number>> {
+  const counts: Partial<Record<ProviderId, number>> = {};
+  for (const row of rows) {
+    if (row.state === "ended") continue;
+    const id = row.provider ?? "claude";
+    counts[id] = (counts[id] ?? 0) + 1;
+  }
+  return counts;
+}
 
 function infoOf(id: string, { folder, background }: Says, row: ServerSession | undefined): SessionInfo {
   const at = row?.since ?? Date.now();
@@ -91,7 +101,12 @@ export async function phonesHere({
     {
       disk: alertOpts?.disk ?? (() => diskAt(state)),
       endedWorktrees: alertOpts?.endedWorktrees ?? ((active) => endedWorktreesIn(state, active)),
-      claude: alertOpts?.claude ?? (() => claudeAccount(claudePath())),
+      providers:
+        alertOpts?.providers ??
+        (async () => {
+          const [claude, antigravity] = await Promise.all([claudeAccount(claudePath()), antigravityAccount()]);
+          return { claude, antigravity };
+        }),
       restarts: alertOpts?.restarts ?? restarts,
     },
     (what, err) => failed(what)(err),
@@ -209,6 +224,7 @@ export async function phonesHere({
       const { changed: listChanged, opened: newly } = await watcher.check(
         name,
         sessions().map(({ cwd }) => cwd),
+        providerCounts(rows),
       );
       if (phoneAlerts().server) {
         for (const notice of newly) {
