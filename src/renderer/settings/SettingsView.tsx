@@ -235,7 +235,7 @@ const PHONE_WORDS = "phone iphone ios tailscale pair pairing code qr home screen
 
 /** What a search finds Your server by, for the same reason. */
 const OWN_SERVER_WORDS =
-  "your server own remote control ssh address where it is connect connection disconnect set up moonvane --remote-control its view terminal sign in clone logs update";
+  "your server own remote control ssh address where it is connect connection disconnect set up moonvane --remote-control its view terminal providers default provider claude antigravity agy code hosts github azure devops sign in clone logs update";
 
 /** What a search finds Surfaces' Library by, since its rows aren't Settings rows. */
 const LIBRARY_WORDS =

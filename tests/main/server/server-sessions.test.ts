@@ -29,6 +29,7 @@ it("lists the server's sessions, hears them and answers them", async () => {
     since: null,
     limits: null,
     trusted: [],
+    defaultProvider: "claude",
     sessions: [],
   };
   expect(sessions.state).toEqual({ ...state, reached: false });
@@ -75,13 +76,17 @@ it("starts a session in the server's clone of the repository you are in, which i
   repository(at.folder, "acme/api", "https://github.com/acme/api.git");
   const { sessions, heard } = follow(at.command);
   await soon(() => expect(sessions.state?.repositories).toEqual([{ name: "acme/api", place: API.id }]));
-  const id = await sessions.startIn(API, "Add order export", { mode: "plan", model: "opus" });
+  const id = await sessions.startIn(API, "Add order export", { mode: "plan", model: "opus", provider: "antigravity" });
   expect(id).toBe("server-s1");
-  expect(sessions.list()).toMatchObject([{ id, title: "Add order export", server: { repository: "acme/api" } }]);
+  expect(sessions.list()).toMatchObject([
+    { id, title: "Add order export", provider: "antigravity", server: { repository: "acme/api" } },
+  ]);
   await soon(() => expect(heard).toContainEqual([id, { type: "ready" }]));
   const [kept] = at.kept.all();
   expect(kept?.first).toBe("Add order export");
-  expect(kept?.args.join(" ")).toContain("--permission-mode plan --model=opus");
+  expect(kept?.args.join(" ")).toContain("--provider antigravity --permission-mode plan --model=opus");
+  await sessions.asks({ word: "provider", provider: "antigravity" });
+  await soon(() => expect(sessions.state?.defaultProvider).toBe("antigravity"));
   // Claude Code has no name yet for a conversation that just began.
   at.runs[0]?.say({ type: "session", id: "c1" });
   await at.says("pause");

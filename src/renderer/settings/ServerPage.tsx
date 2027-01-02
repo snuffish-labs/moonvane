@@ -1,6 +1,7 @@
 // How your server is, on its page in Settings (plan SV8, board SV-server). Each group also says it in Settings' list, by
 // what its heading has in `data-says`.
 
+import { PROVIDER_IDS, type ProviderId } from "@moonvane/core/protocol";
 import type { Account, ServerAbout, ServerLimits, SignIn } from "@moonvane/core/server-control";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -296,7 +297,12 @@ type Limit = keyof ServerLimits;
 const LIMITS: readonly [Limit, label: string, note: string, says: (to: number | null) => string][] = [
   ["atOnce", "Sessions at the same time", "One more waits until another is idle.", (to) => `${to ?? "no limit"}`],
   ["hours", "Go on without you for", "Then it pauses, until you look at it.", (to) => (to ? `${to} h` : "always")],
-  ["plan", "Start nothing new at", "Of the plan's 5-hour limit.", (to) => `${to}%`],
+  [
+    "plan",
+    "Start nothing new at",
+    "Of Claude's 5-hour limit. Antigravity sessions aren't held by it.",
+    (to) => `${to}%`,
+  ],
 ];
 
 /** What to pick from, with what holds now where that was typed on the server. */
@@ -385,11 +391,11 @@ function About(props: { state: ServerState; ask: Ask; backs: number; onView: OnV
         </Button>
       </Row>
     ) : (
-      <Row ring="idle" label="Looking" note={`${state.name} asks Claude, GitHub and Azure DevOps.`} />
+      <Row ring="idle" label="Looking" note={`${state.name} asks Claude, Antigravity, GitHub and Azure DevOps.`} />
     );
     return (
       <>
-        <Group title="Accounts" {...(about && { says: "can't tell" })}>
+        <Group title="Providers" {...(about && { says: "can't tell" })}>
           {row}
         </Group>
         {repositories}
@@ -404,7 +410,8 @@ function About(props: { state: ServerState; ask: Ask; backs: number; onView: OnV
   );
   return (
     <>
-      <Accounts state={state} about={about} ask={ask} onChanged={look} onView={onView} />
+      <Providers state={state} about={about} ask={ask} onChanged={look} onView={onView} />
+      <CodeHosts about={about} ask={ask} onChanged={look} onView={onView} />
       {repositories}
       <Group title="Logs" says={restarts > 0 ? `restarted ${restarts}×` : "nothing wrong"}>
         {restarts > 0 ? (
@@ -426,13 +433,23 @@ function About(props: { state: ServerState; ask: Ask; backs: number; onView: OnV
   );
 }
 
-const ACCOUNTS: readonly [SignIn, string][] = [
-  ["claude", "Claude"],
+const PROVIDER_LABELS: Record<ProviderId, string> = { claude: "Claude", antigravity: "Antigravity" };
+const CODE_HOSTS: readonly [SignIn, string][] = [
   ["github", "GitHub"],
   ["azure", "Azure DevOps"],
 ];
 
-function Accounts(props: {
+function providersSummary(about: ServerAbout, defaultProvider: ProviderId): Says {
+  const hasClaude = about.accounts.claude.state === "in";
+  const hasAgy = about.accounts.antigravity?.state === "in";
+  if (!hasClaude && !hasAgy) return { says: "none signed in", tone: "waiting" };
+  if (defaultProvider === "claude" && !hasClaude) return { says: "Claude out", tone: "waiting" };
+  if (defaultProvider === "antigravity" && !hasAgy) return { says: "agy out", tone: "waiting" };
+  if (hasClaude && hasAgy) return { says: "Claude, agy" };
+  return { says: hasClaude ? "Claude" : "Antigravity" };
+}
+
+function Providers(props: {
   state: ServerState;
   about: ServerAbout;
   ask: Ask;
@@ -440,18 +457,62 @@ function Accounts(props: {
   onView: OnView;
 }) {
   const { state, about, ask, onChanged, onView } = props;
-  const signedIn = ACCOUNTS.filter(([which]) => about.accounts[which]?.state === "in").length;
-  // Without Claude no session there can work, and without the others some can.
-  const tone = about.accounts.claude.state === "in" ? undefined : "waiting";
+  const defaultProvider = state.defaultProvider ?? "claude";
+  const { error, does } = useAsking();
+  const countFor = (id: ProviderId) => state.sessions.filter((s) => (s.provider ?? "claude") === id).length;
   return (
-    <Group title="Accounts" says={`${signedIn} of ${ACCOUNTS.length}`} tone={tone}>
-      {ACCOUNTS.map(([which, name]) => (
+    <Group title="Providers" {...providersSummary(about, defaultProvider)}>
+      <Row
+        label="Default provider"
+        note={`New sessions on ${state.name} start with this provider. You can still switch per session.`}
+        failed={<Failed why={error} />}
+      >
+        <RadioGroup
+          className="kd-segmented"
+          aria-label="Default provider"
+          value={defaultProvider}
+          onValueChange={(v) => {
+            const picked = PROVIDER_IDS.find((one) => one === v);
+            if (picked) does(async () => void (await ask({ word: "provider", provider: picked })));
+          }}
+        >
+          {PROVIDER_IDS.map((id) => (
+            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+            <label key={id} className="kd-segment">
+              <Radio value={id} className="kd-sr-only" />
+              {PROVIDER_LABELS[id]}
+            </label>
+          ))}
+        </RadioGroup>
+      </Row>
+      {PROVIDER_IDS.map((id) => (
+        <AccountRow
+          key={id}
+          name={PROVIDER_LABELS[id]}
+          account={about.accounts[id] ?? { state: "missing" }}
+          stops={countFor(id)}
+          onSignIn={() => onView(`sign-in ${id}`)}
+          onSignOut={async () => {
+            await ask({ word: "sign-out", account: id });
+            await onChanged();
+          }}
+        />
+      ))}
+    </Group>
+  );
+}
+
+function CodeHosts(props: { about: ServerAbout; ask: Ask; onChanged: () => Promise<void>; onView: OnView }) {
+  const { about, ask, onChanged, onView } = props;
+  const signedIn = CODE_HOSTS.filter(([which]) => about.accounts[which]?.state === "in").length;
+  return (
+    <Group title="Code hosts" says={`${signedIn} of ${CODE_HOSTS.length}`}>
+      {CODE_HOSTS.map(([which, name]) => (
         <AccountRow
           key={which}
           name={name}
           account={about.accounts[which] ?? { state: "missing" }}
-          // They would all stop, so that is asked first.
-          stops={which === "claude" ? state.sessions.length : 0}
+          stops={0}
           onSignIn={() => onView(`sign-in ${which}`)}
           onSignOut={async () => {
             await ask({ word: "sign-out", account: which });

@@ -997,8 +997,8 @@ function HomeView(
           server
             ? {
                 state: server,
-                onStart: async ({ cwd, mode, model }, task) => {
-                  const id = await bridge().settings.ownServer.start(cwd, task, mode, model);
+                onStart: async ({ cwd, mode, model, provider }, task) => {
+                  const id = await bridge().settings.ownServer.start(cwd, task, mode, model, provider ?? null);
                   home.draft.clear();
                   onThere(id);
                 },

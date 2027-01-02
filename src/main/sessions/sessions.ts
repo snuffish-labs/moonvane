@@ -1150,7 +1150,7 @@ export class Sessions {
       moved,
       effort,
       ...its
-    }: Pick<OpenSession, "title" | "mode" | "model" | "resume" | "firstMessage" | "link" | "comments"> & {
+    }: Pick<OpenSession, "title" | "mode" | "model" | "provider" | "resume" | "firstMessage" | "link" | "comments"> & {
       moved: FolderNews | null;
       effort: EffortLevel | null;
     },

@@ -675,7 +675,13 @@ export type OwnServerBridge = {
    * Starts a session on `task` there, in the server's own clone of the repository `cwd` is in. Resolves with its id, or
    * rejects with why there is none.
    */
-  start(cwd: string, task: string, mode: PermissionMode | null, model: string | null): Promise<string>;
+  start(
+    cwd: string,
+    task: string,
+    mode: PermissionMode | null,
+    model: string | null,
+    provider?: ProviderId | null,
+  ): Promise<string>;
   /**
    * Has session `id` there go on here, with its branch, what isn't committed and its conversation; Claude is stopped for
    * it. Resolves with the session it is then. Rejects with why it can't, and then it is still on the server.
