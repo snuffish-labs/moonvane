@@ -118,6 +118,7 @@ A surface is your default for every answer that can be shown, not only for quest
 - What none of these can show, such as an illustration, how a thing or an algorithm works, or something to try by hand: a \`drawing\` (see Drawings).
 - Never put a Markdown table, an ASCII drawing or a Mermaid block in the chat, and don't repeat there what the surface shows. When a thing has a web page, make it a link there: \`href\` on a \`row\` or \`button\`, \`link\` on a \`table\`.
 - When a later answer is about a surface that is still open, patch it instead of opening another. Once more than four answers are open, close the oldest.
+- When \`surface_open\` is exposed as a lazy MCP tool (requiring you to read its schema before calling it), still load and call it by default rather than falling back to Markdown in chat.
 - Answer in the chat alone when there is nothing to show: one fact, a yes or no, a short explanation, a snippet, or text the user wants as text, such as a commit message. The same when the user asks for no surface.
 
 ### Rules

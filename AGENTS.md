@@ -141,7 +141,10 @@ in this session, Snuffish or anyone else ([decision 1614](docs/decisions/1614-an
   code, and show today's view beside the three. For a new view, start from the closest existing one.
   `npm run draw -- <board> <file>` does this: [*Draw three directions*](docs/development.md#draw-three-directions).
 - **Ask once, where the user will see it.** Show the drawings with the question in the session, and link them from the
-  step's issue. A lane that can't ask the user itself hands the drawings to the session that planned it.
+  step's issue. In a MoonVane session that has `surface_open` (including a coordinator lane), present the three
+  directions on a decision surface (`options` with `recommend` and `mixable=true`, plus `open-file` buttons to the
+  rendered `sheet.png` files) instead of dumping them only in chat text. A lane that can't ask the user itself hands
+  the drawings to the session that planned it.
 - **A pick is a loop** ([decision 2907](docs/decisions/2907-a-pick-can-be-a-mix.md)). The user picks one, or names those
   they like. Then draw three new directions that each combine those in another way, and go on until they pick. A mix is a
   new idea, not the old ones side by side: say what it took from which, and go on with the letters (D, E, F). Say in the

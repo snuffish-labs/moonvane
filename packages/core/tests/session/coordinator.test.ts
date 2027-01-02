@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type HostMsg, type Report, STOPPED_WAITING } from "../../src/protocol.js";
 import type { TabPort } from "../../src/runtime/pool.js";
-import { COORDINATE_MS, CoordinatorCalls, reportTool } from "../../src/session/coordinator.js";
+import { COORDINATE_MS, CoordinatorCalls, reportTool, STARTED_PROMPT } from "../../src/session/coordinator.js";
 import { runSession } from "../../src/session/session-host.js";
 
 const dirs: string[] = [];
@@ -481,5 +481,10 @@ describe("a session's report", () => {
     const refused = await handler({ ...report, asks: { ...asks, answers: ["/clear"] } }, {});
     expect(refused).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("`asks`") }] });
     expect(reports).toHaveLength(1);
+  });
+
+  it("tells coordinator-started sessions they still open surfaces by default", () => {
+    expect(STARTED_PROMPT).toContain("not a subagent");
+    expect(STARTED_PROMPT).toContain("`surface_open`");
   });
 });

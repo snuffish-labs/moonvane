@@ -566,6 +566,7 @@ describe("SurfaceController & SurfaceFeature", () => {
     const feature = createSurfaceFeature(broker);
     expect(feature.toolGroups.find((g) => g.name === SURFACE_SERVER_NAME)).toBeDefined();
     expect(feature.prompt).toBe(SURFACE_PROMPT);
+    expect(feature.prompt).toContain("lazy MCP tool");
     broker.codeAllowed = true;
     expect(createSurfaceFeature(broker, { extraPrompt: "Macros" }).prompt).toBe(
       `${SURFACE_PROMPT}\n\n${CODE_DRAWING_PROMPT}\n\nMacros`,

@@ -418,7 +418,9 @@ For a mix of earlier directions, add `letters: "DEF"` beside `question`, so that
 
 It writes `today.png`, `A.png`, `B.png`, `C.png` and `sheet.png`, which has all four with your words over them, to
 `dist/screenshots/directions/<board>`. Each direction is taken back before the next is drawn. Build new parts from
-the app's own classes and tokens, and look at the sheet before you show it.
+the app's own classes and tokens, and look at the sheet before you show it. In a MoonVane session with `surface_open`
+(including a coordinator lane), present the directions on a decision surface (`options` with `recommend` and
+`mixable=true`, plus `open-file` buttons to each rendered `sheet.png`) rather than only in chat text.
 
 It can't draw on the boards of zen mode, the notes on a conversation and the Needs you list in
 `tests/visual/compare-needs-you.visual.test.ts`: their tests compare on a page of its own, and `npm run draw` says so.
