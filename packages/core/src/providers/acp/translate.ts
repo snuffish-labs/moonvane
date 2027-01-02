@@ -173,10 +173,12 @@ export class AcpTurnTranslator {
   private reasoningId: string | null = null;
   private startedTools = new Map<string, NormalizedTool>();
   private unresolvedTools = new Set<string>();
+  private readonly cb: AcpTranslatorCallbacks;
   private readonly now: () => number;
   private readonly genId: () => string;
 
-  constructor(private readonly cb: AcpTranslatorCallbacks) {
+  constructor(cb: AcpTranslatorCallbacks) {
+    this.cb = cb;
     this.now = cb.now ?? (() => Date.now());
     this.genId = cb.genId ?? (() => randomUUID());
   }

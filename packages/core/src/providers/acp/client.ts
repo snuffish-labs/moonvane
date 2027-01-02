@@ -46,7 +46,10 @@ export class AcpClient {
   private closed = false;
   private exited = false;
 
-  constructor(private readonly opts: AcpClientOptions) {
+  private readonly opts: AcpClientOptions;
+
+  constructor(opts: AcpClientOptions) {
+    this.opts = opts;
     this.child = spawn(opts.command, [...opts.args], {
       cwd: opts.cwd,
       env: opts.env ?? process.env,

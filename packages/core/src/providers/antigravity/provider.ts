@@ -102,11 +102,14 @@ class AntigravityAgent implements ProviderSessionAgent {
   private recordedMessages: UIMessage[] = [];
   private turnAssistantText = "";
 
-  constructor(
-    private readonly deps: AntigravityProviderDeps,
-    private readonly config: ProviderLaunchConfig,
-    private readonly events: AgentEvents,
-  ) {
+  private readonly deps: AntigravityProviderDeps;
+  private readonly config: ProviderLaunchConfig;
+  private readonly events: AgentEvents;
+
+  constructor(deps: AntigravityProviderDeps, config: ProviderLaunchConfig, events: AgentEvents) {
+    this.deps = deps;
+    this.config = config;
+    this.events = events;
     this.localGroups = config.readOnly ? [suggestCommentToolGroup(config.cwd)] : (config.feature?.toolGroups ?? []);
     this.translator = new AcpTurnTranslator({
       threadId: config.threadId,
