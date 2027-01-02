@@ -1,6 +1,6 @@
 // Sessions that start on a schedule (plan LD9): what the window and main tell each other of them, and when each is next.
 
-import type { PermissionMode } from "@moonvane/core/protocol";
+import type { PermissionMode, ProviderId } from "@moonvane/core/protocol";
 
 /** Once, `at` ms since the epoch, or at `time` ("08:00", the computer's own) on some days of the week, 0 for Sunday. */
 export type When = { at: number } | { days: number[]; time: string };
@@ -15,6 +15,8 @@ export type ScheduleAsk = {
   mode: PermissionMode | null;
   /** Null: the user's own, as of each run. */
   model: string | null;
+  /** Which AI provider runs the scheduled session; absent follows Settings › Accounts' default provider. */
+  provider?: ProviderId;
   /** Each run starts in a new worktree of the folder. */
   worktree: boolean;
   /**

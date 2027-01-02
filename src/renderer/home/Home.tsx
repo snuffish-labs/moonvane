@@ -708,7 +708,7 @@ export function Home(props: HomeProps) {
     images: pictures(),
   });
   /** Keeps it for its time, in place of starting it. True when the folder's settings were asked about first. */
-  const schedule = async (when: When, { cwd, provider: _provider, ...at }: StartIn, trusted?: string | false) => {
+  const schedule = async (when: When, { cwd, ...at }: StartIn, trusted?: string | false) => {
     const refusal = waitRefusal(command, images.attachments.length);
     if (refusal) throw new Error(refusal);
     // Sent before the folder was read: its project may always start in a new worktree.

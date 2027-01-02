@@ -757,6 +757,7 @@ export type PlanBridge = {
     commitEachPhase?: boolean,
     folders?: string[],
     worktree?: boolean,
+    provider?: ProviderId,
   ): Promise<{ id: string; message: string } | null>;
   /**
    * Run a phase: has open session `session` run the next phase of the plan `file`, or of one the user picks when it is

@@ -602,7 +602,7 @@ const bridge: MoonVaneBridge = {
   },
   plan: {
     open: (cwd) => ipcRenderer.invoke("plan:open", cwd),
-    run: (cwd, mode, model, item, file, commitEachPhase, folders, worktree) =>
+    run: (cwd, mode, model, item, file, commitEachPhase, folders, worktree, provider) =>
       ipcRenderer.invoke("plan:run", {
         cwd,
         mode: mode ?? null,
@@ -612,6 +612,7 @@ const bridge: MoonVaneBridge = {
         folders: folders ?? [],
         ...(commitEachPhase === undefined ? {} : { commitEachPhase }),
         ...(worktree === undefined ? {} : { worktree }),
+        ...(provider === undefined ? {} : { provider }),
       }),
     runIn: (session, file, commitEachPhase) =>
       ipcRenderer.invoke("plan:run", {

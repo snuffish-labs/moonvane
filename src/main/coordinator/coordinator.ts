@@ -16,6 +16,7 @@ import {
   MESSAGE_CHARS,
   type ProposalCard,
   type ProposedSession,
+  type ProviderId,
   REPORT_TOOL,
   type Report,
   RULE_CHARS,
@@ -411,17 +412,33 @@ export class Coordinators {
    * The id of the coordinator of `folder`'s repository, once it runs: the one it has or a new one. The sessions it starts
    * from now on start with `startsWith`. `item` is the one home named in the message that comes next.
    */
-  async start(folder: string, startsWith: StartsWith, item: SessionItem | null = null): Promise<string> {
-    const id = await this.#running(folder, startsWith);
+  async start(
+    folder: string,
+    startsWith: StartsWith,
+    item: SessionItem | null = null,
+    provider?: ProviderId,
+  ): Promise<string> {
+    const id = await this.#running(folder, startsWith, provider);
     if (item) this.#deps.words.named(this.#sessions().linkOf(id), item);
     return id;
   }
 
-  async #running(folder: string, startsWith: StartsWith): Promise<string> {
+  async #running(folder: string, startsWith: StartsWith, provider?: ProviderId): Promise<string> {
     const open = this.of(folder);
     if (!open) {
       const cwd = homeOf(folder);
-      return this.#sessions().start(cwd, null, null, `Coordinator · ${basename(cwd)}`, null, null, null, startsWith);
+      return this.#sessions().start(
+        cwd,
+        null,
+        null,
+        `Coordinator · ${basename(cwd)}`,
+        null,
+        null,
+        null,
+        startsWith,
+        [],
+        provider,
+      );
     }
     try {
       await this.#sessions().ensureRunning(open.id);
@@ -431,7 +448,7 @@ export class Coordinators {
       if (this.of(folder)?.id === open.id) throw err;
     }
     // It was being archived: the message is for a new one.
-    return this.#running(folder, startsWith);
+    return this.#running(folder, startsWith, provider);
   }
 
   /** Coordinator `id` starts its sessions with `startsWith` from now on, and a proposal that waits for you says so. */

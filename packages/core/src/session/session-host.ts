@@ -666,8 +666,8 @@ type SessionBootstrap = {
 function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): SessionBootstrap | null {
   const args = parseHostArgs(opts.argv);
   // Claude Code goes on with a session's own model, which the session menu may have changed, but not with its effort.
-  if (args.coordinator && !args.resume && !args.fork) args.model ??= COORDINATOR_MODEL;
-  if (args.coordinator) args.effort ??= COORDINATOR_EFFORT;
+  if (args.coordinator && args.provider === "claude" && !args.resume && !args.fork) args.model ??= COORDINATOR_MODEL;
+  if (args.coordinator && args.provider === "claude") args.effort ??= COORDINATOR_EFFORT;
   try {
     const forkCwd =
       args.fork === null

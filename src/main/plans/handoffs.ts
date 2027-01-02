@@ -16,7 +16,7 @@ import {
   outlineOf,
   readHandoff,
 } from "@moonvane/core/handoff";
-import type { PermissionMode } from "@moonvane/core/protocol";
+import type { PermissionMode, ProviderId } from "@moonvane/core/protocol";
 import { readOnlyReplyOf } from "@moonvane/core/read-only";
 import { slug } from "../../shared/slug.js";
 import type { SessionItem } from "../sessions/sessions.js";
@@ -543,6 +543,7 @@ type SessionStarter = {
     item: SessionItem | null,
     coordinator: null,
     folders: string[],
+    provider?: ProviderId,
   ): Promise<string>;
 };
 
@@ -561,6 +562,7 @@ export async function startFromHandoff(
     folders = [],
     original,
     of,
+    provider,
   }: {
     cwd: string;
     from: string;
@@ -568,6 +570,7 @@ export async function startFromHandoff(
     folders?: string[];
     original?: HandoffOutline;
     of?: string | undefined;
+    provider?: ProviderId | undefined;
   },
   mode: PermissionMode | null,
   model: string | null,
@@ -578,7 +581,7 @@ export async function startFromHandoff(
     ...{ file, phase: handoff.from, tokens: estimateTokens(text), from, at: Date.now() },
     ...(of !== undefined && { of }),
   };
-  const id = await sessions.start(cwd, mode, null, null, model, link, item, null, folders);
+  const id = await sessions.start(cwd, mode, null, null, model, link, item, null, folders, provider);
   const edits = original ? userEditsOf(original, handoff.outline, handoff.from !== null) : null;
   return { id, message: handoffMessage(handoff, file, cwd, edits) };
 }

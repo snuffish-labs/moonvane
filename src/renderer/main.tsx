@@ -763,8 +763,8 @@ async function runFromHome(
   const { text, images } = first;
   const [mode, model] = [at.mode ?? undefined, at.model ?? undefined];
   const run = worktree
-    ? await bridge().plan.run(at.cwd, mode, model, item, file, commitEachPhase, at.folders, true)
-    : await bridge().plan.run(at.cwd, mode, model, item, file, commitEachPhase, at.folders);
+    ? await bridge().plan.run(at.cwd, mode, model, item, file, commitEachPhase, at.folders, true, at.provider)
+    : await bridge().plan.run(at.cwd, mode, model, item, file, commitEachPhase, at.folders, undefined, at.provider);
   if (!run) return;
   onStarted(run.id, text ? `${run.message}\n\n${text}` : run.message, images);
   draft.clear();
@@ -1841,7 +1841,7 @@ type AfterRun = {
 
 /** Runs the next phase of plan `file` in a session or a new one in its folder; false when the user picks no file. */
 async function runFromSession(
-  { id, cwd }: Pick<SessionInfo, "id" | "cwd">,
+  { id, cwd, provider }: Pick<SessionInfo, "id" | "cwd" | "provider">,
   file: string | null,
   { where, mode, model, commitEachPhase }: Next & { where: RunPlace; commitEachPhase?: boolean | undefined },
   { onJoined, onStarted }: AfterRun,
@@ -1849,7 +1849,17 @@ async function runFromSession(
   const { plan } = bridge();
   const ran = await (where === "this"
     ? plan.runIn(id, file, commitEachPhase)
-    : plan.run(cwd, mode ?? undefined, model ?? undefined, undefined, file, commitEachPhase));
+    : plan.run(
+        cwd,
+        mode ?? undefined,
+        model ?? undefined,
+        undefined,
+        file,
+        commitEachPhase,
+        undefined,
+        undefined,
+        provider,
+      ));
   if (ran) (where === "this" ? onJoined : onStarted)(ran.id, ran.message);
   return ran !== null;
 }
