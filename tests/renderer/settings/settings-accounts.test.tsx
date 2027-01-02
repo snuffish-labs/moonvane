@@ -162,12 +162,12 @@ describe("Settings › Accounts · Default provider and Antigravity", () => {
         installed: true,
         signedIn: false,
         version: "0.4.2",
-        error: "Run `agy auth login` in a terminal to sign in.",
+        error: "Run `agy login` in a terminal to sign in.",
       },
     ]);
     render(<SignsIn claude={makeClaude(claudeSignedIn)} providers={providers} />);
     expect(await screen.findByText(/Antigravity CLI 0\.4\.2 found, but not signed in\./)).toBeTruthy();
-    expect(screen.getByText("agy auth login")).toBeTruthy();
+    expect(screen.getByText("agy login")).toBeTruthy();
 
     providers.status.mockResolvedValueOnce([AGY_READY]);
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));

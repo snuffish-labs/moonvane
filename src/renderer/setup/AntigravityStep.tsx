@@ -1,4 +1,4 @@
-// The guided start's view for Antigravity: `agy` CLI availability and `agy auth login` guidance.
+// The guided start's view for Antigravity: `agy` CLI availability and `agy login` guidance.
 
 import type { ProviderStatus } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
@@ -29,7 +29,7 @@ export function AntigravityStep(props: { status: ProviderStatus | null; onCheck:
         <Command
           title="Install and sign in to Antigravity"
           note="Install the Antigravity CLI (`agy`), then sign in from a terminal. MoonVane checks again when you come back."
-          command="agy auth login"
+          command="agy login"
         >
           <Button variant="secondary" onClick={onCheck}>
             Check again
@@ -59,7 +59,7 @@ export function AntigravityStep(props: { status: ProviderStatus | null; onCheck:
       <Command
         title="Sign in to Antigravity"
         note="Run this in a terminal. MoonVane checks again when you come back to this window."
-        command="agy auth login"
+        command="agy login"
       >
         <Button variant="secondary" onClick={onCheck}>
           Check again

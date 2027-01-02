@@ -546,8 +546,8 @@ function antigravityNote(heard: Heard<ProviderStatus | null>): ReactNode {
     return (
       <>
         Antigravity CLI (<code className="kd-settings-file">agy</code>) wasn't found on this computer. Install{" "}
-        <code className="kd-settings-file">agy</code> and run <code className="kd-settings-file">agy auth login</code>{" "}
-        in a terminal to use Antigravity sessions.
+        <code className="kd-settings-file">agy</code> and run <code className="kd-settings-file">agy login</code> in a
+        terminal to use Antigravity sessions.
       </>
     );
   }
@@ -555,7 +555,7 @@ function antigravityNote(heard: Heard<ProviderStatus | null>): ReactNode {
     return (
       <>
         {agy.version ? `Antigravity CLI ${agy.version} found, but not signed in. ` : "Not signed in. "}
-        Run <code className="kd-settings-file">agy auth login</code> in a terminal, then check again.
+        Run <code className="kd-settings-file">agy login</code> in a terminal, then check again.
       </>
     );
   }
