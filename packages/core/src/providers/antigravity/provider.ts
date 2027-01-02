@@ -101,6 +101,9 @@ class AntigravityAgent implements ProviderSessionAgent {
   private closeAbort = new AbortController();
   private recordedMessages: UIMessage[] = [];
   private turnAssistantText = "";
+  private readyPromise: Promise<void>;
+  private settleReady: { resolve: () => void; reject: (err: Error) => void };
+  private settledReady = false;
 
   private readonly deps: AntigravityProviderDeps;
   private readonly config: ProviderLaunchConfig;
@@ -110,6 +113,16 @@ class AntigravityAgent implements ProviderSessionAgent {
     this.deps = deps;
     this.config = config;
     this.events = events;
+    let settleReady: { resolve: () => void; reject: (err: Error) => void } = {
+      resolve: () => undefined,
+      reject: () => undefined,
+    };
+    this.readyPromise = new Promise<void>((resolve, reject) => {
+      settleReady = { resolve, reject };
+    });
+    // Prevent unhandled rejections if startup fails before any caller awaits readiness.
+    this.readyPromise.catch(() => undefined);
+    this.settleReady = settleReady;
     this.localGroups = config.readOnly ? [suggestCommentToolGroup(config.cwd)] : (config.feature?.toolGroups ?? []);
     this.translator = new AcpTurnTranslator({
       threadId: config.threadId,
@@ -126,13 +139,34 @@ class AntigravityAgent implements ProviderSessionAgent {
       onUsage: (u) => events.onUsage?.(u),
     });
     this.control = {
-      setModel: async (model) => this.applyModel(model),
-      setMode: async (mode) => this.applyMode(mode),
+      setModel: async (model) => {
+        await this.readyPromise;
+        return this.applyModel(model);
+      },
+      setMode: async (mode) => {
+        await this.readyPromise;
+        return this.applyMode(mode);
+      },
       setEffort: async () => {
         throw new Error("Effort levels are not supported by Antigravity.");
       },
-      models: async () => this.availableModels,
+      models: async () => {
+        await this.readyPromise;
+        return this.availableModels;
+      },
     };
+  }
+
+  private resolveStartup(): void {
+    if (this.settledReady) return;
+    this.settledReady = true;
+    this.settleReady.resolve();
+  }
+
+  private rejectStartup(err: Error): void {
+    if (this.settledReady) return;
+    this.settledReady = true;
+    this.settleReady.reject(err);
   }
 
   async start(): Promise<void> {
@@ -158,9 +192,11 @@ class AntigravityAgent implements ProviderSessionAgent {
 
       const session = await this.openSession(this.client);
       await this.applyInitialSessionState(session);
+      this.resolveStartup();
       this.events.onReady(session.sessionId);
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
+      this.rejectStartup(error);
       this.close();
       if (AUTH_ERROR.test(error.message)) this.events.onAuthFailed(error);
       throw error;
@@ -169,7 +205,10 @@ class AntigravityAgent implements ProviderSessionAgent {
 
   private async applyInitialSessionState(session: AcpSessionResult): Promise<void> {
     this.sessionId = session.sessionId;
-    this.recordedMessages = antigravityHistoryMessages(session.sessionId) ?? [];
+    const forkedFrom = this.config.forkOf ?? (this.config.resume?.fork ? this.config.resume.id : null);
+    this.recordedMessages =
+      antigravityHistoryMessages(session.sessionId) ??
+      (forkedFrom ? (antigravityHistoryMessages(forkedFrom) ?? []) : []);
     const models = modelsFromSession(session);
     this.modelConfigId = models.configId;
     this.currentModel = models.current;
@@ -201,6 +240,7 @@ class AntigravityAgent implements ProviderSessionAgent {
   close(): void {
     if (this.isClosed) return;
     this.isClosed = true;
+    this.rejectStartup(new Error("Antigravity session has stopped."));
     this.closeAbort.abort();
     this.queue.length = 0;
     this.client?.close();
@@ -257,11 +297,14 @@ class AntigravityAgent implements ProviderSessionAgent {
     if (this.running) return;
     this.running = true;
     try {
+      await this.readyPromise;
       while (!this.isClosed) {
         const next = this.queue.shift();
         if (!next) break;
         await this.runTurn(next);
       }
+    } catch {
+      // Startup failure is already reported by `start()`.
     } finally {
       this.running = false;
     }
