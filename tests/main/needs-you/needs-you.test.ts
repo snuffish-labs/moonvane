@@ -906,9 +906,10 @@ describe("needs-you.ts against SessionHub over its host port", () => {
   }
 
   const ask = (hub: SessionHub) =>
-    hub.cards.canUseTool(
-      "AskUserQuestion",
-      {
+    hub.cards.decide({
+      toolCallId: "t",
+      tool: "AskUserQuestion",
+      input: {
         questions: [
           {
             question: "Which layout?",
@@ -921,8 +922,8 @@ describe("needs-you.ts against SessionHub over its host port", () => {
           },
         ],
       },
-      { signal: new AbortController().signal, toolUseID: "t", requestId: "r" },
-    );
+      signal: new AbortController().signal,
+    });
 
   it("answers a question card from the main process, and records the answer in Earlier", async () => {
     const s = await session();
@@ -932,7 +933,7 @@ describe("needs-you.ts against SessionHub over its host port", () => {
     const msg = first ? answerFor(first, 1) : null;
     expect(msg && s.queue.answer("s1", msg)).toBe(true);
     expect(await result).toMatchObject({
-      behavior: "allow",
+      allow: true,
       updatedInput: { answers: { "Which layout?": "Rail right" } },
     });
     await expect.poll(() => s.queue.earlier.length).toBe(1);
@@ -961,7 +962,7 @@ describe("needs-you.ts against SessionHub over its host port", () => {
     const open = s.queue.waiting[0]?.card;
     const msg = open ? answerFor(open, 0) : null;
     if (msg) s.queue.answer("s1", msg);
-    expect(await result).toMatchObject({ behavior: "allow" });
+    expect(await result).toMatchObject({ allow: true });
   });
 });
 

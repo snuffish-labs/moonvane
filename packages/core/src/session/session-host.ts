@@ -27,6 +27,7 @@ import {
   type Whose,
   worktreeFingerprint,
 } from "../claude-code/folder-settings.js";
+import { asClaudeCanUseTool } from "../claude-code/permissions.js";
 import { skillRules } from "../claude-code/skills.js";
 import { sessionCwd } from "../conversation/cwd.js";
 import {
@@ -926,7 +927,7 @@ function createSessionAgent(
       trusted,
       readOnly: boot.readOnly,
       coordinator: boot.args.coordinator,
-      canUseTool: hub.cards.canUseTool,
+      canUseTool: asClaudeCanUseTool(hub.cards),
       threadId: hub.threadId,
       ...(boot.args.disallowedTools.length > 0 && { disallowedTools: boot.args.disallowedTools }),
       feature,

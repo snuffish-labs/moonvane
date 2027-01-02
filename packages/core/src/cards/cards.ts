@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import type {
   AlwaysMsg,
   ApprovalAnswer,
@@ -18,10 +17,58 @@ import type {
 import { OPEN_OTHER_APP_TOOL } from "../protocol.js";
 import { stepsInWords } from "./app-steps.js";
 import { changeOf } from "./card-change.js";
-import { type Asked, byPattern, isItself, kindsOf, widerOf } from "./kinds.js";
+import { type Asked, byPattern, isItself, kindsOf, type SuggestedRule, widerOf } from "./kinds.js";
 import { openingOf, otherAppLine, usesOf } from "./other-app.js";
 import { ruleKinds } from "./patterns.js";
 import { callSends } from "./sends.js";
+
+/** Normalized category of a tool call, shared across providers. */
+export type ToolKind = "shell" | "edit" | "write" | "read" | "subagent" | "question" | "plan_exit" | "mcp" | "other";
+
+const TOOL_KINDS: Partial<Record<string, ToolKind>> = {
+  Bash: "shell",
+  PowerShell: "shell",
+  Edit: "edit",
+  MultiEdit: "edit",
+  NotebookEdit: "edit",
+  Write: "write",
+  Read: "read",
+  Grep: "read",
+  Glob: "read",
+  Agent: "subagent",
+  Task: "subagent",
+  AskUserQuestion: "question",
+  ExitPlanMode: "plan_exit",
+};
+
+/** Maps a canonical MoonVane tool name to its `ToolKind`. */
+export function toolKindOf(tool: string): ToolKind {
+  return TOOL_KINDS[tool] ?? (tool.startsWith("mcp__") ? "mcp" : "other");
+}
+
+/** A provider-neutral permission request handled by `CardBroker.decide`. */
+export type PermissionAsk = {
+  toolCallId: string;
+  /** Canonical tool name (e.g. `Bash`, `Edit`, `AskUserQuestion`, or an MCP tool name). */
+  tool: string;
+  kind?: ToolKind | undefined;
+  input: Record<string, unknown>;
+  /** True only when served by MoonVane's own session MCP server (eligible for auto-allow). */
+  fromMoonVaneMcp?: boolean | undefined;
+  agentId?: string | undefined;
+  /** Provider-suggested allow rules; undefined when the provider gave none (e.g. a user hook). */
+  suggestedRules?: readonly SuggestedRule[] | undefined;
+  blockedPath?: string | undefined;
+  decisionReason?: string | undefined;
+  matchedAskRule?: boolean | undefined;
+  suppressAlways?: boolean | undefined;
+  defaultToNo?: boolean | undefined;
+  signal: AbortSignal;
+};
+
+/** A provider-neutral decision returned by `CardBroker.decide`. */
+export type PermissionDecision =
+  { allow: true; updatedInput: Record<string, unknown> } | { allow: false; message: string };
 
 /** Characters in one answer or note on a card (vc's `CAPS.value` is the same number). */
 export const MAX_ANSWER = 2000;
@@ -210,46 +257,49 @@ export class CardBroker {
     return ids.length;
   }
 
-  canUseTool: CanUseTool = (toolName, input, opts) => {
-    if (this.autoAllowed.has(toolName) && opts.mcpServer?.source === "sdk") {
-      return Promise.resolve({ behavior: "allow", updatedInput: input });
+  decide = (ask: PermissionAsk): Promise<PermissionDecision> => {
+    const { tool, input, signal } = ask;
+    const kind = ask.kind ?? toolKindOf(tool);
+    if (this.autoAllowed.has(tool) && ask.fromMoonVaneMcp) {
+      return Promise.resolve({ allow: true, updatedInput: input });
     }
-    const agent = opts.agentID ? { agent: opts.agentID } : {};
-    const allowed = this.allowed.get(opts.toolUseID);
+    const agent = ask.agentId ? { agent: ask.agentId } : {};
+    const allowed = this.allowed.get(ask.toolCallId);
     if (allowed !== undefined) {
-      this.allowed.delete(opts.toolUseID);
+      this.allowed.delete(ask.toolCallId);
       // Another reason than MoonVane's own is an "ask" rule of the user's, which an Always doesn't answer.
-      const stands = !allowed.always || (isOwnReason(opts.decisionReason) && !opts.matchedAskRule);
+      const stands = !allowed.always || (isOwnReason(ask.decisionReason) && !ask.matchedAskRule);
       if (stands && allowed.input === JSON.stringify(input)) {
-        return Promise.resolve({ behavior: "allow", updatedInput: input });
+        return Promise.resolve({ allow: true, updatedInput: input });
       }
       // A hook of the user's changed it since: they see what would run, again with nothing to remember.
-      return this.askApproval(toolName, input, opts.signal, { ...agent, ...wholeOf(toolName, input) });
+      return this.askApproval(tool, input, signal, { ...agent, ...wholeOf(tool, input) });
     }
-    if (toolName === "AskUserQuestion") return this.askQuestion(input, opts.signal, agent);
-    if (toolName === "ExitPlanMode") return this.askApproval(toolName, input, opts.signal, agent);
-    return this.askUnlessAllowed(toolName, input, opts.signal, { ...agent, ...this.about(toolName, input, opts) });
+    if (kind === "question") return this.askQuestion(input, signal, agent);
+    if (kind === "plan_exit") return this.askApproval(tool, input, signal, agent);
+    return this.askUnlessAllowed(tool, input, signal, { ...agent, ...this.about(ask) });
   };
 
-  /** What Always covers on the card of a call that Claude Code asks about, and whether an earlier one answers it. */
-  private about(tool: string, input: Record<string, unknown>, opts: Parameters<CanUseTool>[2]): About {
-    const seen = this.seen.get(opts.toolUseID);
-    this.seen.delete(opts.toolUseID);
+  /** What Always covers on the card of a call that asks, and whether an earlier one answers it. */
+  private about(ask: PermissionAsk): About {
+    const { tool, input } = ask;
+    const seen = this.seen.get(ask.toolCallId);
+    this.seen.delete(ask.toolCallId);
     const plans = seen?.mode === "plan";
     // An "ask" rule of the user's comes with neither, but so does a long command line, and anything in plan mode.
-    const unsaid = !plans && opts.suggestions === undefined && opts.decisionReason === undefined;
+    const unsaid = !plans && ask.suggestedRules === undefined && ask.decisionReason === undefined;
     const rules = this.askRules();
-    if (opts.matchedAskRule) return {};
+    if (ask.matchedAskRule) return {};
     // Unknown rules count as one: the card then only offers no Always.
     if (unsaid && (rules === null || rules.some((rule) => rulesOn(rule, tool)))) return {};
-    // Claude Code asks about a longer command line without a word when a part of it reaches outside the folder.
-    const byPath = opts.suppressAlwaysAllowRule !== true && opts.defaultToNo !== true;
-    const path = opts.blockedPath ?? (unsaid ? null : undefined);
+    // A provider can ask about a longer command line without a word when a part of it reaches outside the folder.
+    const byPath = ask.suppressAlways !== true && ask.defaultToNo !== true;
+    const path = ask.blockedPath ?? (unsaid ? null : undefined);
     const asked: Asked = {
-      ...{ tool, input, cwd: seen?.cwd ?? this.cwd, folder: this.cwd, suggestions: opts.suggestions },
-      odd: opts.blockedPath !== undefined || opts.suppressAlwaysAllowRule === true,
+      ...{ tool, input, cwd: seen?.cwd ?? this.cwd, folder: this.cwd, suggestedRules: ask.suggestedRules },
+      odd: ask.blockedPath !== undefined || ask.suppressAlways === true,
       // Without suggestions it can come from a hook of the user's, which asks about more than an earlier Always knew.
-      alone: (!plans && opts.suggestions === undefined) || opts.defaultToNo === true,
+      alone: (!plans && ask.suggestedRules === undefined) || ask.defaultToNo === true,
       ...(byPath && path !== undefined && { path }),
     };
     const about = this.alwaysOn(asked);
@@ -271,7 +321,7 @@ export class CardBroker {
     this.skill = rules.flatMap(ruleKinds);
   }
 
-  /** Keeps where a call runs until Claude Code asks for it. */
+  /** Keeps where a call runs until the provider asks for it. */
   note(toolUseId: string, seen: Seen): void {
     this.seen.set(toolUseId, seen);
     // Most calls never ask. The oldest are long over.
@@ -281,7 +331,7 @@ export class CardBroker {
 
   /**
    * Asks before a tool call that sends something (decision 0090), whatever the permission mode: null once the user allows
-   * it or an Always of theirs covers it, else why not. `canUseTool` then lets this one call through. With `everyTime` no
+   * it or an Always of theirs covers it, else why not. `decide` then lets this one call through. With `everyTime` no
    * Always counts, and the card offers none.
    */
   async askFirst(
@@ -296,7 +346,7 @@ export class CardBroker {
       : this.alwaysOn({ tool, input, cwd, folder: this.cwd });
     const about = { ...agent, ...wholeOf(tool, input), ...offers, covered: always };
     const result = await this.askUnlessAllowed(tool, input, signal, about);
-    if (result.behavior === "deny") return result.message;
+    if (!result.allow) return result.message;
     this.allowed.set(toolUseId, { input: JSON.stringify(input), always });
     return null;
   }
@@ -324,15 +374,15 @@ export class CardBroker {
     input: Record<string, unknown>,
     signal: AbortSignal,
     about: About,
-  ): Promise<PermissionResult> {
-    if (about.covered) return Promise.resolve({ behavior: "allow", updatedInput: input });
+  ): Promise<PermissionDecision> {
+    if (about.covered) return Promise.resolve({ allow: true, updatedInput: input });
     return this.askApproval(tool, input, signal, about);
   }
 
   /** An approval card the app asks itself (no rule to remember): true when the user allows it. */
   async confirm(tool: string, detail: string): Promise<boolean> {
     const r = await this.askApproval(tool, { url: detail }, new AbortController().signal);
-    return r.behavior === "allow";
+    return r.allow;
   }
 
   private askApproval(
@@ -340,7 +390,7 @@ export class CardBroker {
     input: Record<string, unknown>,
     signal: AbortSignal,
     { kinds: found, wider = [], covered: _covered, ...more }: About = {},
-  ): Promise<PermissionResult> {
+  ): Promise<PermissionDecision> {
     const kinds = found && found.length > 0 ? found : undefined;
     const change = changeOf(tool, input, this.cwd);
     const app = openingOf(tool, input);
@@ -368,7 +418,7 @@ export class CardBroker {
         if (taken) resolve(taken.result);
         return taken?.answer ?? null;
       };
-      const cancel = (reason: string) => resolve({ behavior: "deny", message: reason });
+      const cancel = (reason: string) => resolve({ allow: false, message: reason });
       this.open(card, settle, cancel, signal, kinds);
     });
   }
@@ -378,7 +428,7 @@ export class CardBroker {
     signal: AbortSignal,
     asker: Pick<QuestionCard, "agent" | "coordinator">,
     id = this.newId(),
-  ): Promise<PermissionResult> {
+  ): Promise<PermissionDecision> {
     const questions = (Array.isArray(input.questions) ? input.questions : []) as Question[];
     const card: QuestionCard = { id, kind: "question", questions, ...asker };
     return new Promise((resolve) => {
@@ -387,7 +437,7 @@ export class CardBroker {
         if (taken) resolve(taken.result);
         return taken ? { answers: taken.answers } : null;
       };
-      const cancel = (reason: string) => resolve({ behavior: "deny", message: reason });
+      const cancel = (reason: string) => resolve({ allow: false, message: reason });
       this.open(card, settle, cancel, signal);
     });
   }
@@ -397,7 +447,7 @@ export class CardBroker {
     const id = this.newId();
     const { signal } = new AbortController();
     const result = await this.askQuestion({ questions: [question] }, signal, { coordinator: true }, id);
-    return result.behavior === "allow" ? { answered: id } : { refused: result.message };
+    return result.allow ? { answered: id } : { refused: result.message };
   }
 
   /**
@@ -479,18 +529,18 @@ const wholeOf = (tool: string, input: Record<string, unknown>): { detail?: strin
   tool.startsWith("mcp__") && otherAppLine(tool, input) === null ? { detail: JSON.stringify(input) } : {};
 
 /**
- * An approval card's answer from a tab, as the SDK's result and as the session took it; null when it is malformed (the
- * card then stays open).
+ * An approval card's answer from a tab, as a permission decision and as the session took it; null when it is malformed
+ * (the card then stays open).
  */
 function approvalResult(
   answer: unknown,
   input: Record<string, unknown>,
   /** What Always can name as the wider kind, undefined for the card's own rule; absent when it offers no Always. */
   remembers: (string | undefined)[] | undefined,
-): { result: PermissionResult; answer: ApprovalAnswer } | null {
+): { result: PermissionDecision; answer: ApprovalAnswer } | null {
   if (!isObj(answer)) return null;
   const note = typeof answer.note === "string" ? answer.note.slice(0, MAX_ANSWER).trim() : "";
-  const allows: PermissionResult = { behavior: "allow", updatedInput: input };
+  const allows: PermissionDecision = { allow: true, updatedInput: input };
   if (answer.decision === "allow") return { result: allows, answer: { decision: "allow" } };
   if (answer.decision === "always") {
     const wider = remembers?.find((key) => key === answer.wider);
@@ -499,18 +549,18 @@ function approvalResult(
   }
   if (answer.decision === "deny")
     return {
-      result: { behavior: "deny", message: note ? `The user denied this: ${note}` : "The user denied this." },
+      result: { allow: false, message: note ? `The user denied this: ${note}` : "The user denied this." },
       answer: note ? { decision: "deny", note } : { decision: "deny" },
     };
   return null;
 }
 
-/** A question card's answer, as the SDK's result and the answers taken: every question answered, within the cap, plus any notes; null otherwise. */
+/** A question card's answer, as a permission decision and the answers taken: every question answered, within the cap, plus any notes; null otherwise. */
 function questionResult(
   answer: unknown,
   questions: Question[],
   input: Record<string, unknown>,
-): { result: PermissionResult; answers: Record<string, string> } | null {
+): { result: PermissionDecision; answers: Record<string, string> } | null {
   if (!isObj(answer) || !isObj(answer.answers)) return null;
   const answers: Record<string, string> = {};
   for (const q of questions) {
@@ -521,7 +571,7 @@ function questionResult(
   const updatedInput: Record<string, unknown> = { ...input, answers };
   const annotations = isObj(answer.annotations) ? notesFor(answer.annotations, answers) : {};
   if (Object.keys(annotations).length) updatedInput.annotations = annotations;
-  return { result: { behavior: "allow", updatedInput }, answers };
+  return { result: { allow: true, updatedInput }, answers };
 }
 
 /** The non-empty notes a tab sent, only for questions that were answered. */

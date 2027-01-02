@@ -3,6 +3,7 @@ import type { UIMessage } from "@tanstack/ai";
 import { afterEach, expect, it, vi } from "vitest";
 import { Agent, type QueryFn } from "../../src/agent/agent.js";
 import { buildSdkEnv } from "../../src/claude-code/env.js";
+import { asClaudeCanUseTool } from "../../src/claude-code/permissions.js";
 import { COMPACT_FLAG, type HostMsg, NOTICE_FLAG, STEERED_FLAG, TURN_FLAG, type TurnInfo } from "../../src/protocol.js";
 import { SessionHub } from "../../src/session/hub.js";
 
@@ -75,7 +76,7 @@ async function session() {
     {
       ...{ claudePath: "/bin/claude", env: buildSdkEnv({}, { token: "tok" }), cwd: "/work", forkOf: null },
       ...{ trusted: false, readOnly: false },
-      ...{ coordinator: false, feature: null, threadId: hub.threadId, canUseTool: hub.cards.canUseTool },
+      ...{ coordinator: false, feature: null, threadId: hub.threadId, canUseTool: asClaudeCanUseTool(hub.cards) },
     },
     {
       onReady: () => undefined,

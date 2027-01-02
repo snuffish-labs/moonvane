@@ -3,6 +3,7 @@ import type { PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
 import { describe, expect, it, vi } from "vitest";
 import { STOPPED_CODE } from "../../src/agent/agui.js";
+import { asClaudeCanUseTool } from "../../src/claude-code/permissions.js";
 import {
   type HostMsg,
   type ModelOption,
@@ -217,7 +218,7 @@ function notices(sent: SessionServerMsg[]): string[] {
 const busyFlips = (sent: SessionServerMsg[]) => sent.flatMap((m) => (m.type === "busy" ? [m.busy] : []));
 
 const askBash = (hub: SessionHub) =>
-  hub.cards.canUseTool("Bash", { command: "ls" }, {
+  asClaudeCanUseTool(hub.cards)("Bash", { command: "ls" }, {
     signal: new AbortController().signal,
     toolUseID: "c1",
   } as never) as Promise<PermissionResult>;
@@ -1324,7 +1325,7 @@ describe("SessionHub control messages", () => {
   it("closes Claude's open question when a message goes in now, unless its answer is on its way", async () => {
     const question = { question: "Which?", header: "Pick", multiSelect: true, options: [] };
     const ask = (hub: SessionHub) =>
-      hub.cards.canUseTool("AskUserQuestion", { questions: [question] }, {
+      asClaudeCanUseTool(hub.cards)("AskUserQuestion", { questions: [question] }, {
         signal: new AbortController().signal,
         toolUseID: "t",
       } as never) as Promise<PermissionResult>;
@@ -1354,7 +1355,7 @@ describe("SessionHub control messages", () => {
     const { agent } = fakeAgent({ steer: () => new Promise<void>((resolve) => (taken = resolve)) });
     hub.attachAgent(agent);
     hub.handle(tab, { type: "send", text: "first" });
-    const denied = hub.cards.canUseTool("Bash", { command: "rm -rf .next" }, {
+    const denied = asClaudeCanUseTool(hub.cards)("Bash", { command: "rm -rf .next" }, {
       signal: new AbortController().signal,
       toolUseID: "t",
     } as never) as Promise<PermissionResult>;
@@ -1371,7 +1372,7 @@ describe("SessionHub control messages", () => {
     hub.attachAgent(agent);
     hub.handle(tab, { type: "send", text: "first" });
     const run = (command: string, agentID?: string) =>
-      hub.cards.canUseTool("Bash", { command }, {
+      asClaudeCanUseTool(hub.cards)("Bash", { command }, {
         signal: new AbortController().signal,
         toolUseID: command,
         ...(agentID ? { agentID } : {}),

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { CardBroker } from "../../src/cards/cards.js";
+import { asClaudeCanUseTool } from "../../src/claude-code/permissions.js";
 import {
   ANSWER_COMMENTS_TOOL,
   type AppCall,
@@ -19,9 +20,10 @@ function calling() {
   const cards: Card[] = [];
   const events = { onCard: (card: Card) => void cards.push(card), onClosed: vi.fn(), onAlways: vi.fn() };
   const broker = new CardBroker(events, MOONVANE_AUTO_ALLOWED_TOOLS, "/work/shop", () => []);
+  const canUseTool = asClaudeCanUseTool(broker);
   let calls = 0;
   const call = (tool: string, input: Record<string, unknown>) =>
-    broker.canUseTool(tool, input, {
+    canUseTool(tool, input, {
       ...{ signal: new AbortController().signal, toolUseID: `t${++calls}` },
       mcpServer: { name: "moonvane-app", source: "sdk" },
       suggestions: [{ type: "addRules", rules: [{ toolName: tool }], behavior: "allow", destination: "localSettings" }],

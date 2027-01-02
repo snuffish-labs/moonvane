@@ -276,14 +276,12 @@ describe("the kind of an edit", () => {
 });
 
 describe("the kind of any other call", () => {
-  const rules = { type: "addRules" as const, behavior: "allow" as const, destination: "session" as const };
-  const npm = { ...rules, rules: [{ toolName: "Bash", ruleContent: "npm test *" }] };
+  const npm = { toolName: "Bash", ruleContent: "npm test *" };
 
-  it("is Claude Code's rule, unless it wants more than that", () => {
-    expect(kinds("npm test", { suggestions: [npm] })).toEqual(["Bash(npm test *)"]);
-    const folder = { type: "addDirectories" as const, directories: ["/outside"], destination: "session" as const };
+  it("is the provider's suggested rule, or itself alone when none is suggested", () => {
+    expect(kinds("npm test", { suggestedRules: [npm] })).toEqual(["Bash(npm test *)"]);
     const line = "npm test && touch /outside/x";
-    expect(kinds(line, { suggestions: [npm, folder] })).toEqual([line]);
+    expect(kinds(line, { suggestedRules: [] })).toEqual([line]);
   });
 
   it("counts in the folder it was allowed in, also in the next worktree", () => {

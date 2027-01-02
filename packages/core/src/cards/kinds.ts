@@ -4,7 +4,6 @@
 
 import { readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import type { PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
 import { type Kind, START_APP_TOOL } from "../protocol.js";
 import { otherAppKind } from "./other-app.js";
 import { patternOf, patternsCover, patternsFor } from "./patterns.js";
@@ -12,7 +11,10 @@ import { branchIn, NoAnswer, pushKinds, remotesIn, repositoryIn } from "./push-k
 import { callSends, sends, toolNamesHost } from "./sends.js";
 import { commandsIn, hasVariable, type ShellCommand, UNKNOWN } from "./shell-commands.js";
 
-/** A tool call that asks, and what Claude Code says of why. */
+/** One allow-rule suggested by a provider for an approval card's Always option. */
+export type SuggestedRule = { toolName: string; ruleContent?: string | undefined };
+
+/** A tool call that asks, and what its provider says of why. */
 export type Asked = {
   tool: string;
   input: Record<string, unknown>;
@@ -20,7 +22,7 @@ export type Asked = {
   cwd: string;
   /** The session's folder. */
   folder: string;
-  suggestions?: PermissionUpdate[] | undefined;
+  suggestedRules?: readonly SuggestedRule[] | undefined;
   /** Claude Code says that it isn't only this kind of call: a path outside the folder, or a rule too wide to remember. */
   odd?: boolean;
   /** Remember it as itself alone: something other than the kind of call it is made Claude Code ask. */
@@ -98,16 +100,10 @@ function editKind(asked: Asked): Kind {
   return { key: JSON.stringify(["edit"]), text: "file edits" };
 }
 
-type Rule = { toolName: string; ruleContent?: string | undefined };
-const ruleKind = ({ toolName, ruleContent }: Rule): Kind => {
+const ruleKind = ({ toolName, ruleContent }: SuggestedRule): Kind => {
   const text = ruleContent ? `${toolName}(${ruleContent})` : toolName;
   return { key: JSON.stringify(["rule", text]), text };
 };
-/** The rules Claude Code suggests; none when it wants a folder or another mode too, which they don't cover. */
-const wholeRules = (suggestions: PermissionUpdate[] = []): Rule[] =>
-  suggestions.every((one) => one.type === "addRules" && one.behavior === "allow")
-    ? suggestions.flatMap((one) => (one.type === "addRules" ? one.rules : []))
-    : [];
 
 /**
  * What a command of `gh` or `az` can be given and still be the same kind of call. Any other option may send elsewhere,
@@ -396,7 +392,7 @@ export function kindsOf(asked: Asked): Kind[] {
 }
 
 function kindsIn(asked: Asked): Kind[] {
-  const { tool, input, suggestions, odd } = asked;
+  const { tool, input, suggestedRules, odd } = asked;
   // Outside Claude Code's sandbox it isn't the kind of call that was allowed.
   if (asked.alone || input.dangerouslyDisableSandbox === true) return [itself(asked, callSends(tool, input))];
   if (EDITS.has(tool)) return [editKind(asked)];
@@ -408,6 +404,6 @@ function kindsIn(asked: Asked): Kind[] {
     if (tool.startsWith("mcp__")) return [mcpKind(asked)];
     return (tool === "Bash" && !odd && lineKinds(asked)) || [itself(asked, true)];
   }
-  const rules = odd ? [] : wholeRules(suggestions);
+  const rules = odd ? [] : (suggestedRules ?? []);
   return rules.length > 0 ? rules.map(ruleKind) : [itself(asked, false)];
 }
