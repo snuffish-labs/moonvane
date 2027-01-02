@@ -1,7 +1,15 @@
 // Home (NS1, board "New session"): the sky an empty session shows, before there is a session. Its message box also
 // holds the folder, the mode and the model, and the session starts when the first message is sent.
 
-import type { ImageInput, PermissionMode, RecentFolder, SlashCommandInfo } from "@moonvane/core/protocol";
+import {
+  capabilitiesFor,
+  type ImageInput,
+  type PermissionMode,
+  PROVIDER_IDS,
+  type ProviderId,
+  type RecentFolder,
+  type SlashCommandInfo,
+} from "@moonvane/core/protocol";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CloudRepository, CloudStart } from "../../main/cloud/cloud-start.js";
 import type { OpenPlan } from "../../main/plans/plans.js";
@@ -28,14 +36,15 @@ import type { ItemDraft } from "../devops/start/item-draft.js";
 import { messageWith } from "../devops/start/message.js";
 import { errorText } from "../error-text.js";
 import { lazyView } from "../lazy-view.js";
+import { type ProviderModelChoice, providerName } from "../parts/provider-badge.js";
 import type { PickedTemplate } from "../parts/use-template.js";
 import { saysWhen } from "../schedule/words.js";
 import { bashCommand } from "../session/session-client.js";
 import { folderName } from "../window/sessions.js";
-import { MODELS, MODES } from "./choices.js";
+import { ANTIGRAVITY_MODELS, MODELS, MODES } from "./choices.js";
 import { EarlyLine, type EarlyStarter, useEarlyStart } from "./early-start.js";
 import { FolderMenu, type Others } from "./FolderMenu.js";
-import { PickMenu } from "./PickMenu.js";
+import { type ModelGroup, ModelMenu, PickMenu } from "./PickMenu.js";
 import { type ServerStart, serverStartOf } from "./server-start.js";
 import { type StartTemplates, useStartTemplate } from "./start-template.js";
 import { type Place, type Where, WhereMenu } from "./WhereMenu.js";
@@ -49,6 +58,8 @@ export type StartIn = {
   folders: string[];
   mode: PermissionMode | null;
   model: string | null;
+  /** Which provider runs the session; absent for the default Claude backend. */
+  provider?: ProviderId;
 };
 
 // Only a session from a work item needs it.
@@ -79,6 +90,8 @@ export function useHomeDraft() {
   /** Undefined until one is picked: a coordinator that is there then keeps its own. */
   const [mode, setMode] = useState<PermissionMode | null>();
   const [model, setModel] = useState<string | null>();
+  /** Undefined until a non-default provider is picked in the grouped Model menu. */
+  const [provider, setProvider] = useState<ProviderId | undefined>();
   /** Where its message goes, once picked: until then the folder says, by its project's setting. */
   const [where, setWhere] = useState<Place | null>(null);
   /** Where a new worktree branches from: the folder's HEAD or the repository's default branch. */
@@ -104,6 +117,7 @@ export function useHomeDraft() {
     setMessage("");
     setMode(undefined);
     setModel(undefined);
+    setProvider(undefined);
     setWhere(null);
     setWorktreeBase("head");
     setWhen(null);
@@ -145,7 +159,22 @@ export function useHomeDraft() {
     setError(null);
   };
   return {
-    ...{ folder, setFolder, ticked, setTicked, message, setMessage, mode, setMode, model, setModel, error, setError },
+    ...{
+      folder,
+      setFolder,
+      ticked,
+      setTicked,
+      message,
+      setMessage,
+      mode,
+      setMode,
+      model,
+      setModel,
+      provider,
+      setProvider,
+      error,
+      setError,
+    },
     ...{ where, setWhere, worktreeBase, setWorktreeBase, when, setWhen },
     ...{
       starting,
@@ -177,6 +206,10 @@ export type HomeProps = {
   recent: RecentFolder[];
   /** The model a session starts on without a pick, in words (`moonvane.claudeDefaultModel()`); null while unknown. */
   defaultModel: string | null;
+  /** The user's default provider from Settings; defaults to Claude. */
+  defaultProvider?: ProviderId | undefined;
+  /** Optional per-provider model lists from `providers.status()`. */
+  providerModels?: Partial<Record<ProviderId, readonly ProviderModelChoice[]>> | undefined;
   /** A sheet is open over home, so its keys are the sheet's. */
   covered: boolean;
   /** The system's folder picker; null when the user cancels. */
@@ -258,7 +291,9 @@ function earlyAskOf(
   { where }: ReturnType<typeof placeIn>,
   when: When | null,
   picks: Picked,
+  provider: ProviderId,
 ): EarlyAsk | null {
+  if (provider !== "claude") return null;
   if (cwd === null || folder === null || where === "coordinate" || isAway(draft.where)) return null;
   if (!startsHere(where, when) && !namesCommand(draft.message)) return null;
   return { cwd, ...picks, blockedServers: (draft.from?.blockAdoTools && draft.from.adoTools) || [] };
@@ -286,8 +321,39 @@ const MODE_ROWS = [
   ...MODES.map(({ value, label, says, note }) => ({ value, label, note: says, title: note })),
 ];
 
-/** The mode and the model. */
-function Picks({ draft, picks, defaultModel }: Pick<HomeProps, "draft" | "defaultModel"> & { picks: Picked }) {
+/** The provider sections shown in New session's grouped Model menu, default provider first. */
+function modelGroupsOf(
+  defaultProvider: ProviderId,
+  defaultModel: string | null,
+  providerModels: HomeProps["providerModels"],
+  serverOnly: boolean,
+): ModelGroup[] {
+  const order: ProviderId[] = serverOnly
+    ? ["claude"]
+    : [defaultProvider, ...PROVIDER_IDS.filter((p) => p !== defaultProvider)];
+  return order.map((provider) => {
+    const fallback =
+      provider === "claude"
+        ? MODELS.map((m) => (m.value === null ? { ...m, label: defaultModel ?? m.label } : m))
+        : ANTIGRAVITY_MODELS;
+    const choices = providerModels?.[provider] ?? fallback;
+    const upper = providerName(provider).toUpperCase();
+    const heading = provider === defaultProvider ? `${upper} · DEFAULT` : upper;
+    return { provider, heading, choices };
+  });
+}
+
+/** The mode and the grouped provider/model picker. */
+function Picks(
+  props: Pick<HomeProps, "draft" | "defaultModel" | "providerModels"> & {
+    picks: Picked;
+    provider: ProviderId;
+    defaultProvider: ProviderId;
+    serverOnly: boolean;
+  },
+) {
+  const { draft, picks, defaultModel, providerModels, provider, defaultProvider, serverOnly } = props;
+  const groups = modelGroupsOf(defaultProvider, defaultModel, providerModels, serverOnly);
   return (
     <>
       <PickMenu
@@ -299,12 +365,14 @@ function Picks({ draft, picks, defaultModel }: Pick<HomeProps, "draft" | "defaul
           draft.focus();
         }}
       />
-      <PickMenu
-        name="Model"
-        choices={MODELS.map((m) => (m.value === null ? { ...m, label: defaultModel ?? m.label } : m))}
+      <ModelMenu
+        groups={groups}
+        provider={serverOnly ? "claude" : provider}
+        defaultProvider={defaultProvider}
         picked={picks.model}
-        onPick={(to) => {
-          draft.setModel(to);
+        onPick={(toProvider, toModel) => {
+          draft.setProvider(toProvider === defaultProvider ? undefined : toProvider);
+          draft.setModel(toModel);
           draft.focus();
         }}
       />
@@ -390,15 +458,21 @@ function awayOf(picked: Place | null, folder: SessionFolder | null, there: Serve
  * Where the message goes: what is `picked`, else what the folder's project says, in a folder that can have it. `away`
  * is there while your server is picked, or Run in cloud for a folder that can go there.
  */
-function placeIn(picked: Place | null, folder: SessionFolder | null, server: ServerState | undefined) {
+function placeIn(
+  picked: Place | null,
+  folder: SessionFolder | null,
+  server: ServerState | undefined,
+  cloudSupported = true,
+) {
+  const effective = !cloudSupported && picked === "cloud" ? null : picked;
   const offer = folder?.worktree;
   const noWorktree = offer && "cant" in offer ? offer.cant : undefined;
   // A folder that can't go to the cloud starts as one where nothing was picked.
-  const here = picked === "cloud" || picked === "server" ? null : picked;
+  const here = effective === "cloud" || effective === "server" ? null : effective;
   const wanted = here === "worktree" || (here === null && offer?.always === true);
   const where: Where = wanted ? (noWorktree === undefined ? "worktree" : "folder") : (here ?? "folder");
   const there = serverStartOf(server, folder?.repository);
-  return { where, wanted, noWorktree, there, away: awayOf(picked, folder, there) };
+  return { where, wanted, noWorktree, there, away: awayOf(effective, folder, there) };
 }
 
 /** What home says under its buttons of where the session goes: of what is picked elsewhere, else of a worktree. */
@@ -475,10 +549,11 @@ function useOthers(
   { ticked, setTicked }: HomeProps["draft"],
   folder: string | null,
   { where, away }: ReturnType<typeof placeIn>,
+  extraFolders: boolean,
 ): Others & { choose: (path: string) => void } {
   // Those picked in the system's picker stay in the menu, where starting in another folder leaves them to tick.
   const [chosen, setChosen] = useState<string[]>([]);
-  const can = where !== "coordinate" && !away;
+  const can = extraFolders && where !== "coordinate" && !away;
   return {
     can,
     others: useMemo(() => (can ? ticked.filter((path) => path !== folder) : []), [can, ticked, folder]),
@@ -525,10 +600,32 @@ function useTrustFirst(
 const folderOf = ({ draft, lastFolder, recent }: HomeProps): string | null =>
   draft.folder ?? (draft.from ? null : (lastFolder ?? recent[0]?.path ?? null));
 
+/** Effective provider and StartIn patch for New session. */
+function homeProviderOf(draftProvider: ProviderId | undefined, defaultProvider: ProviderId | undefined) {
+  const fallback = defaultProvider ?? "claude";
+  const active: ProviderId = draftProvider ?? fallback;
+  const start = draftProvider !== undefined || fallback !== "claude" ? { provider: active } : {};
+  return {
+    defaultProvider: fallback,
+    activeProvider: active,
+    cloudSupported: active === "claude",
+    providerStart: start,
+  };
+}
+
+function composerPlaceholder(folder: string | null, provider: ProviderId): string | undefined {
+  if (folder === null) return "Describe a task";
+  return provider === "antigravity" ? "Message Antigravity" : undefined;
+}
+
 /** The one screen that starts a session. The window shows it whenever no session is, and on ⌘N. */
 export function Home(props: HomeProps) {
   const { mac, draft, recent, covered, readFolder, readFiles } = props;
   const { images, files, setError, setStarting } = draft;
+  const { defaultProvider, activeProvider, cloudSupported, providerStart } = homeProviderOf(
+    draft.provider,
+    props.defaultProvider,
+  );
   const folder = folderOf(props);
   const server = props.server?.state;
   const reading = useRef<{ folder: string; read: Promise<SessionFolder> } | null>(null);
@@ -546,15 +643,15 @@ export function Home(props: HomeProps) {
   const readNow = () => (reading.current?.folder === folder ? reading.current.read : read());
   const { state, error } = useSessionFolder(read, folder !== null, true);
   const folderButton = useRef<HTMLButtonElement>(null);
-  const place = placeIn(draft.where, state, server);
-  const works = useOthers(draft, folder, place);
+  const place = placeIn(draft.where, state, server, cloudSupported);
+  const works = useOthers(draft, folder, place, capabilitiesFor(activeProvider).extraFolders);
   const listFiles = useListFiles(folder, works.others, place.where, readFiles);
   const its = place.where === "coordinate" ? state?.coordinator : undefined;
   const wait = waitOf(draft, place, state !== null);
   const picks = picksOf(draft, its);
   const early = useEarlyStart(
     props.earlyStart,
-    earlyAskOf(draft, folder, state, place, wait.when, picks),
+    earlyAskOf(draft, folder, state, place, wait.when, picks, activeProvider),
     draft.message.trim() !== "",
     !startsHere(place.where, wait.when),
   );
@@ -592,7 +689,9 @@ export function Home(props: HomeProps) {
     setStarting(true);
     setError(null);
     try {
-      await early.sent(() => how({ cwd: folder, folders: [...works.others], ...picksOf(draft, undefined) }));
+      await early.sent(() =>
+        how({ cwd: folder, folders: [...works.others], ...picksOf(draft, undefined), ...providerStart }),
+      );
     } catch (err) {
       setError(errorText(err));
       draft.focus();
@@ -609,11 +708,11 @@ export function Home(props: HomeProps) {
     images: pictures(),
   });
   /** Keeps it for its time, in place of starting it. True when the folder's settings were asked about first. */
-  const schedule = async (when: When, { cwd, ...at }: StartIn, trusted?: string | false) => {
+  const schedule = async (when: When, { cwd, provider: _provider, ...at }: StartIn, trusted?: string | false) => {
     const refusal = waitRefusal(command, images.attachments.length);
     if (refusal) throw new Error(refusal);
     // Sent before the folder was read: its project may always start in a new worktree.
-    const { where } = state ? place : placeIn(draft.where, await readNow(), server);
+    const { where } = state ? place : placeIn(draft.where, await readNow(), server, cloudSupported);
     const worktree = where === "worktree";
     const { text } = await start.first({ cwd, where: worktree ? "worktree" : "folder" }, first);
     const ask = { ...at, folder: cwd, message: text, worktree, when };
@@ -665,7 +764,7 @@ export function Home(props: HomeProps) {
       // Sent before the folder was read: its project may always start in a new worktree, and what goes elsewhere waits
       // to hear whether the folder can go there.
       const unread = !state && (draft.where === null || isAway(draft.where));
-      const { where, away } = unread ? placeIn(draft.where, await readNow(), server) : place;
+      const { where, away } = unread ? placeIn(draft.where, await readNow(), server, cloudSupported) : place;
       // Read first where it wasn't, or a mode nobody picked would take the place of its coordinator's own.
       if (where === "coordinate")
         return startAt({ ...at, ...picksOf(draft, (state ?? (await readNow())).coordinator) }, where);
@@ -681,7 +780,7 @@ export function Home(props: HomeProps) {
     return !wait.when && !refusal;
   };
   const newPlan = (cwd: string) => {
-    const at = { cwd, folders: [...works.others], ...picksOf(draft, undefined) };
+    const at = { cwd, folders: [...works.others], ...picksOf(draft, undefined), ...providerStart };
     const extra = { text: withFiles(messageWith("", parts, host).trim(), filePaths()), images: pictures() };
     const goal = draft.message.trim();
     if (place.where === "worktree") props.onNewPlan(at, extra, goal, true);
@@ -770,7 +869,7 @@ export function Home(props: HomeProps) {
           onEscape={() => false}
           // What is written while a session starts would go with the message it takes.
           disabled={draft.starting}
-          placeholder={folder === null ? "Describe a task" : undefined}
+          placeholder={composerPlaceholder(folder, activeProvider)}
           held={folder === null || nothing}
           errors={[...(draft.error ? [draft.error] : []), ...files.problems]}
           queued={[]}
@@ -804,6 +903,10 @@ export function Home(props: HomeProps) {
                 first,
                 run,
               }}
+              provider={activeProvider}
+              defaultProvider={defaultProvider}
+              providerModels={props.providerModels}
+              cloudSupported={cloudSupported}
               defaultModel={props.defaultModel}
               onResume={props.onResume}
               onWhere={pickWhere}
@@ -874,6 +977,10 @@ function HomeTools(props: {
   wait: ReturnType<typeof waitOf>;
   first: () => FirstMessage;
   run: (how: (at: StartIn) => Promise<void>) => Promise<void>;
+  provider: ProviderId;
+  defaultProvider: ProviderId;
+  providerModels: HomeProps["providerModels"];
+  cloudSupported: boolean;
   defaultModel: string | null;
   onResume: () => void;
   onWhere: (to: Place) => void;
@@ -904,7 +1011,15 @@ function HomeTools(props: {
       {/* claude.ai has its own mode and model. */}
       {place.away?.shown !== "cloud" && (
         // What a server's own settings say isn't known here.
-        <Picks draft={draft} picks={picks} defaultModel={place.away ? null : props.defaultModel} />
+        <Picks
+          draft={draft}
+          picks={picks}
+          provider={props.provider}
+          defaultProvider={props.defaultProvider}
+          providerModels={props.providerModels}
+          serverOnly={place.away?.shown === "server"}
+          defaultModel={place.away ? null : props.defaultModel}
+        />
       )}
       <WhereMenu
         folder={folder}
@@ -913,6 +1028,7 @@ function HomeTools(props: {
         coordinator={state?.coordinator?.folder}
         noWorktree={place.noWorktree}
         start={state?.cloud}
+        cloudSupported={props.cloudSupported}
         there={place.there}
         mac={mac}
         onWhere={props.onWhere}

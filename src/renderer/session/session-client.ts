@@ -5,12 +5,17 @@ import {
   type Aside,
   type Card,
   type CardAnswer,
+  CLAUDE_CAPABILITIES,
   type CutBy,
+  capabilitiesFor,
   EMPTY_USAGE,
   type ImageInput,
+  isProviderId,
   type McpServerInfo,
   MESSAGE_CHARS,
   type Noted,
+  type ProviderCapabilities,
+  type ProviderId,
   type SlashCommandInfo,
   type SubagentInfo,
   type UsageInfo,
@@ -82,6 +87,10 @@ export type SessionClientState = {
   checklist: readonly Noted[];
   noteSent: { id: string; n: number } | null;
   mcp: McpState;
+  /** Agent backend running this session; defaults to Claude. */
+  provider: ProviderId;
+  /** Capability flags advertised on `hello`, used to gate unsupported UI controls cleanly. */
+  capabilities: ProviderCapabilities;
 };
 
 export type SessionClientSnapshot = {
@@ -178,6 +187,8 @@ export const INITIAL_CLIENT_STATE: SessionClientState = {
   checklist: [],
   noteSent: null,
   mcp: { servers: null, said: null },
+  provider: "claude",
+  capabilities: CLAUDE_CAPABILITIES,
 };
 
 type PortWaiter = { id: string | undefined; deliver: (port: MessagePort | null) => void };
@@ -285,12 +296,41 @@ const serversOf = (list: unknown) => (Array.isArray(list) ? (list as McpServerIn
 /** Left out while there is none, as after a rewind to before it. */
 const notedOf = (list: unknown) => (Array.isArray(list) ? (list as Noted[]) : []);
 
+const boolFlag = (raw: Record<string, unknown>, key: keyof ProviderCapabilities, fallback: boolean): boolean =>
+  typeof raw[key] === "boolean" ? raw[key] : fallback;
+
+function parseCapabilities(raw: unknown, fallback: ProviderCapabilities): ProviderCapabilities {
+  if (!isObject(raw)) return fallback;
+  return {
+    steer: boolFlag(raw, "steer", fallback.steer),
+    aside: boolFlag(raw, "aside", fallback.aside),
+    rewind: boolFlag(raw, "rewind", fallback.rewind),
+    removeTurn: boolFlag(raw, "removeTurn", fallback.removeTurn),
+    effort: boolFlag(raw, "effort", fallback.effort),
+    contextParts: boolFlag(raw, "contextParts", fallback.contextParts),
+    rateLimits: boolFlag(raw, "rateLimits", fallback.rateLimits),
+    compactHooks: boolFlag(raw, "compactHooks", fallback.compactHooks),
+    perTaskStop: boolFlag(raw, "perTaskStop", fallback.perTaskStop),
+    mcpManagement: boolFlag(raw, "mcpManagement", fallback.mcpManagement),
+    extraFolders: boolFlag(raw, "extraFolders", fallback.extraFolders),
+  };
+}
+
+function providerStateOf(
+  state: SessionClientState,
+  msg: Record<string, unknown>,
+): Pick<SessionClientState, "provider" | "capabilities"> {
+  const provider = isProviderId(msg.provider) ? msg.provider : state.provider;
+  return { provider, capabilities: parseCapabilities(msg.capabilities, capabilitiesFor(provider)) };
+}
+
 function reduceHello(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
   const threadId = typeof msg.threadId === "string" ? msg.threadId : state.threadId;
   const auth = (typeof msg.auth === "string" ? msg.auth : state.auth) as SessionAuthState;
   const started = auth === "subscription" || (threadId === state.threadId && state.started);
   return {
     ...state,
+    ...providerStateOf(state, msg),
     context: isObject(msg.context) ? (msg.context as SessionContextState) : state.context,
     auth,
     authError: typeof msg.authError === "string" ? msg.authError : null,
@@ -463,7 +503,14 @@ export class SessionClient {
   constructor(
     private dial: () => SessionSocket = dialSessionPort,
     private watchWaits: WatchWaits = () => () => undefined,
+    provider?: ProviderId,
   ) {
+    if (provider) {
+      this.snap = {
+        ...this.snap,
+        state: { ...this.snap.state, provider, capabilities: capabilitiesFor(provider) },
+      };
+    }
     this.surfaces.subscribe(() => {
       const waitingSurfaces = this.surfaces.getSnapshot().waitingCount;
       if (waitingSurfaces !== this.snap.state.waitingSurfaces) {
@@ -944,6 +991,6 @@ export class SessionClient {
 }
 
 /** Creates a native MoonVane session client wired to main's `moonvane:session-port` bridge. */
-export function createSession(id?: string): SessionClient {
-  return new SessionClient(() => dialSessionPort(id), waitsOf(id ?? ""));
+export function createSession(id?: string, provider?: ProviderId): SessionClient {
+  return new SessionClient(() => dialSessionPort(id), waitsOf(id ?? ""), provider);
 }

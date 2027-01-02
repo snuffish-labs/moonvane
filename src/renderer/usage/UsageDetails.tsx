@@ -54,31 +54,36 @@ export function UsageDetails(props: {
   now: number;
   spendByDay: () => Promise<DaySpend[]>;
   warnAt: number | null;
+  rateLimits?: boolean;
 }) {
-  const { windows, sessions, now, spendByDay, warnAt } = props;
+  const { windows, sessions, now, spendByDay, warnAt, rateLimits = true } = props;
   const spent = sessions.filter((s) => s.usage.turns > 0).sort((a, b) => b.usage.costUsd - a.usage.costUsd);
   return (
     <>
-      {windows.every((w) => w.reading === null) && (
-        <p className="kd-usage-note">
-          No plan limits reported yet. They show after a turn in a session signed in with a Claude plan.
-        </p>
+      {rateLimits && (
+        <>
+          {windows.every((w) => w.reading === null) && (
+            <p className="kd-usage-note">
+              No plan limits reported yet. They show after a turn in a session signed in with a Claude plan.
+            </p>
+          )}
+          {windows.map((w) => (
+            <div key={w.window} className="kd-usage-window">
+              <span>{w.label}</span>
+              <span className="kd-usage-figure">{percent(w.reading)}</span>
+              <Bar reading={w.reading} status={w.status} label={`${w.label} limit used`} />
+              <span className="kd-usage-reset">
+                {w.reading?.resetsAt == null ? "" : `Resets ${resetsIn(w.reading.resetsAt, now)}`}
+              </span>
+            </div>
+          ))}
+          <p className="kd-usage-note">
+            {warnAt === null
+              ? "Warns when your plan does. Set a level in Settings, Needs you & alerts."
+              : `Warns at ${warnAt}%. Change it in Settings, Needs you & alerts.`}
+          </p>
+        </>
       )}
-      {windows.map((w) => (
-        <div key={w.window} className="kd-usage-window">
-          <span>{w.label}</span>
-          <span className="kd-usage-figure">{percent(w.reading)}</span>
-          <Bar reading={w.reading} status={w.status} label={`${w.label} limit used`} />
-          <span className="kd-usage-reset">
-            {w.reading?.resetsAt == null ? "" : `Resets ${resetsIn(w.reading.resetsAt, now)}`}
-          </span>
-        </div>
-      ))}
-      <p className="kd-usage-note">
-        {warnAt === null
-          ? "Warns when your plan does. Set a level in Settings, Needs you & alerts."
-          : `Warns at ${warnAt}%. Change it in Settings, Needs you & alerts.`}
-      </p>
       <h3 className="kd-usage-caps">By session</h3>
       {spent.length === 0 && <p className="kd-usage-note">No turns yet.</p>}
       {spent.length > 0 && (

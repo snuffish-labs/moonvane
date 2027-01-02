@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import type { Checked } from "../../shared/test-runs.js";
 import { Kbd } from "./Kbd.js";
 import { type RingState, StatusRing } from "./StatusRing.js";
@@ -20,6 +20,8 @@ interface SessionRowProps {
   age?: string | undefined;
   /** How far Claude's checklist is, "4 of 8", said before Working. */
   steps?: string | undefined;
+  /** Optional inline pill after status/age (e.g. non-default provider badge when multiple providers run). */
+  badge?: ReactNode;
   /** "" where something over the row says it: what isn't committed or pushed then ends the status line. */
   path: string;
   /** The whole path, on hover, where `path` is not one. */
@@ -231,6 +233,7 @@ interface StatusLineProps {
   status: string;
   age: string | undefined;
   steps?: string | undefined;
+  badge?: ReactNode;
   /** A pull request's session: what it says shows whole, and a review's has no age. */
   pull?: boolean | undefined;
   own?: boolean | undefined;
@@ -241,13 +244,14 @@ interface StatusLineProps {
 }
 
 /** A row's second line: status and age, or how a done session's work was checked, after a tick or a cross. */
-export function StatusLine({ status, age, steps, pull, own, server, checked, workLeft }: StatusLineProps) {
+export function StatusLine({ status, age, steps, badge, pull, own, server, checked, workLeft }: StatusLineProps) {
   if (!checked) {
     // Before any other words, such as a plan's phase or a coordinator's sessions, the count would read as theirs.
     const far = status === "Working" ? steps : undefined;
     return (
       <span className="kd-session-status" data-wrap={pull || own || server || undefined}>
         <span>{[far, status, pull ? undefined : age].filter((w) => w !== undefined).join(" · ")}</span>
+        {badge}
         <WorkLeftMarks workLeft={workLeft} />
       </span>
     );
@@ -258,6 +262,7 @@ export function StatusLine({ status, age, steps, pull, own, server, checked, wor
         <path d={checked.tests === "passed" || checked.tests === "ran" ? TICK : CROSS} />
       </svg>
       {`${status} · ${checkedWords(checked)}`}
+      {badge}
       <WorkLeftMarks workLeft={workLeft} />
     </span>
   );
@@ -278,7 +283,7 @@ export function RailWord({ word }: { word: string | undefined }) {
 export function SessionRow(props: SessionRowProps) {
   const { name, state, status, age, path, checked, since, clashes, workLeft, plan, pull, own, pinned, selected, kbd } =
     props;
-  const { pushed } = props;
+  const { pushed, badge } = props;
   return (
     <button
       type="button"
@@ -305,7 +310,7 @@ export function SessionRow(props: SessionRowProps) {
         </span>
         {kbd && <Kbd keys={kbd} />}
         <StatusLine
-          {...{ status, age, pull, own, checked }}
+          {...{ status, age, badge, pull, own, checked }}
           steps={props.steps}
           server={props.server}
           workLeft={path === "" ? workLeft : undefined}
@@ -329,13 +334,23 @@ const UNCHECKED: Partial<Record<Checked["tests"], string>> = { failed: "tests fa
 export function ThinRow(
   props: Pick<
     SessionRowProps,
-    "name" | "word" | "state" | "status" | "age" | "checked" | "clashes" | "selected" | "onSelect" | "onKeyDown"
+    | "name"
+    | "word"
+    | "state"
+    | "status"
+    | "age"
+    | "badge"
+    | "checked"
+    | "clashes"
+    | "selected"
+    | "onSelect"
+    | "onKeyDown"
   > & {
     /** What the one that started it is called, which only the line down the left shows. */
     under: string | undefined;
   },
 ) {
-  const { name, status, age, checked, under } = props;
+  const { name, status, age, badge, checked, under } = props;
   const unchecked = checked && UNCHECKED[checked.tests];
   const end = unchecked ?? (RING_SAYS.includes(status) ? age : undefined);
   return (
@@ -354,6 +369,7 @@ export function ThinRow(
           {end !== undefined && <span className="kd-sr-only">{status} </span>}
           {end ?? status}
         </span>
+        {badge}
         <ClashLines clashes={props.clashes} />
         {under !== undefined && <span className="kd-sr-only">, under {under}</span>}
       </span>

@@ -1,5 +1,6 @@
 // History's list (board V-History): its rows on shared columns, in groups by day, or by plan under Plans.
 
+import type { ProviderId } from "@moonvane/core/protocol";
 import { Check, MessageSquare, PanelTop } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, type RefObject, useDeferredValue } from "react";
 import type { Place } from "../../shared/place.js";
@@ -8,6 +9,7 @@ import { PullIcon } from "../../ui/components/SessionRow.js";
 import { ageOf } from "../clock.js";
 import { markedRuns } from "../find/marked-runs.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
+import { ProviderBadge } from "../parts/provider-badge.js";
 import { folderName } from "../window/sessions.js";
 import type { HistoryRow } from "./HistoryView.js";
 import { placeOf, rowKey } from "./place.js";
@@ -51,7 +53,35 @@ function whereOf(name: string, only: Place | null): string {
   return place !== undefined && name.startsWith(`${place} @ `) ? name.slice(place.length + 3) : name;
 }
 
-function lineOf(row: HistoryRow, now: number, only: Place | null, kept: string | undefined): Line {
+function whatCellOf(
+  session: HistoryRow["session"],
+  snippet: ReactNode | undefined,
+  kept: string | undefined,
+  defaultProvider: ProviderId,
+): ReactNode {
+  const left = [...count(session.screens, "surface"), ...count(session.decisions, "decision")].join(" · ");
+  const what = snippet ?? (kept === undefined ? left || undefined : <KeptMark why={kept} />);
+  const badge =
+    session.provider !== undefined && session.provider !== defaultProvider ? (
+      <ProviderBadge provider={session.provider} />
+    ) : undefined;
+  if (!badge) return what;
+  if (!what) return badge;
+  return (
+    <span className="kd-history-what">
+      {badge}
+      <span>{what}</span>
+    </span>
+  );
+}
+
+function lineOf(
+  row: HistoryRow,
+  now: number,
+  only: Place | null,
+  kept: string | undefined,
+  defaultProvider: ProviderId,
+): Line {
   const { session, snippet, screen, decision, plan } = row;
   if (plan) return planLine(plan, session, now);
   const age = ageOf(Math.max(0, now - rowTime(row)));
@@ -69,12 +99,11 @@ function lineOf(row: HistoryRow, now: number, only: Place | null, kept: string |
       number: whereOf(folderName(session.repository), only),
       cells: [decision.picked.length > 0 ? `Picked ${decision.picked.join(", ")}` : session.title, age],
     };
-  const left = [...count(session.screens, "surface"), ...count(session.decisions, "decision")].join(" · ");
   return {
     icon: session.review ? <PullIcon /> : <MessageSquare />,
     title: session.title,
     number: whereOf(session.review ? session.review.where : folderName(session.cwd), only),
-    cells: [snippet ?? (kept === undefined ? left || undefined : <KeptMark why={kept} />), age],
+    cells: [whatCellOf(session, snippet, kept, defaultProvider), age],
   };
 }
 
@@ -128,19 +157,36 @@ export function HistoryList(props: {
   kept: Readonly<Record<string, string>> | null;
   /** The session that is being reopened, whose rows say so. */
   opening: string | null;
+  /** The user's default provider from Settings; rows matching it show no provider pill. */
+  defaultProvider?: ProviderId;
   onPick: (row: HistoryRow) => void;
   onOpen: (row: HistoryRow) => void;
   onKeyDown: (e: KeyboardEvent, row: HistoryRow) => void;
   menuOf: (row: HistoryRow) => MenuAction[][];
 }) {
-  const { list, rows, shown, settled, query, now, only, kept, opening, onPick, onOpen, onKeyDown, menuOf } = props;
+  const {
+    list,
+    rows,
+    shown,
+    settled,
+    query,
+    now,
+    only,
+    kept,
+    opening,
+    defaultProvider = "claude",
+    onPick,
+    onOpen,
+    onKeyDown,
+    menuOf,
+  } = props;
   // The rows under those in sight come once these show; the picked one takes the focus as History opens.
   const all = useDeferredValue(true, false);
   const until = all ? rows.length : Math.max(IN_SIGHT, shown ? rows.indexOf(shown) + 1 : 0);
   const first = new Set(rows.slice(0, until));
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const drawn = (row: HistoryRow) => {
-    const { icon, title, number, cells } = lineOf(row, now, only, kept?.[row.session.sessionId]);
+    const { icon, title, number, cells } = lineOf(row, now, only, kept?.[row.session.sessionId], defaultProvider);
     return (
       <ListRow
         key={rowKey(row)}

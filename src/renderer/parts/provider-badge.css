@@ -1,0 +1,17 @@
+/* Compact tinted provider indicator pill (Direction E): --info on --info-surface, used only for non-default providers. */
+.kd-provider-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: var(--space-half) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--info-surface);
+  color: var(--info);
+  font: 600 var(--text-xs) / 1 var(--font-ui);
+  white-space: nowrap;
+}
+.kd-session-status:has(> .kd-provider-badge) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}

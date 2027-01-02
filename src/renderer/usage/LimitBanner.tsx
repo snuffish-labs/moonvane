@@ -13,7 +13,16 @@ function clock(resetsAt: number, now: number): string {
   return `${at.toLocaleDateString([], { weekday: "short" })} ${time}`;
 }
 
-export function LimitBanner({ usages, now }: { usages: readonly UsageInfo[]; now: number }) {
+export function LimitBanner({
+  usages,
+  now,
+  rateLimits = true,
+}: {
+  usages: readonly UsageInfo[];
+  now: number;
+  rateLimits?: boolean;
+}) {
+  if (!rateLimits) return null;
   const hit = limitReached(usages, now);
   if (!hit) return null;
   const until =

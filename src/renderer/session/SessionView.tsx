@@ -503,8 +503,12 @@ const openerOf =
   };
 
 /** Puts the session's files back with a rewind, which only works on this computer's. */
-const rewindsOf = (sessionId: string, there: string | undefined): Pick<ChatSlotProps, "rewindFiles"> =>
-  there === undefined
+const rewindsOf = (
+  sessionId: string,
+  there: string | undefined,
+  supported: boolean,
+): Pick<ChatSlotProps, "rewindFiles"> =>
+  supported && there === undefined
     ? {
         rewindFiles: {
           since: (m) => bridge().review.sinceMessage(sessionId, m.id),
@@ -512,6 +516,59 @@ const rewindsOf = (sessionId: string, there: string | undefined): Pick<ChatSlotP
         },
       }
     : {};
+
+/** Builds capability-gated rewind, turn-removal, and steer callbacks for the chat slot. */
+function turnControls({
+  sessionId,
+  there,
+  client,
+  live,
+  state,
+  setDraft,
+  restore,
+}: {
+  sessionId: string;
+  there: string | undefined;
+  client: SessionClient;
+  live: boolean;
+  state: SessionClientState;
+  setDraft: (text: string) => void;
+  restore: (images: ImageInput[]) => void;
+}): Pick<ChatSlotProps, "rewind" | "rewindFiles" | "remove" | "putBack" | "sendQueuedNow"> {
+  const { capabilities, busy, started } = state;
+  const rewind: ChatSlotProps["rewind"] =
+    live && !busy && capabilities.rewind
+      ? (m, files) => {
+          client.send({ type: "rewind", messageId: m.id, ...(files && { files }) });
+          // The coordinator's words would go out as the user's, and a click or reply on a surface is
+          // DSL the user never wrote, so there is nothing to edit.
+          if (saidBy(m) || parseSurfaceChatMessage(extractText(m))) return;
+          // A stored message has only a placeholder for each image.
+          const words = m.parts.filter((p) => p.type !== "text" || p.content !== "[image]");
+          setDraft(extractText({ ...m, parts: words }));
+          restore(imagesOf(m));
+        }
+      : undefined;
+  return {
+    rewind,
+    ...rewindsOf(sessionId, there, capabilities.rewind),
+    ...takingOut(client, live && capabilities.removeTurn, busy),
+    sendQueuedNow: started && capabilities.steer ? (id) => client.sendQueuedNow(id) : null,
+  };
+}
+
+function userHistory(messages: readonly UIMessage[]): string[] {
+  const out: string[] = [];
+  for (const m of messages) {
+    if (m.role !== "user" || saidBy(m)) continue;
+    const said = extractText(m);
+    if (writtenElsewhere(said)) continue;
+    const text = splitFiles(splitNotes(said).words).words;
+    if (!text) continue;
+    if (out[out.length - 1] !== text) out.push(text);
+  }
+  return out;
+}
 
 export function SessionView({
   sessionId,
@@ -596,8 +653,9 @@ export function SessionView({
     ...{ session: sessionId, offered: stage === undefined, height: useHeight(viewRef) },
     ...{ inert: covered, onGive: giveClaude, onMessage: toMessage },
   });
+  const { capabilities } = snap.state;
   const aside = useAside({
-    ...{ client, turns: snap.asides, live: writable, offered: stage === undefined },
+    ...{ client, turns: snap.asides, live: writable, offered: stage === undefined && capabilities.aside },
     ...{ surfaces: hasSurfaces(surfaceSnap), app: apps.open },
     ...{ waiting: surfaceSnap.waiting, stage: stagePaneRef, onPut: giveClaude, onMessage: toMessage },
     onStage: () => {
@@ -664,18 +722,7 @@ export function SessionView({
     return () => window.removeEventListener("keydown", onKey);
   }, [visible, snap.state.busy, client]);
 
-  const history = useMemo(() => {
-    const out: string[] = [];
-    for (const m of snap.messages) {
-      if (m.role !== "user" || saidBy(m)) continue;
-      const said = extractText(m);
-      if (writtenElsewhere(said)) continue;
-      const text = splitFiles(splitNotes(said).words).words;
-      if (!text) continue;
-      if (out[out.length - 1] !== text) out.push(text);
-    }
-    return out;
-  }, [snap.messages]);
+  const history = useMemo(() => userHistory(snap.messages), [snap.messages]);
 
   const working = snap.state.busy && snap.state.cards.length === 0 && surfaceSnap.waitingCount === 0;
 
@@ -757,10 +804,10 @@ export function SessionView({
   const subagents = useMemo(
     (): SurfaceWorkers => ({
       list,
-      stop: live ? (id) => client.send({ type: "stop-subagent", id }) : undefined,
+      stop: live && capabilities.perTaskStop ? (id) => client.send({ type: "stop-subagent", id }) : undefined,
       note: (id, text, pins) => client.send({ type: "subagent-note", id, text, pins }),
     }),
-    [client, list, live],
+    [client, list, live, capabilities.perTaskStop],
   );
   const sourceReview = useSourceReview(
     sessionId,
@@ -854,21 +901,15 @@ export function SessionView({
                     send: sendMessage,
                     sendBeside: (text, answered = false) => sendChat(text, [], answered),
                     stop: () => client.send({ type: "interrupt" }),
-                    rewind:
-                      live && !snap.state.busy
-                        ? (m, files) => {
-                            client.send({ type: "rewind", messageId: m.id, ...(files && { files }) });
-                            // The coordinator's words would go out as the user's, and a click or reply on a surface is
-                            // DSL the user never wrote, so there is nothing to edit.
-                            if (saidBy(m) || parseSurfaceChatMessage(extractText(m))) return;
-                            // A stored message has only a placeholder for each image.
-                            const words = m.parts.filter((p) => p.type !== "text" || p.content !== "[image]");
-                            setDraft(extractText({ ...m, parts: words }));
-                            attachments.restore(imagesOf(m));
-                          }
-                        : undefined,
-                    ...rewindsOf(sessionId, there),
-                    ...takingOut(client, live, snap.state.busy),
+                    ...turnControls({
+                      sessionId,
+                      there,
+                      client,
+                      live,
+                      state: snap.state,
+                      setDraft,
+                      restore: attachments.restore,
+                    }),
                     errors: [attachError, snap.state.error].filter((e) => e !== null),
                     commands: withLocalCommands(snap.state.commands, {
                       aside: aside.slot,
@@ -877,7 +918,6 @@ export function SessionView({
                     aside: aside.slot,
                     history,
                     queued: snap.queue.map((q) => ({ id: q.id, text: q.text, held: q.held })),
-                    sendQueuedNow: snap.state.started ? (id) => client.sendQueuedNow(id) : null,
                     deleteQueued: (id) => {
                       const text = snap.queue.find((q) => q.id === id)?.text;
                       client.deleteQueued(id);

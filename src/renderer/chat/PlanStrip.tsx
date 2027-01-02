@@ -57,6 +57,8 @@ export function PlanStrip(props: {
   onOpenPull: () => void;
   /** Whether the session runs, so it can compact or say again what fills its context. */
   live: boolean;
+  /** False when the session's provider does not report a per-category context breakdown. */
+  contextParts?: boolean;
   /** Sends /compact, as the session menu does. */
   onCompact: () => void;
   onReadAgain: () => void;
@@ -277,12 +279,14 @@ function ContextMeter({
   context,
   warnAt,
   live,
+  contextParts = true,
   onCompact,
   onReadAgain,
 }: {
   context: NonNullable<UsageInfo["context"]>;
   warnAt: number | null;
   live: boolean;
+  contextParts?: boolean;
   onCompact: () => void;
   onReadAgain: () => void;
 }) {
@@ -318,7 +322,7 @@ function ContextMeter({
         <ErrorBoundary view="The list">
           <Suspense fallback={null}>
             <ContextDetails
-              {...{ context, live, onReadAgain }}
+              {...{ context, live, contextParts, onReadAgain }}
               onCompact={() => {
                 setOpen(false);
                 onCompact();

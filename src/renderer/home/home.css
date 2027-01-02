@@ -32,7 +32,9 @@
   max-width: calc(3 * var(--space-16));
 }
 .kd-home-folder > span,
-.kd-home-where > span:first-child {
+.kd-home-where > span:first-child:not(.kd-provider-badge),
+.kd-home-where-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

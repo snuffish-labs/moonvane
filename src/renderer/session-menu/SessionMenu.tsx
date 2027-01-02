@@ -3,11 +3,13 @@
 // refused change snaps back.
 
 import {
+  CLAUDE_CAPABILITIES,
   EFFORT_LEVELS,
   type EffortLevel,
   type ModelOption,
   PERMISSION_MODES,
   type PermissionMode,
+  type ProviderCapabilities,
   READ_ONLY_REASON,
 } from "@moonvane/core/protocol";
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
@@ -79,10 +81,20 @@ function modeNote({ mode, coordinator, readOnly }: SessionSettings): string | nu
  * does the user's own default, which may be one that edits without asking. What runs in place of a pick stands after it:
  * `Haiku 5.5 → Sonnet 5.6 · Plan`.
  */
-export function menuLabel(s: SessionSettings, current: string | null, context: { percent: number } | null): string {
+export function menuLabel(
+  s: SessionSettings,
+  current: string | null,
+  context: { percent: number } | null,
+  capabilities: ProviderCapabilities = CLAUDE_CAPABILITIES,
+): string {
   const other = modelRunsAs(s);
   const model = other ? both(other) : (modelRow(s, current)?.displayName ?? s.model ?? "Default model");
-  return [model, s.effort, modeWords(s), context === null ? null : `ctx ${Math.round(context.percent)}%`]
+  return [
+    model,
+    capabilities.effort ? s.effort : null,
+    modeWords(s),
+    context === null ? null : `ctx ${Math.round(context.percent)}%`,
+  ]
     .filter(Boolean)
     .join(" · ");
 }
@@ -92,10 +104,14 @@ export function menuLabel(s: SessionSettings, current: string | null, context: {
  * mode MoonVane doesn't set, such as bypassPermissions, stays as it is, and `kept` says so. A read-only session keeps its
  * mode too.
  */
-export function resetTo(defaultMode: string | null, readOnly: boolean): { msgs: SettingMsg[]; kept: string | null } {
+export function resetTo(
+  defaultMode: string | null,
+  readOnly: boolean,
+  capabilities: ProviderCapabilities = CLAUDE_CAPABILITIES,
+): { msgs: SettingMsg[]; kept: string | null } {
   const msgs: SettingMsg[] = [
     { type: "set-model", model: null },
-    { type: "set-effort", effort: null },
+    ...(capabilities.effort ? ([{ type: "set-effort", effort: null }] as const) : []),
   ];
   if (readOnly) return { msgs, kept: null };
   const mode = defaultMode ?? "default";
@@ -362,12 +378,114 @@ interface SessionMenuProps {
   onRunPlan: () => void;
   /** The menu of the folders it works in (`FoldersMenu`); none for a coordinator and a read-only session. */
   folders?: ReactNode;
+  /** Capability flags reported by the session's provider; defaults to Claude's capabilities. */
+  capabilities?: ProviderCapabilities;
   /** It is on your own server, by its name: your settings and the terminal are of this computer. */
   server?: string | undefined;
 }
 
+/** Compact context, Hand off and Run as phases, gated by provider capabilities and session kind. */
+function HandoffGroup(props: {
+  capabilities: ProviderCapabilities;
+  settings: SessionSettings;
+  coordinator: boolean;
+  there: boolean;
+  context: { percent: number } | null;
+  live: boolean;
+  starting: boolean;
+  chips: ReturnType<typeof useKeys>;
+  closing: (fn: () => void) => () => void;
+  onCompact: () => void;
+  onHandOff: () => void;
+  onRunPlan: () => void;
+}) {
+  const { capabilities, settings, coordinator, there, chips, closing } = props;
+  const offersPlan = !settings.readOnly && !coordinator && !there;
+  if (!capabilities.compactHooks && !offersPlan) return null;
+  return (
+    <div className="kd-session-menu-group">
+      {capabilities.compactHooks && (
+        <Act
+          name="Compact context"
+          {...(props.context && { hint: `${Math.round(props.context.percent)}% full` })}
+          disabled={!props.live}
+          onClick={props.onCompact}
+        />
+      )}
+      {offersPlan && (
+        <>
+          <Act
+            name="Hand off…"
+            kbd={chips("session.handoff")}
+            disabled={props.starting}
+            onClick={closing(props.onHandOff)}
+          />
+          <Act name="Run as phases…" onClick={closing(props.onRunPlan)} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function SessionChoices({
+  capabilities,
+  settings,
+  current,
+  live,
+  coordinator,
+  canReset,
+  change,
+  onReset,
+}: {
+  capabilities: ProviderCapabilities;
+  settings: SessionSettings;
+  current: string | null;
+  live: boolean;
+  coordinator: boolean;
+  canReset: boolean;
+  change: SessionMenuProps["change"];
+  onReset: () => void;
+}) {
+  return (
+    <div className="kd-session-menu-group">
+      {capabilities.effort && (
+        <Choice
+          name="Effort"
+          value={settings.effort ?? DEFAULT}
+          options={effortChoices(settings, current)}
+          disabled={!live}
+          onPick={(v) => change({ type: "set-effort", effort: EFFORT_LEVELS.find((e) => e === v) ?? null })}
+        />
+      )}
+      {!coordinator && (
+        <Choice
+          name="Mode"
+          value={settings.mode ?? DEFAULT}
+          options={PERMISSION_MODES.map((m) => ({ value: m, label: modeName(m), title: MODE_NOTES[m] }))}
+          disabled={!live || settings.readOnly}
+          onPick={(v) => change({ type: "set-mode", mode: v })}
+        />
+      )}
+      <ModeNotes settings={settings} />
+      <p className="kd-session-menu-applies">
+        {live ? "From Claude's next reply." : "The session isn't running, so it can't change."}
+        {/* A coordinator runs on none of the user's settings, so there is nothing of theirs to go back to. */}
+        {canReset && (
+          <>
+            {" "}
+            <button type="button" className="kd-session-menu-reset" onClick={onReset}>
+              Reset to my settings
+            </button>
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
 export function SessionMenu(props: SessionMenuProps) {
   const { mac, settings, current, live, change, onReset, onCompact } = props;
+  const capabilities = props.capabilities ?? CLAUDE_CAPABILITIES;
   const chips = useKeys(mac);
   const [open, setOpen] = useState(false);
   // Hand off, Run as phases, Rename, Mark done, Back to CLI and Archive open a sheet or another session, or take this one
@@ -398,14 +516,15 @@ export function SessionMenu(props: SessionMenuProps) {
     };
   }, [open, live, own, there]);
   const defaultNote = own ? ownDefault(settings.models) : fromSettings;
+  const canReset = live && !coordinator && !there;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         className="kd-session-menu-trigger"
         data-runs-as={modelRunsAs(settings) || modeRunsAs(settings) ? "" : undefined}
       >
-        <span className="kd-sr-only">Model, effort and mode:</span>
-        {menuLabel(settings, current, props.context)}
+        <span className="kd-sr-only">{capabilities.effort ? "Model, effort and mode:" : "Model and mode:"}</span>
+        {menuLabel(settings, current, props.context, capabilities)}
       </PopoverTrigger>
       <PopoverContent className="kd-session-menu" side="top" align="end" sideOffset={4}>
         <PopoverTitle className="kd-sr-only">This session</PopoverTitle>
@@ -417,58 +536,15 @@ export function SessionMenu(props: SessionMenuProps) {
           disabled={!live}
           onPick={(model) => change({ type: "set-model", model })}
         />
-        <div className="kd-session-menu-group">
-          <Choice
-            name="Effort"
-            value={settings.effort ?? DEFAULT}
-            options={effortChoices(settings, current)}
-            disabled={!live}
-            onPick={(v) => change({ type: "set-effort", effort: EFFORT_LEVELS.find((e) => e === v) ?? null })}
-          />
-          {!coordinator && (
-            <Choice
-              name="Mode"
-              value={settings.mode ?? DEFAULT}
-              options={PERMISSION_MODES.map((m) => ({ value: m, label: modeName(m), title: MODE_NOTES[m] }))}
-              disabled={!live || settings.readOnly}
-              onPick={(v) => change({ type: "set-mode", mode: v })}
-            />
-          )}
-          <ModeNotes settings={settings} />
-          <p className="kd-session-menu-applies">
-            {live ? "From Claude's next reply." : "The session isn't running, so it can't change."}
-            {/* A coordinator runs on none of the user's settings, so there is nothing of theirs to go back to. */}
-            {live && !coordinator && !there && (
-              <>
-                {" "}
-                <button type="button" className="kd-session-menu-reset" onClick={onReset}>
-                  Reset to my settings
-                </button>
-              </>
-            )}
-          </p>
-        </div>
-        <Folders own={own || there}>{props.folders}</Folders>
-        <div className="kd-session-menu-group">
-          <Act
-            name="Compact context"
-            {...(props.context && { hint: `${Math.round(props.context.percent)}% full` })}
-            disabled={!live}
-            onClick={onCompact}
-          />
-          {/* A read-only session and a coordinator change no file, so they have no work to hand off and can't run a phase. */}
-          {!settings.readOnly && !coordinator && !there && (
-            <>
-              <Act
-                name="Hand off…"
-                kbd={chips("session.handoff")}
-                disabled={props.starting}
-                onClick={closing(props.onHandOff)}
-              />
-              <Act name="Run as phases…" onClick={closing(props.onRunPlan)} />
-            </>
-          )}
-        </div>
+        <SessionChoices {...{ capabilities, settings, current, live, coordinator, canReset, change, onReset }} />
+        <Folders own={own || there || !capabilities.extraFolders}>{props.folders}</Folders>
+        <HandoffGroup
+          {...{ capabilities, settings, coordinator, there, live, chips, closing, onCompact }}
+          context={props.context}
+          starting={props.starting}
+          onHandOff={props.onHandOff}
+          onRunPlan={props.onRunPlan}
+        />
         {!there && <ItsOwn {...props} {...{ chips, closing, coordinator }} />}
         <div className="kd-session-menu-group">
           <Act
