@@ -80,4 +80,13 @@ describe("Rate limits capability gating", () => {
     rerender(<LimitBanner usages={[limitedUsage]} now={NOW} rateLimits />);
     expect(screen.getByRole("status").textContent).toContain("You've reached your");
   });
+
+  it("scopes LimitBanner copy to Claude when another provider is active or default", () => {
+    const { rerender } = render(<LimitBanner usages={[limitedUsage]} now={NOW} scopeProvider={false} />);
+    expect(screen.getByRole("status").textContent).toContain("You've reached your 5-hour limit. Sessions pause");
+    rerender(<LimitBanner usages={[limitedUsage]} now={NOW} scopeProvider />);
+    expect(screen.getByRole("status").textContent).toContain(
+      "You've reached your Claude 5-hour limit. Claude sessions pause",
+    );
+  });
 });

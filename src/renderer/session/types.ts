@@ -7,6 +7,7 @@ import type {
   McpServerInfo,
   ModelOption,
   Noted,
+  ProviderId,
   SubagentInfo,
   UsageInfo,
 } from "@moonvane/core/protocol";
@@ -60,6 +61,8 @@ export interface AsideSlot {
 
 /** Props passed to MoonVane's ChatColumn. */
 export interface ChatSlotProps {
+  /** The session's provider backend; absent defaults to Claude. */
+  provider?: ProviderId | undefined;
   messages: readonly UIMessage[];
   busy: boolean;
   working: boolean;

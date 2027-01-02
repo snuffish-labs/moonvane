@@ -2,6 +2,7 @@
 // for at the left over the talk with Claude, and its picture at the right. The draft's session is the same draft and the
 // same talk, laid out the other way around.
 
+import type { ProviderId } from "@moonvane/core/protocol";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { TemplateDraftsBridge } from "../../../shared/ipc.js";
 import type { SaveAs, TemplateDraft } from "../../../shared/templates.js";
@@ -11,6 +12,7 @@ import { isAside, layerOpen } from "../../../ui/sheet-open.js";
 import { isKey, useKeys } from "../../bound-keys.js";
 import { errorText } from "../../error-text.js";
 import { modKey } from "../../keys.js";
+import { providerName } from "../../parts/provider-badge.js";
 import type { SessionViews } from "../../session/session-views.js";
 import { NameAndSave } from "../../surface/SaveTemplateButton.js";
 import { shortPath } from "../../window/sessions.js";
@@ -38,6 +40,8 @@ export type Maker = {
   keyOf: (id: string) => string | undefined;
   /** Says what went wrong once the view is gone. */
   notice: (text: string) => void;
+  /** The user's default provider for new template talks. */
+  defaultProvider?: ProviderId | undefined;
 };
 
 const SIDES = [
@@ -47,7 +51,7 @@ const SIDES = [
 ] as const;
 
 /**
- * The folder Claude works in when a talk begins: the project of the template it changes, `of`, else the one you were last
+ * The folder the assistant works in when a talk begins: the project of the template it changes, `of`, else the one you were last
  * in, or another you pick.
  */
 function useFolder(maker: Maker, of: TemplateDraft["of"]) {
@@ -63,15 +67,22 @@ function useFolder(maker: Maker, of: TemplateDraft["of"]) {
 }
 type Folder = ReturnType<typeof useFolder>;
 
-/** Where Claude will work, with the way to another folder. */
-function WorksIn({ folder, why, pick, onError }: Folder & { onError: (why: string) => void }) {
+/** Where the assistant will work, with the way to another folder. */
+function WorksIn({
+  folder,
+  why,
+  pick,
+  provider,
+  onError,
+}: Folder & { provider?: ProviderId | undefined; onError: (why: string) => void }) {
   const change = () => void pick().catch((err: unknown) => onError(`Couldn't pick a folder: ${errorText(err)}`));
+  const who = providerName(provider);
   return (
     <div className="kd-make-folder">
       <p>
         {folder === null
-          ? "Pick the folder Claude works in. It can use that project's macros and tokens."
-          : `Claude works in ${shortPath(folder)}${why} and can use its macros and tokens.`}
+          ? `Pick the folder ${who} works in. It can use that project's macros and tokens.`
+          : `${who} works in ${shortPath(folder)}${why} and can use its macros and tokens.`}
       </p>
       <Button variant="quiet" onClick={change}>
         {folder === null ? "Pick a folder" : "Another folder"}
@@ -152,6 +163,8 @@ export function NewTemplate(props: {
   onLeave: () => void;
 }) {
   const { maker, startFrom, mac, divider, onDraft, onLeave } = props;
+  const provider = maker.defaultProvider;
+  const who = providerName(provider);
   const [words, setWords] = useState("");
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -174,7 +187,7 @@ export function NewTemplate(props: {
     });
     const failed = await maker.drafts.talk(id, cwd).then(
       () => null,
-      (err: unknown) => `Couldn't begin the talk with Claude: ${errorText(err)}`,
+      (err: unknown) => `Couldn't begin the talk with ${who}: ${errorText(err)}`,
     );
     if (!gone.current) onDraft(id, failed);
     else if (failed) maker.notice(`${failed}. The draft is in the Library's Drafts.`);
@@ -231,7 +244,7 @@ export function NewTemplate(props: {
       meta="A draft, not saved yet"
       divider={divider}
       hints={[
-        [[modKey(mac, "↵")], "ask Claude"],
+        [[modKey(mac, "↵")], `ask ${who}`],
         [["Esc"], "finish later"],
       ]}
       left={
@@ -252,7 +265,7 @@ export function NewTemplate(props: {
                 unkept.current = e.target.value;
               }}
             />
-            <WorksIn {...folder} onError={setError} />
+            <WorksIn {...folder} provider={provider} onError={setError} />
           </div>
           {error && (
             <p className="kd-library-error" role="alert">
@@ -279,7 +292,9 @@ export function NewTemplate(props: {
           </div>
         </>
       }
-      right={preview ? <PreviewStart preview={preview} /> : <NothingDrawn title="Nothing is drawn yet" />}
+      right={
+        preview ? <PreviewStart preview={preview} /> : <NothingDrawn title="Nothing is drawn yet" provider={provider} />
+      }
     />
   );
 }
@@ -301,6 +316,8 @@ function useTalk(maker: Maker, bench: Bench, folder: Folder, failed: string | nu
   const box = useRef<HTMLTextAreaElement>(null);
   const gone = useGone();
   const open = useOpen(views, draft.id);
+  const provider = open?.snap.info.provider ?? maker.defaultProvider;
+  const who = providerName(provider);
   const begins = draft.folder === null && !open;
   /**
    * Does `act` with the draft's session, which has the draft as it is here. One at a time; what fails is said at the box.
@@ -328,7 +345,7 @@ function useTalk(maker: Maker, bench: Bench, folder: Folder, failed: string | nu
     // A change to a template has nothing asked before its talk, which your words begin.
     const first = begins && draft.of !== null;
     withSession(
-      "ask Claude",
+      `ask ${who}`,
       async (id) => {
         if (message.trim() !== "" && !first) await views.sendWhenRunning(id, message);
         setWords((was) => (was === message ? "" : was));
@@ -354,7 +371,7 @@ function headOf({ of }: TemplateDraft, changed: boolean): string {
   return `Edit template · ${changed ? "changed, kept as a draft" : "nothing changed yet"}`;
 }
 
-/** What the picture is of, for a change that Claude named no other data to try with. */
+/** What the picture is of, for a change that named no other data to try with. */
 function LooksNow({ bench }: { bench: Bench }) {
   const { draft, drawn, mistakes } = bench;
   if (!draft.of || drawn?.others.length !== 0 || mistakes.length > 0) return null;
@@ -470,8 +487,9 @@ function RightPane(props: {
   saveAs: (as: SaveAs) => Promise<string>;
   onSaved: (said: string) => void;
   preview: StartPreview | null;
+  provider?: ProviderId | undefined;
 }) {
-  const { bench, change, cwd, saveAs, onSaved, preview } = props;
+  const { bench, change, cwd, saveAs, onSaved, preview, provider } = props;
   if (change.theirs !== null) return <CompareVersions {...{ change, bench, cwd, onSaved }} save={saveAs} />;
   if (preview) return <PreviewStart preview={preview} />;
   const { drawn, empty } = bench;
@@ -480,7 +498,7 @@ function RightPane(props: {
       {drawn && !empty && <TryWith drawn={drawn} set={bench.set} onSet={bench.setSet} />}
       <LooksNow bench={bench} />
       <BeforeMistake bench={bench} />
-      <Picture bench={bench} />
+      <Picture bench={bench} provider={provider} />
     </>
   );
 }
@@ -522,6 +540,8 @@ export function MakeTemplate(props: {
     if (!its?.contains(document.activeElement)) its?.querySelector<HTMLElement>('[role="textbox"]')?.focus();
   }, [isRead]);
   const { words, asking, open } = talk;
+  const provider = open?.snap.info.provider ?? maker.defaultProvider;
+  const who = providerName(provider);
   const cwd = draft.folder ?? folder.folder;
   const saveAs = async (as: SaveAs) => {
     await source.flush();
@@ -544,7 +564,7 @@ export function MakeTemplate(props: {
       meta={metaOf(draft, empty)}
       divider={divider}
       hints={[
-        [[modKey(mac, "↵")], "ask Claude"],
+        [[modKey(mac, "↵")], `ask ${who}`],
         [[chips("library.save")], of ? "save" : "name and save"],
         ...(side === "source" ? [[[modKey(mac, "Z")], "undo"] as const] : []),
         [["Esc"], "finish later"],
@@ -558,13 +578,14 @@ export function MakeTemplate(props: {
           <BenchSide
             {...{ side, bench }}
             strip
+            provider={provider}
             startedFrom={replaced?.title ?? null}
             onStartFrom={() => setStartOpen(true)}
             onChange={talk.write}
             onName={() => setSaving(true)}
             onSource={() => setSide("source")}
           />
-          <SourceSays bench={bench} />
+          <SourceSays bench={bench} provider={provider} />
           {startError && (
             <p className="kd-library-error" role="alert">
               {startError}
@@ -587,6 +608,7 @@ export function MakeTemplate(props: {
           <Talk
             {...{ words, asking, mac }}
             maker={open}
+            provider={provider}
             asked={draft.asked}
             changes={of !== null}
             box={talk.box}
@@ -597,7 +619,7 @@ export function MakeTemplate(props: {
             error={talk.error}
             onSession={talk.show}
           />
-          {talk.begins && <WorksIn {...folder} onError={talk.setError} />}
+          {talk.begins && <WorksIn {...folder} provider={provider} onError={talk.setError} />}
           <Foot
             {...{ maker, startFrom, mac, bench, talk, change, cwd, saveAs, saving, startOpen, onLeave, onSaved }}
             onSaving={setSaving}
@@ -608,7 +630,7 @@ export function MakeTemplate(props: {
           />
         </>
       }
-      right={<RightPane {...{ bench, change, cwd, saveAs, onSaved, preview }} />}
+      right={<RightPane {...{ bench, change, cwd, saveAs, onSaved, preview }} provider={provider} />}
     />
   );
 }

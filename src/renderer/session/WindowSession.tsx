@@ -266,16 +266,17 @@ export const WindowSession = memo(function WindowSession(props: {
       starting={(slot) =>
         slot.covers ? (
           <Queued views={views} id={id} retry={links.retry}>
-            <Starting {...slot} name={nameOf(info)} retry={links.retry} />
+            <Starting {...slot} name={nameOf(info)} provider={info.provider} retry={links.retry} />
           </Queued>
         ) : (
-          <StartingLine sessionKey={slot.sessionKey} />
+          <StartingLine sessionKey={slot.sessionKey} provider={info.provider} />
         )
       }
       chat={(slot) => {
         const chat: ChatColumnProps = {
           ...slot,
           ...links.chat,
+          provider: slot.provider ?? info.provider,
           inlineSurfaces: (
             <>
               {slot.inlineSurfaces}
@@ -349,7 +350,7 @@ export const WindowSession = memo(function WindowSession(props: {
                   id={info.makes ?? ""}
                   drafts={bridge().templateDrafts}
                   its={its}
-                  acts={{ ...links.making(info.makes ?? ""), cwd, title: info.title }}
+                  acts={{ ...links.making(info.makes ?? ""), cwd, provider: info.provider, title: info.title }}
                   mac={isMac()}
                 />
               </Suspense>

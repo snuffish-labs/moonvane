@@ -1,10 +1,12 @@
 // The bench a template's draft is made on (plan LB11): its picture, its steps, its source and what it asks for.
 
+import type { ProviderId } from "@moonvane/core/protocol";
 import { type MacroSet, parseAndValidateSurface, printedData } from "@moonvane/dsl";
 import { useCallback, useMemo, useState } from "react";
 import type { TemplateDraftsBridge } from "../../../shared/ipc.js";
 import type { TemplateDraft } from "../../../shared/templates.js";
 import { Button } from "../../../ui/components/Button.js";
+import { providerName } from "../../parts/provider-badge.js";
 import { Drawn } from "../Drawn.js";
 import { type Drew, draftTitle, isBlank } from "../read-drafts.js";
 import { type Mistake, macrosOf, mistakesIn, withMacros } from "../shelves.js";
@@ -67,7 +69,7 @@ export function BenchSide(props: {
   bench: Bench;
   /** Steps has its strip over its lines: the stage has one of its own. A change to a template has none. */
   strip: boolean;
-  /** Puts the start of a message to Claude in its box. */
+  /** Puts the start of a message to the assistant in its box. */
   onChange: (start: string) => void;
   /** Opens Name and save. */
   onName: () => void;
@@ -77,10 +79,11 @@ export function BenchSide(props: {
   startedFrom?: string | null;
   /** Opens Start from a surface. */
   onStartFrom?: () => void;
+  provider?: ProviderId | undefined;
 }) {
-  const { side, bench, strip, onChange, onName, onSource, startedFrom, onStartFrom } = props;
+  const { side, bench, strip, onChange, onName, onSource, startedFrom, onStartFrom, provider } = props;
   const { draft, macros, source, mistakes, data, empty, surface, isRead } = bench;
-  if (side === "asks") return <AsksFor data={data} drawn={!empty} />;
+  if (side === "asks") return <AsksFor data={data} drawn={!empty} provider={provider} />;
   if (side === "source")
     return !isRead ? null : (
       <SourceField
@@ -118,11 +121,12 @@ const Failed = ({ text }: { text: string | null }) =>
   );
 
 /** What there is to say of the source, whichever side shows. */
-export function SourceSays({ bench }: { bench: Bench }) {
+export function SourceSays({ bench, provider }: { bench: Bench; provider?: ProviderId | undefined }) {
   const { draft, failed, source, mistakes } = bench;
   const { unkept } = draft;
   const { over } = source;
   const [first] = mistakes;
+  const who = providerName(provider);
   return (
     <>
       <Failed text={failed} />
@@ -134,10 +138,10 @@ export function SourceSays({ bench }: { bench: Bench }) {
         </p>
       )}
       <Failed text={source.error} />
-      <Failed text={unkept && `Couldn't keep what Claude drew in the draft: ${unkept}`} />
+      <Failed text={unkept && `Couldn't keep what ${who} drew in the draft: ${unkept}`} />
       {over !== null && (
         <div className="kd-make-folder" role="status">
-          <p>Claude drew this in place of your source, which had a mistake.</p>
+          <p>{who} drew this in place of your source, which had a mistake.</p>
           <Button variant="quiet" onClick={() => source.write(over)}>
             Put mine back
           </Button>
@@ -147,7 +151,7 @@ export function SourceSays({ bench }: { bench: Bench }) {
   );
 }
 
-/** What asks Claude to put a line right that you got wrong: it has your source only from this message. */
+/** What asks the assistant to put a line right that you got wrong: it has your source only from this message. */
 export const fixOf = ({ line, col, message }: Mistake, text: string) => ({
   label: `Fix line ${line}`,
   message: [
@@ -159,17 +163,18 @@ export const fixOf = ({ line, col, message }: Mistake, text: string) => ({
 });
 
 /** Where the picture will be, before there is one. */
-export const NothingDrawn = ({ title }: { title: string }) => (
+export const NothingDrawn = ({ title, provider }: { title: string; provider?: ProviderId | undefined }) => (
   <div className="kd-make-nothing">
     <strong>{title}</strong>
-    <span>Say what the template should show, and Claude draws it here.</span>
+    <span>Say what the template should show, and {providerName(provider)} draws it here.</span>
   </div>
 );
 
 /** The draft as it looks, with the data you try it with. */
-export function Picture({ bench }: { bench: Bench }) {
+export function Picture({ bench, provider }: { bench: Bench; provider?: ProviderId | undefined }) {
   const { draft, macros, empty, good, drawn, set } = bench;
-  if (empty) return <NothingDrawn title={isBlank(draft) ? "A new draft" : "Nothing is drawn yet"} />;
+  if (empty)
+    return <NothingDrawn title={isBlank(draft) ? "A new draft" : "Nothing is drawn yet"} provider={provider} />;
   if (good === null) return <p className="kd-library-note">There is no picture until the source has no mistake.</p>;
   return <Drawn source={good} macros={macros} data={drawn ? triedWith(drawn, set) : undefined} />;
 }
@@ -182,13 +187,21 @@ export function BeforeMistake({ bench }: { bench: Bench }) {
 }
 
 /** What a template is filled in with when it is used, a line for each part of its data. */
-function AsksFor({ data, drawn }: { data: ReturnType<typeof printedData>; drawn: boolean }) {
+function AsksFor({
+  data,
+  drawn,
+  provider,
+}: {
+  data: ReturnType<typeof printedData>;
+  drawn: boolean;
+  provider?: ProviderId | undefined;
+}) {
   const asks = asksFor(data);
   if (asks.length === 0)
     return (
       <p className="kd-library-note">
         {drawn
-          ? "It asks for nothing, so it shows the same each time. Tell Claude which part to fill in when it is used."
+          ? `It asks for nothing, so it shows the same each time. Tell ${providerName(provider)} which part to fill in when it is used.`
           : "Nothing is drawn yet, so it asks for nothing."}
       </p>
     );

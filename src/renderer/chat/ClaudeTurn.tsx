@@ -1,8 +1,9 @@
-import type { Report, TurnInfo } from "@moonvane/core/protocol";
+import type { ProviderId, Report, TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { Fragment, memo, useContext, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
+import { providerName } from "../parts/provider-badge.js";
 import { useNote } from "../review/menus.js";
 import { Answered } from "./Answered.js";
 import { useFar } from "./far-replies.js";
@@ -19,18 +20,20 @@ import { type Row, receiptGroups, turnParts } from "./turn-steps.js";
 import { SessionNote } from "./UserMessage.js";
 
 /**
- * Claude's text. The turn's final reply gets Preview under it: its Markdown, large in the file preview. Not a
+ * The assistant's text. The turn's final reply gets Preview under it: its Markdown, large in the file preview. Not a
  * coordinator's, whose lines are about sessions and follow them, which a preview wouldn't.
  */
 function Reply({
   text,
   final,
   titled,
+  provider,
 }: {
   text: string;
   final: boolean;
   /** Its first paragraph is the turn's result line. */
   titled: boolean;
+  provider?: ProviderId | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [everOpened, setEverOpened] = useState(false);
@@ -43,14 +46,15 @@ function Reply({
     setOpen(true);
   };
   const offers = final && previews;
+  const label = `${providerName(provider)}'s reply`;
   return (
     <ContextMenu
       ref={reply}
       className="kd-reply"
-      top={{ kind: "none", label: "Claude's reply" }}
+      top={{ kind: "none", label }}
       groups={[
         [
-          { label: "Copy", onSelect: () => void copy(text, "Claude's reply") },
+          { label: "Copy", onSelect: () => void copy(text, label) },
           ...(offers ? [{ label: "Preview", onSelect: preview }] : []),
         ],
       ]}
@@ -106,7 +110,7 @@ function ReportLine({ report, asksBelow }: { report: Report; asksBelow: boolean 
 }
 
 interface ClaudeTurnProps {
-  /** Claude's messages of the turn, and the session's notes among them. */
+  /** The assistant's messages of the turn, and the session's notes among them. */
   messages: readonly UIMessage[];
   results: ToolResults;
   /** What you asked the turn. */
@@ -123,11 +127,14 @@ interface ClaudeTurnProps {
   folderGone?: boolean;
   /** What its report asks you stands over the message box. */
   asksBelow?: boolean;
+  /** The session's provider backend; absent defaults to Claude. */
+  provider?: ProviderId | undefined;
 }
 
 function sameTurn(prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
   if (prev.live !== next.live || prev.result !== next.result || prev.listed !== next.listed) return false;
-  if (prev.folderGone !== next.folderGone || prev.asksBelow !== next.asksBelow) return false;
+  if (prev.folderGone !== next.folderGone || prev.asksBelow !== next.asksBelow || prev.provider !== next.provider)
+    return false;
   if (prev.info?.end !== next.info?.end || prev.info?.endedAt !== next.info?.endedAt) return false;
   if (prev.info?.error !== next.info?.error) return false;
   if (prev.messages.length !== next.messages.length) return false;
@@ -138,9 +145,9 @@ function sameTurn(prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
   );
 }
 
-/** Claude's side of one turn: the receipt of what it did, every step in order behind a link, then what it wrote. */
+/** The assistant's side of one turn: the receipt of what it did, every step in order behind a link, then what it wrote. */
 export const ClaudeTurn = memo(function ClaudeTurn(props: ClaudeTurnProps) {
-  const { messages, results, live, result } = props;
+  const { messages, results, live, result, provider } = props;
   const { end, error } = props.info ?? {};
   // The steps last opened stay after close, so the dialog can finish closing and give focus back.
   const [opened, setOpened] = useState<{ at: StepsAt; n: number } | null>(null);
@@ -201,7 +208,7 @@ export const ClaudeTurn = memo(function ClaudeTurn(props: ClaudeTurnProps) {
             <Answered key={s.key} what="started" words={`${s.sessions} ${s.sessions === 1 ? "session" : "sessions"}`} />
           );
         const final = s.last && !live && end !== "stopped" && end !== "error";
-        return <Reply key={s.key} text={s.text} final={final} titled={result === s.key} />;
+        return <Reply key={s.key} text={s.text} final={final} titled={result === s.key} provider={provider} />;
       })}
     </ImageTurnContext.Provider>
   );

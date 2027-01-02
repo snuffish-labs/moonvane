@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { elapsed, Starting } from "../../../src/renderer/window/Starting.js";
+import { elapsed, Starting, StartingLine } from "../../../src/renderer/window/Starting.js";
 
 afterEach(cleanup);
 
@@ -87,5 +87,17 @@ describe("a session's starting state", () => {
   it("counts seconds, then minutes", () => {
     expect(elapsed(4_200)).toBe("4s");
     expect(elapsed(64_000)).toBe("1m 4s");
+  });
+
+  it("uses the provider's name instead of Claude Code for Antigravity sessions", () => {
+    const { rerender } = render(<Starting {...start} provider="antigravity" projectSettings={false} />);
+    expect(checks()[2]).toBe("now Starting Antigravity");
+    rerender(<Starting {...start} provider="antigravity" projectSettings ready />);
+    expect(checks()[2]).toBe("done Antigravity is ready");
+    rerender(<Starting {...start} provider="antigravity" projectSettings failed error="agy exited" />);
+    expect(checks()[2]).toBe("bad Antigravity didn't start");
+    cleanup();
+    render(<StartingLine sessionKey="t1" provider="antigravity" />);
+    expect(screen.getByRole("status").textContent).toBe("Starting Antigravity. Your message goes when it is ready.");
   });
 });

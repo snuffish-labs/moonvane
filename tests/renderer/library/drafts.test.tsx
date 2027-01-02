@@ -719,4 +719,122 @@ describe("the view for making a template", () => {
     expect(within(listbox).queryByRole("option", { name: /Untrusted template/ })).toBeNull();
     expect(read).not.toHaveBeenCalledWith(expect.objectContaining({ file: "secret.kdl" }), expect.anything());
   });
+
+  it("uses the active or default provider's name across Library templates, New template, and draft Talk", async () => {
+    installBridge({ ...nothing, templates: libraryShelves(NOW), templateDrafts: shopDrafts(NOW) });
+    const { templates, templateDrafts: drafts } = window.moonvane;
+    const views = new SessionViews();
+    const { rerender } = renderInApp(
+      <LibraryView
+        at={{ ...LIBRARY_START, shelf: "all" }}
+        templates={templates}
+        mac={false}
+        now={NOW}
+        onAt={vi.fn()}
+        onSettings={vi.fn()}
+        use={{ inNew: vi.fn(), last: undefined, notice }}
+        maker={{
+          drafts,
+          views,
+          folder: FOLDER,
+          defaultProvider: "antigravity",
+          pickFolder,
+          onSession,
+          keyOf: () => undefined,
+          notice,
+        }}
+      />,
+      { settings: withCodeDrawings(true), templates },
+    );
+    await waitFor(() => expect(screen.queryByText("Reading your templates…")).toBeNull());
+    expect(screen.getByText("Antigravity is told of it in new sessions")).toBeTruthy();
+
+    rerender(
+      <LibraryView
+        at={{ ...LIBRARY_START, shelf: "drafts", making: { draft: null } }}
+        templates={templates}
+        mac={false}
+        now={NOW}
+        onAt={vi.fn()}
+        onSettings={vi.fn()}
+        use={{ inNew: vi.fn(), last: undefined, notice }}
+        maker={{
+          drafts,
+          views,
+          folder: FOLDER,
+          defaultProvider: "antigravity",
+          pickFolder,
+          onSession,
+          keyOf: () => undefined,
+          notice,
+        }}
+      />,
+    );
+    expect(screen.getByText(/Antigravity works in/)).toBeTruthy();
+    expect(screen.getByText("Say what the template should show, and Antigravity draws it here.")).toBeTruthy();
+    expect(screen.getByText("ask Antigravity")).toBeTruthy();
+
+    rerender(
+      <LibraryView
+        at={{ ...LIBRARY_START, shelf: "drafts", making: { draft: LATE_ID } }}
+        templates={templates}
+        mac={false}
+        now={NOW}
+        onAt={vi.fn()}
+        onSettings={vi.fn()}
+        use={{ inNew: vi.fn(), last: undefined, notice }}
+        maker={{
+          drafts,
+          views,
+          folder: FOLDER,
+          defaultProvider: "antigravity",
+          pickFolder,
+          onSession,
+          keyOf: () => undefined,
+          notice,
+        }}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Antigravity" })).toBeTruthy();
+
+    const session = running();
+    const info = {
+      id: "s1",
+      cwd: FOLDER,
+      makes: LATE_ID,
+      provider: "antigravity" as const,
+      title: "New template",
+      state: "running",
+      startedAt: 0,
+    };
+    const snaps = [{ info, ring: "idle", status: "Idle" } as unknown as SessionSnapshot];
+    const withSession = {
+      subscribe: () => () => undefined,
+      getSnapshot: () => snaps,
+      client: () => session.claude,
+      liveSurfaces: () => [],
+    } as unknown as SessionViews;
+    rerender(
+      <LibraryView
+        at={{ ...LIBRARY_START, shelf: "drafts", making: { draft: LATE_ID } }}
+        templates={templates}
+        mac={false}
+        now={NOW}
+        onAt={vi.fn()}
+        onSettings={vi.fn()}
+        use={{ inNew: vi.fn(), last: undefined, notice }}
+        maker={{
+          drafts,
+          views: withSession,
+          folder: FOLDER,
+          defaultProvider: "antigravity",
+          pickFolder,
+          onSession,
+          keyOf: () => undefined,
+          notice,
+        }}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Antigravity · the same talk as in the session" })).toBeTruthy();
+  });
 });

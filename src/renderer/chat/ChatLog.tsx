@@ -2,6 +2,7 @@ import {
   type CutBy,
   type Noted,
   type ProposalCard,
+  type ProviderId,
   type RunningTask,
   STEERED_FLAG,
   TURN_FLAG,
@@ -23,6 +24,7 @@ import { awaited, startedFirst, tasksWords } from "../../shared/still-runs.js";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { Folded } from "../find/unfold.js";
+import { providerName } from "../parts/provider-badge.js";
 import type { Land } from "../window/route.js";
 import { AgentsContext } from "./agents.js";
 import { useArrival } from "./arrival.js";
@@ -170,6 +172,8 @@ function Ending({ info, rest, stillRuns = [] }: { info: TurnInfo } & Pick<ChatLo
 }
 
 export interface ChatLogProps {
+  /** The session's provider backend; absent defaults to Claude. */
+  provider?: ProviderId | undefined;
   messages: readonly UIMessage[];
   /** A turn is running. */
   busy: boolean;
@@ -453,14 +457,23 @@ export function ChatLog(props: ChatLogProps) {
       <div ref={refOf(t)} className="kd-turn" data-turn={keyOf(t)}>
         {mine(t)}
         <div className="kd-turn-claude">
-          {(isRunning || claudes.length > 0 || endedEarly(t)) && <h3 className="kd-sr-only">Claude</h3>}
+          {(isRunning || claudes.length > 0 || endedEarly(t)) && (
+            <h3 className="kd-sr-only">{providerName(props.provider)}</h3>
+          )}
           {isRunning && <Now messages={messages} results={results} />}
           {t === about.turn && about.question}
           {result && <ResultLine source={result.source} newest={t === newest} />}
           {t === settled && cut ? (
             <StoppedBand {...cut} />
           ) : (
-            <EndedEarly turn={t} results={results} newest={t === newest} again={againAfter(t)} onRewind={rewind} />
+            <EndedEarly
+              turn={t}
+              results={results}
+              newest={t === newest}
+              again={againAfter(t)}
+              onRewind={rewind}
+              provider={props.provider}
+            />
           )}
           <NewestTurnContext.Provider value={t === newest}>
             {its && <NotedGroups noted={its} live={t === live} />}
@@ -475,6 +488,7 @@ export function ChatLog(props: ChatLogProps) {
                 listed={did !== null}
                 folderGone={t === gone}
                 asksBelow={standsBelow(t, settled, props)}
+                provider={props.provider}
               />
             )}
           </NewestTurnContext.Provider>

@@ -836,6 +836,7 @@ export function SessionView({
       store={client.surfaces}
       sessionId={sessionId}
       cwd={cwd}
+      provider={snap.state.provider}
       onReopen={onReopenSurface}
       onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
       onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
@@ -877,6 +878,7 @@ export function SessionView({
                 )}
                 <SurfaceLinksContext.Provider value={surfaceLinks}>
                   {chat({
+                    provider: snap.state.provider,
                     inlineSurfaces: (
                       <InlineSurfaceList
                         store={client.surfaces}

@@ -222,7 +222,7 @@ export function DraftPanel(props: {
       {draft.drawn ? (
         <SoFar draft={draft} drew={drew} />
       ) : (
-        !draft.problem && <NothingDrawn title="Nothing is drawn yet" />
+        !draft.problem && <NothingDrawn title="Nothing is drawn yet" provider={maker.defaultProvider} />
       )}
     </aside>
   );

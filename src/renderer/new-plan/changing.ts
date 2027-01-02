@@ -2,9 +2,11 @@
 
 import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
+import type { ProviderId } from "@moonvane/core/protocol";
 import { useRef, useState } from "react";
 import { type PlanMark, planMarks } from "../../shared/plan-marks.js";
 import { errorText } from "../error-text.js";
+import { providerName } from "../parts/provider-badge.js";
 import { useClaude } from "./claude.js";
 import type { PlanEditing } from "./PlanEditor.js";
 
@@ -21,8 +23,9 @@ export function useChanging(props: {
   setError: (message: string | null) => void;
   ask: (draft: PlanDraft, asked: string) => Promise<PlanChange | null>;
   cancel: () => void;
+  provider?: ProviderId | undefined;
 }) {
-  const { editing, words, setError } = props;
+  const { editing, words, setError, provider } = props;
   const { draft } = editing;
   const claude = useClaude(props.cancel);
   /** The line you ask in. */
@@ -61,7 +64,7 @@ export function useChanging(props: {
         },
         (err) => {
           ended();
-          setError(`Claude couldn't change the plan: ${errorText(err).replace(/\.$/, "")}.`);
+          setError(`${providerName(provider)} couldn't change the plan: ${errorText(err).replace(/\.$/, "")}.`);
         },
         ended,
       );

@@ -1,6 +1,7 @@
 // The Library (plan LB5; boards LB-library-list and LB-library-pictures): the surface templates of your projects and
 // your own, as a list or as pictures, with the picked one whole in the panel at the right.
 
+import type { ProviderId } from "@moonvane/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { Bookmark, TriangleAlert } from "lucide-react";
 import {
@@ -31,6 +32,7 @@ import { markedRuns } from "../find/marked-runs.js";
 import { modKey, typing } from "../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
 import { usePanelSize, useWidth } from "../panel-size.js";
+import { providerName } from "../parts/provider-badge.js";
 import { type PickedTemplate, sendTemplate } from "../parts/use-template.js";
 import { stepTabs } from "../tabs.js";
 import { folderName, shortPath } from "../window/sessions.js";
@@ -503,6 +505,7 @@ function useTemplateActs(given: {
   hold: <T>(run: () => Promise<T>) => Promise<T>;
   chips: Chips;
   mac: boolean;
+  provider?: ProviderId | undefined;
   use: UseIn;
   /** Has the draft that changes a template, by its id. */
   edit: (at: TemplateRef) => Promise<string>;
@@ -510,7 +513,8 @@ function useTemplateActs(given: {
   onPicked: (key: string) => void;
   onDone: () => void;
 }) {
-  const { templates, shelves, read, hold, chips, mac, use, edit, onEdit, onPicked, onDone } = given;
+  const { templates, shelves, read, hold, chips, mac, provider, use, edit, onEdit, onPicked, onDone } = given;
+  const who = providerName(provider);
   const [said, setSaid] = useState<Report | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const busy = useRef(false);
@@ -580,7 +584,7 @@ function useTemplateActs(given: {
         return { says: `Moved “${row.template.name}” to the trash. Put it back from there to have it again.` };
       }),
     tell: (told) =>
-      run(told ? "have Claude told of the template" : "keep the template from Claude", async () => {
+      run(told ? `have ${who} told of the template` : `keep the template from ${who}`, async () => {
         await templates.tell(row.at, told);
         return {};
       }),
@@ -615,8 +619,8 @@ function useTemplateActs(given: {
       ],
       [
         row.template.told
-          ? { label: "Don't tell Claude of it", onSelect: () => act.tell(false) }
-          : { label: "Tell Claude of it in new sessions", onSelect: () => act.tell(true) },
+          ? { label: `Don't tell ${who} of it`, onSelect: () => act.tell(false) }
+          : { label: `Tell ${who} of it in new sessions`, onSelect: () => act.tell(true) },
       ],
       [{ label: "Delete", keys: chips("library.delete"), destructive: true, onSelect: act.remove }],
     ];
@@ -669,15 +673,16 @@ function NoTemplates(props: {
   failed: boolean;
   none: boolean;
   query: string;
+  provider?: ProviderId | undefined;
   onClear: () => void;
 }) {
-  const { what, read, failed, none, query, onClear } = props;
+  const { what, read, failed, none, query, provider, onClear } = props;
   if (!read) return failed ? null : <p className="kd-library-note">Reading your templates…</p>;
   if (none)
     return (
       <EmptyState
         scene="back"
-        line="No templates yet. New template makes one with Claude, and Save as template, on a surface, keeps one here."
+        line={`No templates yet. New template makes one with ${providerName(provider)}, and Save as template, on a surface, keeps one here.`}
       />
     );
   if (!query) return <EmptyState scene="back" line="No templates on this shelf." />;
@@ -858,6 +863,7 @@ function ShelfView(
   const sources = useSources(templates, drawn);
   const acts = useTemplateActs({
     ...{ templates, shelves, read, hold, chips, mac, use, onEdit, onPicked },
+    provider: maker.defaultProvider,
     edit: (at) => maker.drafts.edit(at),
     onDone: toPicked,
   });
@@ -915,6 +921,7 @@ function ShelfView(
                 failed={errors.length > 0}
                 none={!kit && !mine.on && hasNone(groups)}
                 query={query.trim()}
+                provider={maker.defaultProvider}
                 onClear={onClear}
               />
             )}
@@ -942,6 +949,7 @@ function ShelfView(
           targets={acts.targetsOf(shown)}
           act={act}
           waits={waits}
+          provider={maker.defaultProvider}
           onSettings={onSettings}
         />
       )}

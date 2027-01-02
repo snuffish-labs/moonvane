@@ -8,9 +8,9 @@ const PROVIDER_NAMES: Record<ProviderId, string> = {
   antigravity: "Antigravity",
 };
 
-/** Display name for a provider backend ("Claude" or "Antigravity"). */
-export function providerName(provider: ProviderId): string {
-  return PROVIDER_NAMES[provider];
+/** Display name for a provider backend ("Claude" or "Antigravity"); absent defaults to Claude. */
+export function providerName(provider?: ProviderId): string {
+  return PROVIDER_NAMES[provider ?? "claude"];
 }
 
 /** Normalizes an optional provider id to its concrete backend ("claude" when absent). */

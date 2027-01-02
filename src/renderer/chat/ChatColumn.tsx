@@ -1,4 +1,4 @@
-import type { Card } from "@moonvane/core/protocol";
+import type { Card, ProviderId } from "@moonvane/core/protocol";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { HandoffLink } from "../../main/plans/handoffs.js";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
@@ -11,6 +11,7 @@ import { AskPhase } from "../handoff/AskPhase.js";
 import { HandoffBanner, StoppedFilesBanner } from "../handoff/HandoffBanner.js";
 import { PhaseDoneCard, usePhaseDone } from "../handoff/PhaseDoneCard.js";
 import { PlanPausedCard } from "../handoff/PlanPausedCard.js";
+import { providerName } from "../parts/provider-badge.js";
 import type { AskedAt } from "../review/find-asked.js";
 import { btwOf } from "../session/aside.js";
 import { bashCommand } from "../session/session-client.js";
@@ -46,8 +47,10 @@ const NO_WAITS: Waits = { since: new Map(), held: new Map() };
 
 /** Where a file attached to a message is: only the preload can ask Electron. */
 const pathOnDisk = (file: File) => bridge().filePath(file);
-const noPathOn = (server: string) => (file: File) => {
-  throw new Error(`Claude works on ${server} and can't read ${file.name}, which is here. Paste its text instead.`);
+const noPathOn = (server: string, provider?: ProviderId) => (file: File) => {
+  throw new Error(
+    `${providerName(provider)} works on ${server} and can't read ${file.name}, which is here. Paste its text instead.`,
+  );
 };
 
 /** What your side of a turn that waits on you says; null while nothing waits. */
@@ -375,7 +378,10 @@ export function ChatColumn(props: ChatColumnProps) {
   const sendBeside = counted(props.sendBeside);
   const last = lastInBand(props, after, phases, following, { send, sendBeside });
   const noted = useNotes(props, { send, sendBeside });
-  const pathOf = useMemo(() => (there === undefined ? pathOnDisk : noPathOn(there)), [there]);
+  const pathOf = useMemo(
+    () => (there === undefined ? pathOnDisk : noPathOn(there, props.provider)),
+    [there, props.provider],
+  );
   const files = useFiles(props, pathOf);
   const [missed, setMissed] = useState(false);
   const isEmpty = messages.length === 0 && !props.working && !props.bare;
@@ -452,6 +458,7 @@ export function ChatColumn(props: ChatColumnProps) {
                   }}
                 >
                   <ChatLog
+                    provider={props.provider}
                     messages={messages}
                     busy={busy}
                     working={props.working}
@@ -521,6 +528,7 @@ export function ChatColumn(props: ChatColumnProps) {
       {props.above}
       <HoldNotice phase={holdingPhase} />
       <Composer
+        provider={props.provider}
         oneLine={isOneLine(oldest, props.askedYou ? "" : after, missed)}
         value={props.draft}
         onChange={props.setDraft}

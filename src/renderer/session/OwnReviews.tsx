@@ -16,6 +16,7 @@ import { bridge } from "../bridge.js";
 import { useNow } from "../chat/agents.js";
 import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
+import { providerName } from "../parts/provider-badge.js";
 import { SeverityTag } from "../parts/SeverityTag.js";
 import { useRunsOn } from "../pulls/runs.js";
 import type { Run } from "../pulls/skill-runs.js";
@@ -26,7 +27,7 @@ import { hasRead, type Work, workOf } from "./work.js";
 import "./own-reviews.css";
 
 type Props = {
-  info: Pick<SessionInfo, "id" | "link" | "reviews" | "comments">;
+  info: Pick<SessionInfo, "id" | "link" | "reviews" | "comments" | "provider">;
   messages: readonly UIMessage[];
   /** A turn runs. */
   busy: boolean;
@@ -199,6 +200,7 @@ function Found(
 ) {
   const { info, review, now, busy, live, onTick, onOver } = props;
   const { by, at, findings } = review;
+  const who = providerName(info.provider);
   const chips = useKeys();
   const ticked = findings.filter((f) => f.ticked);
   const fix = () => {
@@ -251,7 +253,7 @@ function Found(
               <label>
                 <input
                   type="checkbox"
-                  aria-label={`Have Claude fix: ${f.title}`}
+                  aria-label={`Have ${who} fix: ${f.title}`}
                   checked={f.ticked}
                   onChange={(e) => onTick(n, e.target.checked)}
                 />
@@ -272,7 +274,7 @@ function Found(
         </ul>
         <footer>
           <Button variant="primary" kbd="↵" disabled={!canFix && ticked.length > 0} onClick={fix}>
-            {ticked.length > 0 ? `Have Claude fix ${ticked.length}` : "Leave them all"}
+            {ticked.length > 0 ? `Have ${who} fix ${ticked.length}` : "Leave them all"}
           </Button>
           <Button variant="secondary" kbd={chips("pull.zen")} onClick={props.onOne}>
             One at a time
