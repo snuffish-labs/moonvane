@@ -76,6 +76,15 @@ export const servers: KeptServers = {
   problems: [],
   folder: { path: shopWeb, name: "shop-web" },
 };
+export const antigravityServers: KeptServers = {
+  servers: [
+    { name: "playwright", scope: "user", folder: null, runs: "npx @playwright/mcp@latest" },
+    { name: "sentry", scope: "user", folder: null, runs: "https://mcp.sentry.dev/mcp" },
+    { name: "postgres", scope: "project", folder: shopWeb, runs: "npx postgres-mcp" },
+  ],
+  problems: [],
+  folder: { path: shopWeb, name: "shop-web" },
+};
 const official = (name: string) => `${name}@claude-plugins-official`;
 export const plugins: KeptPlugins = {
   plugins: [

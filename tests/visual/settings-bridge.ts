@@ -2,6 +2,7 @@ import type { Page } from "playwright-core";
 import { installBridge } from "../../src/renderer/example/bridge.js";
 import { railData } from "../../src/renderer/example/rail-data.js";
 import {
+  antigravityServers,
   claudeAccount,
   devOpsAccount,
   effort,
@@ -44,6 +45,7 @@ export const settingsStubWith = (
       projects: async () => projects,
       setProject: async () => projects,
       servers: { list: async () => (${JSON.stringify(servers)}) },
+      antigravityServers: { list: async () => (${JSON.stringify(antigravityServers)}) },
       plugins: { list: async () => (${JSON.stringify(plugins)}) },
       claude: {
         account: async () => (${JSON.stringify(claudeAccount)}),

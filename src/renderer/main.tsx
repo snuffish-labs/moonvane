@@ -293,6 +293,7 @@ const BranchPicker = lazyView(async () => (await import("./session-menu/BranchPi
 const RunPhase = lazyView(async () => (await import("./session-menu/RunPhase.js")).RunPhase);
 const LandingPage = lazyView(async () => (await import("./coordinator/Landing.js")).LandingPage);
 const McpMenu = lazyView(async () => (await import("./mcp/McpMenu.js")).McpMenu);
+const AntigravityMcpMenu = lazyView(async () => (await import("./mcp/AntigravityMcpMenu.js")).AntigravityMcpMenu);
 const NotesPage = lazyView(async () => (await import("./coordinator/Notes.js")).NotesPage);
 const WorksIn = lazyView(async () => (await import("./coordinator/WorksIn.js")).WorksIn);
 const RulesPage = lazyView(async () => (await import("./coordinator/Rules.js")).RulesPage);
@@ -2877,7 +2878,7 @@ function SessionChromeMenu({
   const capabilities = capabilitiesOf(shown);
   return (
     <>
-      {capabilities.mcpManagement && (
+      {capabilities.mcpManagement ? (
         <Suspense fallback={null}>
           <McpMenu
             key={shown.info.id}
@@ -2888,7 +2889,17 @@ function SessionChromeMenu({
             onSettings={openSettings}
           />
         </Suspense>
-      )}
+      ) : shown.info.provider === "antigravity" ? (
+        <Suspense fallback={null}>
+          <AntigravityMcpMenu
+            key={shown.info.id}
+            mac={mac}
+            session={shown}
+            bridge={bridge().settings.antigravityServers}
+            onSettings={openSettings}
+          />
+        </Suspense>
+      ) : null}
       <SessionMenu
         key={`menu ${shown.info.id}`}
         mac={mac}

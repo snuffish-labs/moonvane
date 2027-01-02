@@ -2101,7 +2101,10 @@ nothing.
 **Servers and plugins.** Claude Code keeps the MCP servers and plugins, and its own command changes them
 ([decision 2430](decisions/2430-claude-code-adds-its-servers-and-plugins.md)). `ClaudeServers`
 (`src/main/settings/claude-servers.ts`) reads the servers from `~/.claude.json` and each project's `.mcp.json`, and gives
-the window what each runs without its keys. It adds and removes one with `claude mcp`. `pastedServer`
+the window what each runs without its keys. It adds and removes one with `claude mcp`. `AntigravityServers`
+(`src/main/settings/antigravity-servers.ts`) does the same for Antigravity's `~/.gemini/config/mcp_config.json` and each
+project's `.gemini/mcp.json` / `.gemini/settings.json`, backing both Settings › Servers and plugins and the configured
+MCP popover on Antigravity sessions (`src/renderer/mcp/AntigravityMcpMenu.tsx`). `pastedServer`
 (`src/shared/pasted-server.ts`) reads the text you paste: the window to say what it would add, and main once more before
 it does. `ClaudePlugins` (`claude-plugins.ts`) lists, installs, turns and removes plugins with `claude plugin`. The
 marketplaces offer thousands, so main keeps that list and searches it for the window. Both go through `run-claude.ts`.

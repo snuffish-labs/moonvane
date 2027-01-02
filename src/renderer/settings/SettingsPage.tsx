@@ -77,6 +77,7 @@ export function SettingsPage(props: {
       servers={
         <>
           <Servers bridge={bridge().settings.servers} />
+          <Servers provider="antigravity" bridge={bridge().settings.antigravityServers} />
           <Plugins bridge={bridge().settings.plugins} />
         </>
       }
