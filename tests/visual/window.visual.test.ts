@@ -1763,7 +1763,7 @@ describe("home's message box", () => {
         await at(home.getByRole("button", { name: /^Mode:/ })),
         await at(home.getByRole("button", { name: /^Model/ })),
         await at(where),
-        await at(home.getByRole("button", { name: /^Send/ })),
+        await at(home.getByRole("button", { name: /^Open/ })),
       ];
       const frame = await at(home.locator(".kd-composer-frame"));
       expect(new Set(row.map((c) => c.middle)).size).toBe(1);

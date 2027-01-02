@@ -187,3 +187,14 @@ it("keeps a ! line, an image and a set time from your server, and says why", asy
   const clock = await screen.findByRole("dialog", { name: "When it starts" });
   expect(clock.textContent).toContain("A session on north starts now. Pick This folder to start at a set time.");
 });
+
+it("keeps empty Enter off when running on your server", async () => {
+  const { onStart, there } = await home();
+  await press(await where(), "4");
+  const sendBtn = button(/^Send/) as HTMLButtonElement;
+  expect(sendBtn.disabled).toBe(true);
+  expect(box().placeholder).toBe("Message Claude");
+  await send();
+  expect(there).not.toHaveBeenCalled();
+  expect(onStart).not.toHaveBeenCalled();
+});

@@ -7,16 +7,18 @@ same screen, and the session gets its row under `WORKSPACES` in the sidebar once
 
 Press ⌘N, or the **+** beside `WORKSPACES` in the sidebar. Home also shows when no session is open.
 
-![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, where it runs and Send, three starters, and rows to continue the last session or review files not committed](images/home.png#gh-dark-mode-only)
-![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, where it runs and Send, three starters, and rows to continue the last session or review files not committed](images/home-latte.png#gh-light-mode-only)
+![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, where it runs and Open, three starters, and rows to continue the last session or review files not committed](images/home.png#gh-dark-mode-only)
+![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, where it runs and Open, three starters, and rows to continue the last session or review files not committed](images/home-latte.png#gh-light-mode-only)
 
 1. Check the folder in the message box. It is the one of the session you looked at last. To change it, press it (⌘O)
    and pick one from your Claude Code history (1–4 pick the first four), or press **Choose another folder…** (⌘O
    again). A long name or path is cut short; hover the row for the full path.
 2. Type the task, or press one of the three starters to fill the box.
 3. Pick a mode and a model, or leave them on your Claude Code settings.
-4. Press **Send** (↵). It stays off until there is a folder and a message (or attached images or files). The session then
-   shows, and you can write on in its message box at once.
+4. Press **Send** (↵) to start with your message, or press **Open** (↵) with nothing typed to enter the session first
+   and write your prompt there. The button turns from quiet **Open** to primary **Send** once you type or attach
+   something, and stays off until there is a folder (or a message for a schedule, cloud session or server session). The
+   session then shows, and you can write on in its message box at once.
 
 Claude Code starts at your first key, so it is ready, or nearly, when you send. The line under the buttons says how far it is.
 It runs the folder's start hooks and MCP servers then, and uses no tokens. Go to another view and it ends. Empty the box and it stays for a minute, for what you write instead.

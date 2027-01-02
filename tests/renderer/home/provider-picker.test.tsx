@@ -69,7 +69,9 @@ describe("Home grouped provider/model picker (Direction E)", () => {
     const modelBtn = screen.getByRole("button", { name: "Model: Antigravity Gemini 3 Pro" });
     const pill = modelBtn.querySelector(".kd-provider-badge");
     expect(pill?.textContent).toBe("Antigravity");
-    expect(screen.getByRole("textbox").getAttribute("placeholder")).toBe("Message Antigravity");
+    expect(screen.getByRole("textbox").getAttribute("placeholder")).toBe(
+      "Message Antigravity, or press ↵ to open a session",
+    );
 
     // Run in cloud (claude.ai) is hidden when Antigravity is picked.
     fireEvent.click(screen.getByRole("button", { name: /^Where it runs:/ }));
@@ -94,7 +96,9 @@ describe("Home grouped provider/model picker (Direction E)", () => {
 
     const modelBtn = screen.getByRole("button", { name: /^Model:/ });
     expect(modelBtn.querySelector(".kd-provider-badge")).toBeNull();
-    expect(screen.getByRole("textbox").getAttribute("placeholder")).toBe("Message Antigravity");
+    expect(screen.getByRole("textbox").getAttribute("placeholder")).toBe(
+      "Message Antigravity, or press ↵ to open a session",
+    );
 
     fireEvent.click(modelBtn);
     const menu = screen.getByRole("menu", { name: "Model" });
@@ -104,7 +108,9 @@ describe("Home grouped provider/model picker (Direction E)", () => {
     fireEvent.click(within(menu).getByRole("menuitem", { name: /^Sonnet/ }));
     const updatedBtn = screen.getByRole("button", { name: "Model: Claude Sonnet" });
     expect(updatedBtn.querySelector(".kd-provider-badge")?.textContent).toBe("Claude");
-    expect(screen.getByRole("textbox").getAttribute("placeholder")).toBe("Message Claude");
+    expect(screen.getByRole("textbox").getAttribute("placeholder")).toBe(
+      "Message Claude, or press ↵ to open a session",
+    );
   });
 
   it("uses fetched providerModels when supplied", async () => {
