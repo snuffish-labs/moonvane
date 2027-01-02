@@ -18,11 +18,11 @@ Agreed with Snuffish on 2026-12-15: layout concept **Queue**, look **Mocka**. Th
 
 Each view has its own page under `views/`, so edits to one view never conflict with another and a search hits only what it is looking for. Canvas board names are in *italics*.
 
-- [**Sidebar**](views/sidebar.md). Workspaces, rail, sorting, grouping, schedules, clear sessions and resizing.
+- [**Sidebar**](views/sidebar.md). Workspaces, rail, sorting, grouping, schedules, clear sessions, provider pills (*MP-new-session*) and resizing.
 
 - [**Guided start**](views/guided-start.md). First-launch setup over home's sky for Claude, GitHub and Azure DevOps.
 
-- [**New session and starting**](views/new-session.md). New session (home), worktrees, ways to start a session and folder trust.
+- [**New session and starting**](views/new-session.md). New session (home), provider and model picker (*MP-new-session*), worktrees, ways to start a session and folder trust.
 
 - [**Coordinator**](views/coordinator.md). Multi-session coordinator, proposals, standing rules, notes and Landing.
 
@@ -50,7 +50,7 @@ Each view has its own page under `views/`, so edits to one view never conflict w
 
 - [**Performance**](views/performance.md). Live CPU/memory lanes, slow moments and footer readings.
 
-- [**Settings and MCP servers**](views/settings.md). In-window Settings sections, keyboard map, accounts and MCP servers.
+- [**Settings and MCP servers**](views/settings.md). In-window Settings sections, keyboard map, accounts and AI providers (*MP-settings*) and MCP servers.
 
 - [**Tour**](views/tour.md). Interactive feature guide and live demonstrations.
 
@@ -105,3 +105,4 @@ Each view has its own page under `views/`, so edits to one view never conflict w
 | 2026-12-22 | One new-session screen: the empty session's sky replaces the home composer and the ⌘N sheet ([0058](../decisions/0058-one-new-session-screen.md)). |
 | 2026-12-21 | App icon: Crescent Vane (crescent moon cradling a NE vane dart), replacing the four-point star. Working spinner: Moonlit orbit (`orbit`) by default ([0039](../decisions/0039-crescent-vane-and-moonlit-orbit.md)). |
 | 2026-12-29 | The menu bar icon turns into an orange tile while something waits, on macOS and Linux, in place of a dot ([#2406](https://github.com/snuffish-labs/moonvane/issues/2406)). |
+| 2027-01-02 | Multiple providers UI: Default provider and Antigravity groups under Settings › Accounts (direction A, *MP-settings*), grouped Model menu with non-default provider pill in the Model button and on non-default sidebar rows only when two or more providers run at the same time (direction E, *MP-new-session*, [#3028](https://github.com/snuffish-labs/moonvane/issues/3028)). |

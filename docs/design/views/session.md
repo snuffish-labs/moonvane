@@ -78,3 +78,7 @@ Boards: `ST-menu`, `ST-older`, `ST-folders`, `ST-runs-model`, `ST-runs-mode` and
 ## Usage and limits
 
 Board: *Usage and limits*. Footer meters open a popover: 5-hour and weekly bars with reset times, use by session, warning threshold. At the limit a banner says sessions pause and when they resume; reading, reviewing and answering still work.
+
+## Provider capabilities
+
+A session advertises what its AI provider supports through `ProviderCapabilities`. When a capability is false (such as on an Antigravity session over ACP), MoonVane hides the controls that provider cannot back instead of offering actions that fail: **Effort** (`effort`) and **Works in** extra folders (`extraFolders`) in the Session menu, **Send now** mid-turn steering (`steer`) on queued messages, **On the side** (`aside`, `⌥↵` and `/btw`), **Rewind to here** (`rewind`) and **Remove this turn** (`removeTurn`) on turns, the **Context** category breakdown popover (`contextParts`), live subscription **rate-limit** bars (`rateLimits`), pre/post **Compact** hooks (`compactHooks`), per-subagent **Stop** (`perTaskStop`), and the status bar's **MCP** management menu (`mcpManagement`). Features owned by MoonVane itself (surfaces, git Review, Terminal, Running app, permissions, folder trust and History) stay available on every provider.
