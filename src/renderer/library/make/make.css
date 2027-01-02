@@ -135,37 +135,25 @@
   -webkit-line-clamp: 4;
 }
 
-/* Where you say what the template should show, and what to change. */
-.kd-make-describe,
-.kd-make-box {
+/* Where you say what a new template should show. */
+.kd-make-describe {
   box-sizing: border-box;
   width: 100%;
-  border: 0;
+  min-height: var(--composer-h);
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
   background: none;
   color: var(--fg);
   font: var(--text-base) / var(--leading-base) var(--font-ui);
   resize: none;
   field-sizing: content;
 }
-.kd-make-describe {
-  min-height: var(--composer-h);
-  padding: var(--space-3);
-  border: var(--rule) solid var(--line-control);
-  border-radius: var(--radius-1);
-}
 .kd-make-describe:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
-.kd-make-box {
-  max-height: var(--composer-h);
-  padding: var(--space-1) 0;
-}
-.kd-make-box:focus-visible {
-  outline: none;
-}
-.kd-make-describe::placeholder,
-.kd-make-box::placeholder {
+.kd-make-describe::placeholder {
   color: var(--fg-3);
 }
 .kd-make-folder {
@@ -181,7 +169,7 @@
   overflow-wrap: anywhere;
 }
 
-/* The talk, in a frame as the message box has: the box to write in is at its foot. */
+/* The talk, in a frame under the bench: last turn unclamped, regular-session WaitingBand and Composer. */
 .kd-make-talk {
   display: flex;
   flex-direction: column;
@@ -190,10 +178,6 @@
   border: var(--rule) solid var(--line-control);
   border-radius: var(--radius-2);
   background: var(--surface-raised);
-}
-.kd-make-talk:has(> .kd-make-box:focus-visible) {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
 }
 .kd-make-talk-head {
   display: flex;
@@ -204,6 +188,11 @@
 .kd-make-talk-head > h3 {
   margin: 0;
   font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-make-talk-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 .kd-make-talk-status {
   display: flex;
@@ -216,13 +205,11 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-2);
-  max-height: var(--output-h);
   margin: 0;
   color: var(--fg-2);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
   overflow-wrap: anywhere;
-  overflow-y: auto;
   white-space: pre-line;
 }
 .kd-make-said > strong {
@@ -233,13 +220,30 @@
   font: inherit;
   white-space: normal;
 }
-/* In Talk the whole left column scrolls, so a sticky band footer would overlap the options above it. */
+.kd-make-offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+/* In Talk the whole left column scrolls, so bands and composer sit inside the frame without nested scrollbars. */
+.kd-make-talk .kd-band-slot {
+  max-height: none;
+  overflow: visible;
+}
 .kd-make-talk .kd-band {
   border-radius: var(--radius-1);
 }
 .kd-make-talk .kd-band :is(.kd-card-actions, .kd-question-foot) {
   position: static;
   margin-top: 0;
+}
+.kd-make-talk .kd-composer {
+  min-height: 0;
+  padding: 0;
+  background: none;
+}
+.kd-make-talk .kd-composer-frame {
+  background: var(--surface);
 }
 
 /* The source: each line with its number, and a mistake under the line it is in. A long line scrolls the whole sideways. */

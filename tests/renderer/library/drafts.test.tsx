@@ -339,8 +339,7 @@ describe("a new template", () => {
 
 describe("the view for making a template", () => {
   const MAKING = { making: { draft: LATE_ID } };
-  const box = () =>
-    screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Say what it should show, or what to change" });
+  const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message Claude" });
   const source = () => screen.getByRole("textbox", { name: "Source of Late orders by week" });
   const lines = () => [...source().querySelectorAll(".kd-make-line")].map((l) => l.textContent);
   const drawnText = () => within(picture()).queryAllByText(/stands out|No orders this week/)[0]?.textContent;
@@ -545,7 +544,7 @@ describe("the view for making a template", () => {
     const talk = screen.getByRole("region", { name: "Claude" });
     expect(talk.textContent).toContain("Claude · the same talk as in the session");
     fireEvent.change(box(), { target: { value: "Put the week's total over the bars" } });
-    key("Mod+Enter");
+    fireEvent.keyDown(box(), { key: "Enter" });
     await waitFor(() => expect(sendWhenRunning).toHaveBeenCalledWith("9", "Put the week's total over the bars"));
     await waitFor(() => expect(box().value).toBe(""));
     expect(talk.textContent).toContain("You Put the week's total over the bars");
@@ -559,7 +558,7 @@ describe("the view for making a template", () => {
     const drafts = await bench(views);
     vi.spyOn(drafts, "talk").mockRejectedValue(new Error("Claude Code no longer has this talk"));
     fireEvent.change(box(), { target: { value: "Mark the worst day" } });
-    fireEvent.click(button(/^Ask/));
+    fireEvent.click(button(/^Send/));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Couldn't ask Claude: Claude Code no longer has this talk",
     );
@@ -572,13 +571,75 @@ describe("the view for making a template", () => {
     let fails: (err: Error) => void = () => undefined;
     vi.spyOn(drafts, "talk").mockReturnValue(new Promise((_, no) => void (fails = no)));
     fireEvent.change(box(), { target: { value: "Mark the worst day" } });
-    fireEvent.click(button(/^Ask/));
+    fireEvent.click(button(/^Send/));
     await settle();
     fireEvent.click(button("Elsewhere"));
     fails(new Error("Claude Code no longer has this talk"));
     await waitFor(() =>
       expect(notice).toHaveBeenCalledWith("Couldn't ask Claude: Claude Code no longer has this talk"),
     );
+  });
+
+  it("supports regular-session Stop, Send instead, queued messages, and AskedBand in Talk", async () => {
+    const { session, views, sendWhenRunning } = withTalk();
+    const drafts = await bench(views);
+    vi.spyOn(drafts, "talk").mockResolvedValue("9");
+    const send = vi.spyOn(session.claude, "send");
+
+    // Busy turn shows Stop, queues follow-up messages with Delete / Send now, and lets Escape interrupt without leaving.
+    act(() => session.claude.sendChat("Draw bars"));
+    session.starts();
+    expect(button(/^Stop/)).toBeTruthy();
+    act(() => session.claude.sendChat("One more tweak"));
+    expect(screen.getByText("One more tweak")).toBeTruthy();
+    fireEvent.click(button("Delete"));
+    expect(screen.queryByText("One more tweak")).toBeNull();
+    box().focus();
+    fireEvent.keyDown(box(), { key: "Escape" });
+    expect(send).toHaveBeenCalledWith({ type: "interrupt" });
+    expect(screen.getByRole("region", { name: "Make a template" })).toBeTruthy();
+
+    // Clicking Stop also interrupts an active turn.
+    act(() => session.claude.sendChat("Another pass"));
+    session.starts();
+    fireEvent.click(button(/^Stop/));
+    expect(send).toHaveBeenCalledWith({ type: "interrupt" });
+
+    // An open card switches Send to Send instead (secondary) and forwards instead=true when sending text.
+    session.card("approval");
+    expect(button(/^Send instead/).getAttribute("data-variant")).toBe("secondary");
+    fireEvent.change(box(), { target: { value: "Skip running that command" } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() => expect(sendWhenRunning).toHaveBeenCalledWith("9", "Skip running that command", [], true));
+  });
+
+  it("renders AskedBand in Talk when the session ended its turn asking you", async () => {
+    const session = running();
+    const info = {
+      id: "9",
+      cwd: FOLDER,
+      makes: LATE_ID,
+      startedBy: "coord-1",
+      title: "New template",
+      state: "running",
+      startedAt: 0,
+      asked: { question: "Include refunded orders too?", answers: ["Yes, include them", "No"], at: NOW },
+    };
+    const snaps = [{ info, ring: "waiting", status: "Asked you" } as unknown as SessionSnapshot];
+    const sendWhenRunning = vi.fn(async (_id: string, text: string) => {
+      act(() => session.claude.sendChat(text));
+    });
+    const views = {
+      subscribe: () => () => undefined,
+      getSnapshot: () => snaps,
+      client: () => session.claude,
+      sendWhenRunning,
+    } as unknown as SessionViews;
+    const drafts = await bench(views);
+    vi.spyOn(drafts, "talk").mockResolvedValue("9");
+    expect(screen.getByText("Include refunded orders too?")).toBeTruthy();
+    fireEvent.click(button("Yes, include them"));
+    await waitFor(() => expect(sendWhenRunning).toHaveBeenCalledWith("9", "Yes, include them"));
   });
 
   it("shows what MoonVane told the session as no words of yours", async () => {
@@ -667,7 +728,9 @@ describe("the view for making a template", () => {
     const option = await screen.findByRole("option", { name: /Weekly dispatch flow/ });
     fireEvent.click(option);
     expect(await within(picture()).findByText("Packed, then sent.")).toBeTruthy();
-    expect(within(screen.getByRole("status")).getByText("Started from “Weekly dispatch flow”.")).toBeTruthy();
+    expect(
+      screen.getAllByText("Started from “Weekly dispatch flow”.").some((el) => el.closest('[role="status"]')),
+    ).toBe(true);
     fireEvent.click(button("Put mine back"));
     expect(await within(picture()).findByText("Wednesday stands out: the van came two hours late.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Put mine back" })).toBeNull();

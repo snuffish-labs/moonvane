@@ -296,10 +296,16 @@ export class SessionViews {
   }
 
   /** Sends `text` to session `id` as `sendChat` does, or as its first message once it runs when it is starting. */
-  async sendWhenRunning(id: string, text: string): Promise<void> {
+  async sendWhenRunning(id: string, text: string, images: ImageInput[] = [], instead = false): Promise<void> {
     const view = this.views.get(id);
-    if (view?.snap.info.state === "running" && view.session.settled) this.sendChat(id, text);
-    else await this.sendFirst(id, text);
+    if (view?.snap.info.state === "running" && view.session.settled) {
+      const command = images.length === 0 ? bashCommand(text) : null;
+      if (command !== null) view.session.send({ type: "bash", command });
+      else if (instead) view.session.sendInstead(text, images);
+      else view.session.sendChat(text, images);
+    } else {
+      await this.sendFirst(id, text, images);
+    }
   }
 
   /** Starts session `id` again, which stopped, and sends it `first` once it runs. Rejects with why it couldn't. */

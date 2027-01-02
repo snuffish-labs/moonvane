@@ -32,6 +32,10 @@ interface WaitingBandProps {
   who?: string;
   /** The session is the shown one, so a proposal's keys and an approval's ⌘↵ act from anywhere in the window. */
   keys?: boolean;
+  /** Also enable 1–9, Recommended, Mix and ⌘↵ on an open question card (used in Library's compact Talk). */
+  questionKeys?: boolean;
+  /** macOS: shortcuts show ⌘; elsewhere Ctrl. */
+  mac?: boolean;
   /** The oldest one as answered in Needs you, which still holds the answer; null while it waits on you. */
   held?: Sending | null;
   /** What you are writing is a command, which waits its turn and closes nothing. */
@@ -63,11 +67,12 @@ function Waits({ cards, since, card, ...on }: WaitingBandProps & { card: Card })
         {...(on.onReview && { onReview: on.onReview })}
         onHandOff={() => on.onHandOff(card.id)}
         // The other cards' keys in the chat are the message box's too, but for ⌘↵ on an approval.
-        keys={card.kind === "proposal" && on.keys === true}
+        keys={(card.kind === "proposal" || (card.kind === "question" && on.questionKeys === true)) && on.keys === true}
         allowKey={on.keys === true && !on.held}
         held={on.held}
         closes={!on.held && !on.command && closesWithWords(card)}
         {...(on.inPlan ? { inPlan: true } : {})}
+        {...(on.mac !== undefined ? { mac: on.mac } : {})}
       />
     </div>
   );

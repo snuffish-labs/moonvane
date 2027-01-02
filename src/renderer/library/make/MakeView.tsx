@@ -23,7 +23,7 @@ import { type Change, ChangeFailed, CompareVersions, useChange } from "./change.
 import "./make.css";
 import { PreviewStart, StartFromButton, type StartPreview, type StartSources } from "./StartFrom.js";
 import { ViewSteps } from "./Steps.js";
-import { Talk } from "./Talk.js";
+import { type AskOptions, Talk } from "./Talk.js";
 import { Segments, TryWith } from "./TryWith.js";
 import { useGone } from "./use-gone.js";
 
@@ -52,16 +52,10 @@ const SIDES = [
 
 const NO_SUB = () => () => undefined;
 
-function useHasCard(open: ReturnType<typeof useOpen>): boolean {
+function useBusy(open: ReturnType<typeof useOpen>): boolean {
   return useSyncExternalStore(open ? open.client.subscribe : NO_SUB, () =>
-    open ? open.client.getSnapshot().state.cards.length > 0 : false,
+    open ? open.client.getSnapshot().state.busy : false,
   );
-}
-
-function askAction(hasCard: boolean, talk: ReturnType<typeof useTalk>): (() => void) | null | undefined {
-  // Let an open Trust, Approval, or Question card handle ⌘↵ instead of preventing default for Ask.
-  if (hasCard) return undefined;
-  return talk.can ? () => talk.ask(talk.words) : null;
 }
 
 /**
@@ -105,7 +99,13 @@ function WorksIn({
   );
 }
 
-type Acts = { ask: (() => void) | null | undefined; save: (() => void) | null; leave: () => void };
+type Acts = {
+  ask: (() => void) | null | undefined;
+  save: (() => void) | null;
+  leave: () => void;
+  focus?: (() => void) | undefined;
+  stop?: (() => void) | undefined;
+};
 
 /** Whether a press is the view's: made in it, or on what the window holds it in while nothing in it has the focus. */
 const isOurs = (e: KeyboardEvent, view: HTMLElement): boolean =>
@@ -114,9 +114,11 @@ const isOurs = (e: KeyboardEvent, view: HTMLElement): boolean =>
   (view.contains(e.target) || e.target.contains(view));
 
 /** What a press does; undefined when it is none of the view's keys, null when that can't be done now. */
-function actOn(e: KeyboardEvent, { ask, save, leave }: Acts): (() => void) | null | undefined {
+function actOn(e: KeyboardEvent, { ask, save, leave, focus, stop }: Acts): (() => void) | null | undefined {
   if (e.key === "Escape") return leave;
   if (isKey(e, "library.save")) return save;
+  if (focus && isKey(e, "session.message")) return focus;
+  if (stop && isKey(e, "session.stop")) return stop;
   return e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && !e.repeat ? ask : undefined;
 }
 
@@ -327,7 +329,7 @@ function useTalk(maker: Maker, bench: Bench, folder: Folder, failed: string | nu
   const [words, setWords] = useState("");
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState(failed);
-  const box = useRef<HTMLTextAreaElement>(null);
+  const [focusSignal, setFocusSignal] = useState(0);
   const gone = useGone();
   const open = useOpen(views, draft.id);
   const provider = open?.snap.info.provider ?? maker.defaultProvider;
@@ -337,44 +339,55 @@ function useTalk(maker: Maker, bench: Bench, folder: Folder, failed: string | nu
    * Does `act` with the draft's session, which has the draft as it is here. One at a time; what fails is said at the box.
    * `asks` is what a talk begins with, in place of what the draft has.
    */
-  const withSession = (what: string, act: (id: string) => Promise<void> | void, asks?: string) => {
-    if (asking) return;
+  const withSession = async (
+    what: string,
+    act: (id: string) => Promise<void> | void,
+    asks?: string,
+  ): Promise<boolean> => {
+    if (asking) return false;
     setAsking(true);
     setError(null);
-    const go = async () => {
+    try {
       const cwd = draft.folder ?? folder.folder ?? (await folder.pick());
-      if (cwd === null) return;
+      if (cwd === null) return false;
       await source.flush();
       await act(await drafts.talk(draft.id, cwd, asks));
-    };
-    go()
-      .catch((err: unknown) => {
-        const why = `Couldn't ${what}: ${errorText(err)}`;
-        if (gone.current) maker.notice(why);
-        else setError(why);
-      })
-      .finally(() => setAsking(false));
+      return true;
+    } catch (err: unknown) {
+      const why = `Couldn't ${what}: ${errorText(err)}`;
+      if (gone.current) maker.notice(why);
+      else setError(why);
+      return false;
+    } finally {
+      setAsking(false);
+    }
   };
-  const ask = (message: string) => {
+  const ask = (message: string, options?: AskOptions): Promise<boolean> => {
     // A change to a template has nothing asked before its talk, which your words begin.
     const first = begins && draft.of !== null;
-    withSession(
+    const images = options?.images ?? [];
+    const instead = options?.instead ?? false;
+    const typed = options?.typed ?? message;
+    return withSession(
       `ask ${who}`,
       async (id) => {
-        if (message.trim() !== "" && !first) await views.sendWhenRunning(id, message);
-        setWords((was) => (was === message ? "" : was));
+        if ((message.trim() !== "" || images.length > 0) && !first) {
+          if (images.length > 0 || instead) await views.sendWhenRunning(id, message, images, instead);
+          else await views.sendWhenRunning(id, message);
+        }
+        setWords((was) => (was === typed ? "" : was));
       },
       first ? message : undefined,
     );
   };
   return {
-    ...{ box, words, setWords, asking, error, setError, open, begins, ask },
-    can: !asking && (words.trim() !== "" || (begins && draft.of === null)),
-    show: () => withSession("show it as a session", (id) => (gone.current ? undefined : onSession(id))),
+    ...{ focusSignal, words, setWords, asking, error, setError, open, begins, ask },
+    focus: () => setFocusSignal((n) => n + 1),
+    show: () => void withSession("show it as a session", (id) => (gone.current ? undefined : onSession(id))),
     /** Puts the start of a message in the box, for you to go on with. */
     write: (start: string) => {
       setWords((was) => (was.trim() === "" ? start : `${was.trimEnd()}\n${start}`));
-      box.current?.focus();
+      setFocusSignal((n) => n + 1);
     },
   };
 }
@@ -554,7 +567,7 @@ export function MakeTemplate(props: {
     if (!its?.contains(document.activeElement)) its?.querySelector<HTMLElement>('[role="textbox"]')?.focus();
   }, [isRead]);
   const { words, asking, open } = talk;
-  const hasCard = useHasCard(open);
+  const busy = useBusy(open);
   const provider = open?.snap.info.provider ?? maker.defaultProvider;
   const who = providerName(provider);
   const cwd = draft.folder ?? folder.folder;
@@ -568,9 +581,11 @@ export function MakeTemplate(props: {
     source.write(dsl);
   };
   useMakeKeys(view, {
-    ask: askAction(hasCard, talk),
+    ask: undefined,
     save: of ? change.save : surface ? () => setSaving(true) : null,
     leave: onLeave,
+    focus: talk.focus,
+    stop: open && busy ? () => open.client.send({ type: "interrupt" }) : undefined,
   });
   return (
     <Layout
@@ -579,7 +594,7 @@ export function MakeTemplate(props: {
       meta={metaOf(draft, empty)}
       divider={divider}
       hints={[
-        [[modKey(mac, "↵")], `ask ${who}`],
+        [["↵"], `send to ${who}`],
         [[chips("library.save")], of ? "save" : "name and save"],
         ...(side === "source" ? [[[modKey(mac, "Z")], "undo"] as const] : []),
         [["Esc"], "finish later"],
@@ -624,9 +639,10 @@ export function MakeTemplate(props: {
             {...{ words, asking, mac }}
             maker={open}
             provider={provider}
+            folder={cwd}
             asked={draft.asked}
             changes={of !== null}
-            box={talk.box}
+            focusSignal={talk.focusSignal}
             onWords={talk.setWords}
             offers={mistakes.slice(0, 1).map((one) => fixOf(one, source.text))}
             onAsk={talk.ask}
