@@ -29,7 +29,7 @@ says "Something uses 127.0.0.1:47831" "$package/bin/moonvane" --remote-control s
 kill $taken
 wait $taken || true
 says "Runs, and starts with the server" "$package/bin/moonvane" --remote-control setup
-says "Sign in to Claude with your plan?" full_screen moonvane
+says "Which AI provider should new sessions use by default?" full_screen moonvane
 says "Claude        Not signed in" "${command[@]}" check
 says "Sam <sam@example.com>" "${command[@]}" commits-as Sam sam@example.com
 says "Made as sam@example.com" "${command[@]}" check
