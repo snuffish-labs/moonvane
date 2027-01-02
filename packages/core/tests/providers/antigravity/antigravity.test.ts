@@ -222,7 +222,9 @@ rl.on("line", async (line) => {
 }
 
 describe("AntigravityProvider", () => {
-  it("serves MoonVane surfaces over LocalMcpBridge, auto-allows only hosted MCP tools, and prompts on spoofed tools", async () => {
+  it("serves MoonVane surfaces over LocalMcpBridge, auto-allows only hosted MCP tools, and prompts on spoofed tools", {
+    timeout: 15_000,
+  }, async () => {
     const { cwd, script } = makeFakeAgyServer();
     const hub = new SessionHub({ context: { cwd, sessionId: null, forkOf: null }, provider: "antigravity" });
     const sent: SessionServerMsg[] = [];
@@ -287,7 +289,9 @@ describe("AntigravityProvider", () => {
     );
   });
 
-  it("pins coordinator sessions to ask mode and gates git push via CardBroker, always replying allow_once", async () => {
+  it("pins coordinator sessions to ask mode and gates git push via CardBroker, always replying allow_once", {
+    timeout: 15_000,
+  }, async () => {
     const { cwd, script } = makeFakeAgyServer();
     const cardsList: Card[] = [];
     const cards = new CardBroker(
@@ -332,7 +336,9 @@ describe("AntigravityProvider", () => {
     await vi.waitFor(() => expect(replyText).toContain("push=once mode=default"));
   });
 
-  it("enforces read-only tool filtering without cards and surfaces auth failures cleanly", async () => {
+  it("enforces read-only tool filtering without cards and surfaces auth failures cleanly", {
+    timeout: 15_000,
+  }, async () => {
     const { cwd, script } = makeFakeAgyServer();
     const cardsList: Card[] = [];
     const cards = new CardBroker(

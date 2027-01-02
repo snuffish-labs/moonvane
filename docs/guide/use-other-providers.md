@@ -37,7 +37,7 @@ pill beside the model name so you can tell before you send.
 ## What differs between providers
 
 Some controls depend on features only Claude Code exposes today. When you are in an Antigravity session, MoonVane hides
-controls that Antigravity does not support — such as effort levels, mid-turn steering, `/btw` asides, turn rewind, extra
+controls that Antigravity does not support, such as effort levels, mid-turn steering, `/btw` asides, turn rewind, extra
 folders, Claude's 5-hour rate-limit meter, context category breakdowns, MCP connector toggles and running in the cloud
 on claude.ai.
 

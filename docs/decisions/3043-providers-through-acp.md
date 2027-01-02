@@ -9,7 +9,7 @@ MoonVane was built around Claude Code and `@anthropic-ai/claude-agent-sdk`: `Ses
 MCP tool servers (DSL surfaces, phase completion, checklists, findings, answers, app control, coordinator tools),
 `read-only-host` and History all imported Claude Agent SDK types or assumed Claude Code transcripts.
 
-Supporting other coding agents — starting with Google Antigravity (`agy`) — without duplicating MoonVane's UI, review,
+Supporting other coding agents, starting with Google Antigravity (`agy`), without duplicating MoonVane's UI, review,
 surface, or permission architecture required choosing:
 
 1. How MoonVane talks to non-Claude agents.
@@ -43,8 +43,8 @@ asks following the user's default provider, coordinators staying on one provider
   `CardBroker.decide(ask)` (`packages/core/src/cards/cards.ts`) is provider-neutral. `handleAcpPermission`
   (`packages/core/src/providers/antigravity/permissions.ts`) only sets `fromMoonVaneMcp: true` for tools actually hosted
   on the session's `LocalMcpBridge` (preventing spoofed MCP servers from bypassing approval cards), pins coordinator,
-  scheduled, and read-only sessions to ACP's `default` ask mode, and **always replies `allow_once` to ACP** — never
-  `allow_always` — so MoonVane's encrypted `always.json` remains the sole owner of remembered permissions.
+  scheduled, and read-only sessions to ACP's `default` ask mode, and **always replies `allow_once` to ACP**, never
+  `allow_always`, so MoonVane's encrypted `always.json` remains the sole owner of remembered permissions.
 - **Explicit capability flags gate provider-specific UI.**
   `ProviderCapabilities` (`packages/core/src/protocol.ts`) is sent in `hello` alongside `provider`. Controls backed by
   Claude-only SDK features (effort levels, mid-turn steer, `/btw` aside, turn rewind/remove, extra folders, 5-hour rate
