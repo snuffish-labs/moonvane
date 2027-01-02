@@ -107,6 +107,8 @@ export type AcpSessionUpdate =
   | {
       sessionUpdate: "tool_call";
       toolCallId: string;
+      name?: string;
+      args?: unknown;
       title?: string;
       kind?: string;
       status?: string;
@@ -117,6 +119,8 @@ export type AcpSessionUpdate =
   | {
       sessionUpdate: "tool_call_update";
       toolCallId: string;
+      name?: string;
+      args?: unknown;
       title?: string;
       kind?: string;
       status?: string;
@@ -148,6 +152,8 @@ export type AcpPermissionRequest = {
   sessionId?: string;
   toolCall: {
     toolCallId: string;
+    name?: string;
+    args?: unknown;
     title?: string;
     kind?: string;
     rawInput?: unknown;

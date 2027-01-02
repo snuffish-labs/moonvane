@@ -1,13 +1,17 @@
 import { EventEmitter } from "node:events";
 import { connectTab, SessionHub } from "@moonvane/core";
+import type { Card, ProviderId } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act } from "@testing-library/react";
 import { vi } from "vitest";
 import { SessionClient } from "../../src/renderer/session/session-client.js";
 
 /** A session's real client on a real hub, with what it said before; only its agent is a fake. */
-export function running(before: UIMessage[] = []) {
-  const hub = new SessionHub({ context: { cwd: "/tmp/clone", sessionId: null, forkOf: null } });
+export function running(before: UIMessage[] = [], provider?: ProviderId) {
+  const hub = new SessionHub({
+    context: { cwd: "/tmp/clone", sessionId: null, forkOf: null },
+    ...(provider ? { provider } : {}),
+  });
   if (before.length > 0) hub.reset({ cwd: "/tmp/clone", sessionId: "s", forkOf: null }, before);
   const agent = {
     isClosed: false,
@@ -38,8 +42,14 @@ export function running(before: UIMessage[] = []) {
     on: (event, fn) => tab.on(event, fn),
     start: () => undefined,
   });
-  const card = (kind: "approval") =>
-    act(() => hub.broadcast({ type: "card", card: { id: "c1", kind, tool: "Bash", detail: "npm test", rule: null } }));
+  const card = (which: "approval" | Card) =>
+    act(() =>
+      hub.broadcast({
+        type: "card",
+        card:
+          which === "approval" ? { id: "c1", kind: "approval", tool: "Bash", detail: "npm test", rule: null } : which,
+      }),
+    );
   const say = (...chunks: Record<string, unknown>[]) =>
     act(() => {
       for (const c of chunks) hub.onAgentChunk({ threadId: "t", runId: "r", ...c } as never);

@@ -125,12 +125,16 @@ function hashPath(hash: ReturnType<typeof createHash>, root: string, rel: string
   }
 }
 
-/** Deterministic SHA-256 fingerprint of a folder's Antigravity / Gemini project settings. */
-export function antigravityTrustFingerprint(cwd: string): string {
+function fingerprintForFiles(cwd: string, files: readonly string[]): string {
   const hash = createHash("sha256");
   hash.update("antigravity-v1\0");
-  const files = discoverFiles(cwd).sort();
-  for (const rel of files) {
+  for (const rel of [...files].sort()) {
+    // `.moonvane/surfaces` is hashed by presence only (like Claude's `trustFingerprint`), so editing or adding templates
+    // in a trusted project shelf never invalidates remembered folder trust.
+    if (rel === KIT_DIR) {
+      hash.update(`path:${rel}\0`);
+      continue;
+    }
     try {
       hashPath(hash, cwd, rel);
     } catch (err) {
@@ -138,4 +142,21 @@ export function antigravityTrustFingerprint(cwd: string): string {
     }
   }
   return hash.digest("hex");
+}
+
+/** Deterministic SHA-256 fingerprint of a folder's Antigravity / Gemini project settings. */
+export function antigravityTrustFingerprint(cwd: string): string {
+  return fingerprintForFiles(cwd, discoverFiles(cwd));
+}
+
+/**
+ * Antigravity fingerprints of `cwd`, which has no kit yet: as it is now, and as it will be once `.moonvane/surfaces`
+ * exists, so saving a folder's first template preserves remembered Antigravity trust (decision 2933).
+ */
+export function antigravityFingerprintsBeforeKit(cwd: string): { now: string; withKit: string } {
+  const files = discoverFiles(cwd).filter((rel) => rel !== KIT_DIR);
+  return {
+    now: fingerprintForFiles(cwd, files),
+    withKit: fingerprintForFiles(cwd, [...files, KIT_DIR]),
+  };
 }

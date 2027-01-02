@@ -55,7 +55,13 @@ export async function handleAcpPermission(
   opts: AcpPermissionBridgeOptions,
   signal: AbortSignal,
 ): Promise<AcpPermissionResponse> {
-  const norm = normalizeAcpTool(req.toolCall.title, req.toolCall.kind, req.toolCall.rawInput, req.toolCall.locations);
+  const norm = normalizeAcpTool(
+    req.toolCall.title,
+    req.toolCall.kind,
+    req.toolCall.rawInput ?? req.toolCall.args,
+    req.toolCall.locations,
+    req.toolCall.name,
+  );
   const hosted = hostedToolNames(opts.localGroups);
   const fromMoonVaneMcp = hosted.has(norm.name);
 

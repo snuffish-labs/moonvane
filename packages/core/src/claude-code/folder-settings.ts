@@ -6,6 +6,12 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "n
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type FolderSettings, worktreesOf } from "../protocol.js";
+
+export {
+  antigravityFingerprintsBeforeKit,
+  antigravityTrustFingerprint,
+} from "../providers/antigravity/folder-settings.js";
+
 import { KIT_DIR, kitFiles } from "../surfaces/kit.js";
 import { skillFoldersBelow, skillFoldersWithoutGit } from "./nested-skills.js";
 import { fieldsOf, skillSettingsIn } from "./skill-settings.js";

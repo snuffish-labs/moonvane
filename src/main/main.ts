@@ -757,6 +757,8 @@ function handleTrustMsg(all: Sessions, id: string, msg: Extract<HostMsg, { type:
   }
   settingsStore.rememberTrust(msg.cwd, msg.fingerprint, () => {
     for (const other of all.list()) sendTrusted(all, other.id);
+    // Re-read project template shelves immediately once a folder's trust is remembered.
+    win?.webContents.send(TEMPLATES_CHANGED);
   });
 }
 

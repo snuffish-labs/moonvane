@@ -476,7 +476,7 @@ export function ChatLog(props: ChatLogProps) {
             />
           )}
           <NewestTurnContext.Provider value={t === newest}>
-            {its && <NotedGroups noted={its} live={t === live} />}
+            {its && <NotedGroups noted={its} live={t === live} provider={props.provider} />}
             {claudes.length > 0 && (
               <ClaudeTurn
                 messages={claudes}

@@ -216,6 +216,71 @@ rl.on("line", async (line) => {
       send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
       return;
     }
+    if (text.includes("ASK_QUESTIONS")) {
+      notify("session/update", {
+        sessionId: params.sessionId,
+        update: {
+          sessionUpdate: "tool_call",
+          toolCallId: "tc-ask-1",
+          name: "ask_question",
+          title: "Run ask_question",
+          kind: "other",
+          status: "in_progress",
+          rawInput: {
+            questions: [
+              {
+                question: "Which issues should show?",
+                is_multi_select: false,
+                options: ["(Recommended) Free plus stale", "Free only"],
+              },
+            ],
+          },
+        },
+      });
+      notify("session/update", {
+        sessionId: params.sessionId,
+        update: {
+          sessionUpdate: "tool_call_update",
+          toolCallId: "tc-ask-1",
+          name: "ask_question",
+          title: "Run ask_question",
+          kind: "other",
+          status: "pending",
+          rawInput: {
+            questions: [
+              {
+                question: "Which issues should show?",
+                is_multi_select: false,
+                options: ["(Recommended) Free plus stale", "Free only"],
+              },
+            ],
+          },
+        },
+      });
+      notify("session/update", {
+        sessionId: params.sessionId,
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          content: {
+            type: "text",
+            text: "\\nWhich issues should show?\\n- [1] (Recommended) Free plus stale\\n- [2] Free only\\n",
+          },
+        },
+      });
+      send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
+      return;
+    }
+    if (text.includes("Here are my answers to your questions:")) {
+      notify("session/update", {
+        sessionId: params.sessionId,
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "GOT_ANSWERS: " + text },
+        },
+      });
+      send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
+      return;
+    }
     if (text.includes("ECHO_MODE")) {
       notify("session/update", {
         sessionId: params.sessionId,
@@ -472,6 +537,86 @@ describe("AntigravityProvider", () => {
     // Verify the fake ACP server received kebab-case `accept-edits`.
     agent.send("ECHO_MODE");
     await vi.waitFor(() => expect(replyText).toContain('"mode":"accept-edits"'));
+  });
+
+  it("bridges ACP ask_question through QuestionCard, suppresses plain-text fallback, and feeds answers back", async () => {
+    const { cwd, script } = makeFakeAgyServer();
+    const opened: Card[] = [];
+    const cards = new CardBroker(
+      { onCard: (c) => opened.push(c), onClosed: () => undefined, onAlways: () => undefined },
+      MOONVANE_AUTO_ALLOWED_TOOLS,
+      cwd,
+      () => [],
+    );
+    const provider = createAntigravityProvider({ command: process.execPath, args: [script] });
+    const chunks: { type: string; delta?: string; content?: string; toolCallId?: string }[] = [];
+    let answered = 0;
+    const agent = provider.createAgent(
+      {
+        cwd,
+        threadId: "t-ask",
+        readOnly: false,
+        forkOf: null,
+        trusted: true,
+        coordinator: false,
+        feature: null,
+        cards,
+      },
+      {
+        onChunk: (c) => chunks.push(c as { type: string; delta?: string; content?: string; toolCallId?: string }),
+        onBusy: () => undefined,
+        onReady: () => undefined,
+        onSessionId: () => undefined,
+        onAnswered: () => {
+          answered += 1;
+        },
+        onAuthFailed: () => undefined,
+        onExit: () => undefined,
+      },
+    );
+    onTestFinished(() => agent.close());
+    await agent.start();
+
+    agent.send("ASK_QUESTIONS");
+    await vi.waitFor(() => expect(opened).toHaveLength(1));
+    const card = opened[0];
+    if (!card) throw new Error("Expected QuestionCard to open");
+    expect(card).toMatchObject({
+      kind: "question",
+      questions: [
+        {
+          question: "Which issues should show?",
+          header: "Question",
+          multiSelect: false,
+          options: [
+            { label: "(Recommended) Free plus stale", description: "" },
+            { label: "Free only", description: "" },
+          ],
+        },
+      ],
+    });
+    expect(answered).toBe(0);
+
+    // Answer the QuestionCard: emits Answered.tsx-compatible tool result and continues the turn with the answer.
+    expect(
+      cards.answer(card.id, {
+        answers: { "Which issues should show?": "(Recommended) Free plus stale" },
+      }),
+    ).toBe(true);
+
+    await vi.waitFor(() => expect(answered).toBe(1));
+    const textDeltas = chunks
+      .filter((c) => c.type === "TEXT_MESSAGE_CONTENT")
+      .map((c) => c.delta ?? "")
+      .join("");
+    expect(textDeltas).not.toContain("- [1]");
+    expect(textDeltas).toContain("GOT_ANSWERS:");
+    expect(textDeltas).toContain("(Recommended) Free plus stale");
+
+    const toolResult = chunks.find((c) => c.type === "TOOL_CALL_RESULT" && c.toolCallId === "tc-ask-1");
+    expect(toolResult?.content).toBe(
+      'Your questions have been answered: "Which issues should show?"="(Recommended) Free plus stale". You can now continue.',
+    );
   });
 });
 

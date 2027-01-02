@@ -13,6 +13,11 @@ export type NormalizedTool = {
   input: Record<string, unknown>;
 };
 
+export type PendingAcpQuestion = {
+  toolCallId: string;
+  input: Record<string, unknown>;
+};
+
 const BUILTIN_TOOL_MAP: Readonly<Record<string, string>> = {
   run_command: "Bash",
   execute: "Bash",
@@ -54,6 +59,33 @@ function firstString(obj: Record<string, unknown>, keys: readonly string[]): str
 
 function pickField(input: Record<string, unknown>, keys: readonly string[], fallback?: string): string | undefined {
   return firstString(input, keys) ?? fallback;
+}
+
+function normalizeQuestionOption(opt: unknown): { label: string; description: string; preview?: string } | null {
+  if (typeof opt === "string") {
+    const label = opt.trim();
+    return label ? { label, description: "" } : null;
+  }
+  if (!isObj(opt)) return null;
+  const label = firstString(opt, ["label", "title", "text"]);
+  if (!label) return null;
+  const description = typeof opt.description === "string" ? opt.description : "";
+  const preview = typeof opt.preview === "string" ? opt.preview : undefined;
+  return { label, description, ...(preview !== undefined ? { preview } : {}) };
+}
+
+function normalizeQuestionItem(item: unknown) {
+  if (!isObj(item)) return null;
+  const question = firstString(item, ["question", "prompt", "text"]);
+  if (!question) return null;
+  const header = firstString(item, ["header", "title"]) ?? "Question";
+  const multiSelect = Boolean(item.multiSelect ?? item.is_multi_select);
+  const rawOptions = Array.isArray(item.options) ? item.options : [];
+  const options = rawOptions.flatMap((opt) => {
+    const norm = normalizeQuestionOption(opt);
+    return norm ? [norm] : [];
+  });
+  return { question, header, multiSelect, options };
 }
 
 const TOOL_INPUT_NORMALIZERS: Readonly<
@@ -98,6 +130,14 @@ const TOOL_INPUT_NORMALIZERS: Readonly<
     const path = firstString(input, ["path", "SearchPath", "SearchDirectory", "dir"]);
     return { ...input, ...(pattern ? { pattern } : {}), ...(path ? { path } : {}) };
   },
+  AskUserQuestion: (input) => {
+    const rawQuestions = Array.isArray(input.questions) ? input.questions : [];
+    const questions = rawQuestions.flatMap((item) => {
+      const norm = normalizeQuestionItem(item);
+      return norm ? [norm] : [];
+    });
+    return { ...input, questions };
+  },
 };
 
 /** Normalizes ACP/Antigravity built-in tool names and argument keys to MoonVane's canonical tool schema. */
@@ -106,14 +146,27 @@ export function normalizeAcpTool(
   kind: string | undefined,
   rawInput: unknown,
   locations?: readonly { path: string; line?: number }[],
+  toolName?: string,
 ): NormalizedTool {
   const input = isObj(rawInput) ? { ...rawInput } : {};
-  const rawName = (title ?? "").trim();
-  const baseKey = rawName.split(/\s+/)[0]?.toLowerCase() ?? "";
-  const canonical = BUILTIN_TOOL_MAP[baseKey] ?? canonicalFromKind(kind, rawName);
+  const rawTitle = (title ?? "").trim();
+  const explicitName = (toolName ?? "").trim();
+
+  // Antigravity ACP wraps MCP tool calls as `call_mcp_tool` with `ServerName`/`ToolName`/`Arguments` and `kind: "execute"`.
+  const mcpServer = firstString(input, ["ServerName", "serverName"]);
+  const mcpTool = firstString(input, ["ToolName", "toolName"]);
+  if (mcpServer && mcpTool && (explicitName === "call_mcp_tool" || rawTitle.startsWith("MCP Tool "))) {
+    const rawArgs = input.Arguments ?? input.arguments;
+    return { name: `mcp__${mcpServer}__${mcpTool}`, input: isObj(rawArgs) ? { ...rawArgs } : {} };
+  }
+
+  const nameKey = explicitName.toLowerCase();
+  const titleKey = rawTitle.split(/\s+/)[0]?.toLowerCase() ?? "";
+  const canonical =
+    BUILTIN_TOOL_MAP[nameKey] ?? BUILTIN_TOOL_MAP[titleKey] ?? canonicalFromKind(kind, explicitName || rawTitle);
   const normalize = TOOL_INPUT_NORMALIZERS[canonical];
-  if (normalize) return { name: canonical, input: normalize(input, rawName, locations?.[0]?.path) };
-  return { name: canonical || rawName || "Tool", input };
+  if (normalize) return { name: canonical, input: normalize(input, rawTitle, locations?.[0]?.path) };
+  return { name: canonical || explicitName || rawTitle || "Tool", input };
 }
 
 function canonicalFromKind(kind: string | undefined, rawName: string): string {
@@ -173,6 +226,8 @@ export class AcpTurnTranslator {
   private reasoningId: string | null = null;
   private startedTools = new Map<string, NormalizedTool>();
   private unresolvedTools = new Set<string>();
+  private pendingQuestion: PendingAcpQuestion | null = null;
+  private heldText = "";
   private readonly cb: AcpTranslatorCallbacks;
   private readonly now: () => number;
   private readonly genId: () => string;
@@ -194,6 +249,8 @@ export class AcpTurnTranslator {
     this.reasoningId = null;
     this.startedTools.clear();
     this.unresolvedTools.clear();
+    this.pendingQuestion = null;
+    this.heldText = "";
     this.emit({
       type: EventType.RUN_STARTED,
       runId,
@@ -211,7 +268,11 @@ export class AcpTurnTranslator {
       }
       case "agent_message_chunk": {
         const delta = extractChunkText(update.content);
-        if (delta) this.appendText(delta);
+        if (delta) {
+          // Hold post-ask_question plain-text fallback until the provider checks whether a QuestionCard handles it.
+          if (this.pendingQuestion) this.heldText += delta;
+          else this.appendText(delta);
+        }
         return;
       }
       case "tool_call":
@@ -244,9 +305,26 @@ export class AcpTurnTranslator {
     }
   }
 
+  /** Returns and clears a pending `AskUserQuestion` so the provider can open an interactive `QuestionCard`. */
+  takePendingQuestion(): PendingAcpQuestion | null {
+    const q = this.pendingQuestion;
+    if (!q) return null;
+    this.pendingQuestion = null;
+    this.heldText = "";
+    return q;
+  }
+
+  /** Emits the resolved result of an open tool call (such as an answered `AskUserQuestion`). */
+  resolveTool(toolCallId: string, content: string): void {
+    this.heldText = "";
+    this.emitToolResult(toolCallId, content);
+  }
+
   finish(stopReason: string | undefined): void {
     if (!this.runId) return;
     const runId = this.runId;
+    this.flushHeldText();
+    this.pendingQuestion = null;
     this.closeOpenBlocks();
     this.synthesizeUnresolved();
     this.runId = null;
@@ -275,6 +353,8 @@ export class AcpTurnTranslator {
   fail(message: string, code = "error_result"): void {
     if (!this.runId) return;
     const runId = this.runId;
+    this.flushHeldText();
+    this.pendingQuestion = null;
     this.closeOpenBlocks();
     this.synthesizeUnresolved();
     this.runId = null;
@@ -287,6 +367,13 @@ export class AcpTurnTranslator {
       message,
       code,
     });
+  }
+
+  private flushHeldText(): void {
+    if (!this.heldText) return;
+    const text = this.heldText;
+    this.heldText = "";
+    this.appendText(text);
   }
 
   private appendReasoning(delta: string): void {
@@ -333,10 +420,17 @@ export class AcpTurnTranslator {
   private handleToolStart(update: Extract<AcpSessionUpdate, { sessionUpdate: "tool_call" }>): void {
     if (!this.runId || !update.toolCallId) return;
     this.closeOpenBlocks();
-    const norm = normalizeAcpTool(update.title, update.kind, update.rawInput, update.locations);
+    const norm = normalizeAcpTool(
+      update.title,
+      update.kind,
+      update.rawInput ?? update.args,
+      update.locations,
+      update.name,
+    );
     if (!this.startedTools.has(update.toolCallId)) {
       this.emitToolCall(update.toolCallId, norm);
     }
+    this.trackPendingQuestion(update.toolCallId, norm, update.status);
     if (update.status === "completed" || update.status === "failed") {
       this.emitToolResult(update.toolCallId, extractResultText(undefined, update.content));
     }
@@ -344,13 +438,30 @@ export class AcpTurnTranslator {
 
   private handleToolUpdate(update: Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }>): void {
     if (!this.runId || !update.toolCallId) return;
+    const norm =
+      this.startedTools.get(update.toolCallId) ??
+      normalizeAcpTool(update.title, update.kind, update.rawInput ?? update.args, undefined, update.name);
     if (!this.startedTools.has(update.toolCallId)) {
       this.closeOpenBlocks();
-      const norm = normalizeAcpTool(update.title, update.kind, update.rawInput);
       this.emitToolCall(update.toolCallId, norm);
     }
+    this.trackPendingQuestion(update.toolCallId, norm, update.status);
     if (update.status === "completed" || update.status === "failed") {
       this.emitToolResult(update.toolCallId, extractResultText(update.rawOutput, update.content));
+    }
+  }
+
+  private trackPendingQuestion(toolCallId: string, norm: NormalizedTool, status: string | undefined): void {
+    if (norm.name !== "AskUserQuestion") return;
+    if (status === "completed" || status === "failed") {
+      if (this.pendingQuestion?.toolCallId === toolCallId) {
+        this.pendingQuestion = null;
+        this.flushHeldText();
+      }
+      return;
+    }
+    if (Array.isArray(norm.input.questions) && norm.input.questions.length > 0) {
+      this.pendingQuestion = { toolCallId, input: norm.input };
     }
   }
 

@@ -22,7 +22,30 @@ import { handleAcpPermission } from "./permissions.js";
 const AUTH_ERROR =
   /not logged in|not signed in|unauthenticated|login required|auth(entication)?\s+(failed|required)|sign in/i;
 const ACP_AUTH_REQUIRED_CODE = -32000;
+const MAX_QUESTION_ROUNDS = 10;
 const CITE_LINES = "When you point at code, write its path from the working folder and its line, as in src/app.ts:12.";
+
+function formatQuestionAnswers(updatedInput: Record<string, unknown>): { resultText: string; promptText: string } {
+  const raw = updatedInput.answers;
+  const answers =
+    raw !== null && typeof raw === "object" && !Array.isArray(raw)
+      ? Object.entries(raw as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string")
+      : [];
+  const rawNotes = updatedInput.annotations;
+  const notes =
+    rawNotes !== null && typeof rawNotes === "object" && !Array.isArray(rawNotes)
+      ? (rawNotes as Record<string, { notes?: string }>)
+      : {};
+  const pairs = answers.map(([q, a]) => `${JSON.stringify(q)}=${JSON.stringify(a)}`).join(", ");
+  const resultText = `Your questions have been answered: ${pairs}. You can now continue.`;
+  const lines = answers.map(([q, a]) => {
+    const note =
+      typeof notes[q]?.notes === "string" && notes[q].notes.trim() ? ` (Note: ${notes[q].notes.trim()})` : "";
+    return `- ${q}: ${a}${note}`;
+  });
+  const promptText = `Here are my answers to your questions:\n${lines.join("\n")}`;
+  return { resultText, promptText };
+}
 
 function isAuthError(err: unknown, error: Error): boolean {
   const code = (err as { rpcCode?: unknown } | null)?.rpcCode;
@@ -115,6 +138,7 @@ class AntigravityAgent implements ProviderSessionAgent {
   private queue: QueuedTurn[] = [];
   private running = false;
   private closeAbort = new AbortController();
+  private turnAbort: AbortController | null = null;
   private recordedMessages: UIMessage[] = [];
   private turnAssistantText = "";
   private readyPromise: Promise<void>;
@@ -250,6 +274,7 @@ class AntigravityAgent implements ProviderSessionAgent {
   }
 
   async interrupt(): Promise<void> {
+    this.turnAbort?.abort("The turn was interrupted.");
     if (!this.client || !this.sessionId) return;
     this.client.cancel(this.sessionId);
   }
@@ -258,6 +283,7 @@ class AntigravityAgent implements ProviderSessionAgent {
     if (this.isClosed) return;
     this.isClosed = true;
     this.rejectStartup(new Error("Antigravity session has stopped."));
+    this.turnAbort?.abort("Antigravity session has stopped.");
     this.closeAbort.abort();
     this.queue.length = 0;
     this.client?.close();
@@ -353,18 +379,55 @@ class AntigravityAgent implements ProviderSessionAgent {
     }
   }
 
+  private async answerPendingQuestions(
+    initial: { stopReason?: string },
+    signal: AbortSignal,
+  ): Promise<{ stopReason?: string }> {
+    let res = initial;
+    // `agy acp` emits `ask_question` with `status: "pending"` and ends the turn waiting for the user's reply.
+    // Bridge it through MoonVane's QuestionCard and feed the structured answers straight back into the session.
+    for (let round = 0; round < MAX_QUESTION_ROUNDS && res.stopReason === "end_turn"; round += 1) {
+      const pending = this.translator.takePendingQuestion();
+      if (!pending) break;
+      const decision = await this.config.cards.decide({
+        toolCallId: pending.toolCallId,
+        tool: "AskUserQuestion",
+        kind: "question",
+        input: pending.input,
+        signal,
+      });
+      if (!decision.allow) {
+        this.translator.resolveTool(pending.toolCallId, decision.message);
+        break;
+      }
+      const { resultText, promptText } = formatQuestionAnswers(decision.updatedInput);
+      this.translator.resolveTool(pending.toolCallId, resultText);
+      if (this.isClosed || signal.aborted || !this.client || !this.sessionId) break;
+      res = await this.client.prompt({
+        sessionId: this.sessionId,
+        prompt: buildPromptBlocks(promptText, []),
+      });
+    }
+    return res;
+  }
+
   private async runTurn(turn: QueuedTurn): Promise<void> {
     if (!this.client || !this.sessionId) return;
     this.events.onBusy(true);
     this.turnAssistantText = "";
+    const turnAbort = new AbortController();
+    const onClose = () => turnAbort.abort("Antigravity session has stopped.");
+    this.closeAbort.signal.addEventListener("abort", onClose, { once: true });
+    this.turnAbort = turnAbort;
     this.translator.start(turn.runId, this.currentModel ?? "");
     try {
       const injected = await this.beforeTurnContext();
       const text = injected ? `${injected}\n\n${turn.text}` : turn.text;
-      const res = await this.client.prompt({
+      const first = await this.client.prompt({
         sessionId: this.sessionId,
         prompt: buildPromptBlocks(text, turn.images),
       });
+      const res = await this.answerPendingQuestions(first, turnAbort.signal);
       if (this.currentModel) this.events.onAnsweredBy?.(this.currentModel);
       this.translator.finish(res.stopReason);
       this.persistTurn(turn.text);
@@ -375,6 +438,8 @@ class AntigravityAgent implements ProviderSessionAgent {
       this.events.onFailed?.(error.message, 1);
       this.translator.fail(error.message);
     } finally {
+      this.closeAbort.signal.removeEventListener("abort", onClose);
+      if (this.turnAbort === turnAbort) this.turnAbort = null;
       this.events.onBusy(false);
     }
   }
@@ -411,7 +476,7 @@ class AntigravityAgent implements ProviderSessionAgent {
         scheduled: this.deps.scheduled === true,
         readOnly: this.config.readOnly,
       },
-      this.closeAbort.signal,
+      this.turnAbort?.signal ?? this.closeAbort.signal,
     );
   }
 
