@@ -701,6 +701,11 @@ const bridge: MoonVaneBridge = {
       add: (server) => ipcRenderer.invoke("servers:add", server),
       remove: (server) => ipcRenderer.invoke("servers:remove", server),
     },
+    antigravityServers: {
+      list: () => ipcRenderer.invoke("antigravity-servers:list"),
+      add: (server) => ipcRenderer.invoke("antigravity-servers:add", server),
+      remove: (server) => ipcRenderer.invoke("antigravity-servers:remove", server),
+    },
     plugins: {
       list: () => ipcRenderer.invoke("plugins:list"),
       find: (words) => ipcRenderer.invoke("plugins:find", words),

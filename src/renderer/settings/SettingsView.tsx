@@ -77,7 +77,7 @@ const actionsFor = (query: string) => ACTIONS.filter((a) => fuzzyMatches(query, 
 
 /** Where a section's changes go: Claude Code's file, or MoonVane's settings.json or keys.json. */
 function savedWhere(s: Section, { file, keysFile }: SettingsSnapshot): string {
-  if (s.servers) return "Kept in Claude Code's own files, so a terminal has them too";
+  if (s.servers) return "Kept in each provider's own files, so a terminal has them too";
   if (s.claude) return `Saved to Claude Code's ${CLAUDE_FILE}`;
   return `Saved as you change · ${s.keys ? keysFile : file}`;
 }
@@ -250,7 +250,7 @@ const ACCOUNT_WORDS =
 
 /** What a search finds Servers and plugins by, for the same reason. */
 const SERVER_WORDS =
-  "servers and plugins mcp server add remove connect tools claude mcp add .mcp.json address command plugin marketplace install";
+  "servers and plugins mcp server add remove connect tools claude mcp add .mcp.json antigravity mcp_config.json .gemini/mcp.json address command plugin marketplace install";
 
 /** Replaces ⌘ with Ctrl in row notes off macOS, so Settings never shows Mac glyphs on Linux or Windows. */
 const noteText = (note: string, mac: boolean) => (mac ? note : note.replaceAll("⌘", "Ctrl"));

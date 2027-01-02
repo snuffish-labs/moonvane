@@ -124,6 +124,39 @@ describe("the MCP servers in Settings", () => {
     act(() => void window.dispatchEvent(new Event("focus")));
     expect(await screen.findByText(/No MCP servers yet/)).toBeTruthy();
   });
+
+  it("renders Antigravity MCP servers with its own heading and .gemini/mcp.json scope", async () => {
+    const kept: KeptServers = {
+      servers: [
+        { name: "playwright", scope: "user", folder: null, runs: "npx @playwright/mcp@latest" },
+        { name: "postgres", scope: "project", folder: "/home/me/work/shop-web", runs: "npx postgres-mcp" },
+      ],
+      problems: [],
+      folder: { path: "/home/me/work/shop-web", name: "shop-web" },
+    };
+    const bridge = {
+      list: vi.fn(async () => kept),
+      add: vi.fn(async () => kept),
+      remove: vi.fn(async () => ({ ...kept, servers: [] })),
+    };
+    render(<Servers provider="antigravity" bridge={bridge} />);
+    const field = await screen.findByRole<HTMLInputElement>("textbox", { name: "Add an Antigravity MCP server" });
+    expect(screen.getByRole("heading", { name: "Antigravity MCP servers" })).toBeTruthy();
+    expect(row("playwright").textContent).toContain("~/.gemini/config/mcp_config.json");
+    expect(row("postgres").textContent).toContain("shared, in shop-web's .gemini/mcp.json");
+    fireEvent.change(field, { target: { value: "https://mcp.linear.app/mcp" } });
+    expect(screen.getByText(/It gets what Antigravity sends it/)).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /Only shop-web/ })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Shared, in .gemini/mcp.json" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add linear/ }));
+    await waitFor(() =>
+      expect(bridge.add).toHaveBeenCalledWith({
+        text: "https://mcp.linear.app/mcp",
+        scope: "project",
+        folder: "/home/me/work/shop-web",
+      }),
+    );
+  });
 });
 
 async function showPlugins(kept: KeptPlugins = plugins) {

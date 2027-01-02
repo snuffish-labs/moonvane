@@ -438,6 +438,9 @@ sending to the page, which listens with `on`.
 | `servers:list` | ask | `settings.servers.list()` | The MCP servers in Claude Code's files, without their keys, and the files that can't be read. |
 | `servers:add` | ask | `settings.servers.add(server)` | Has Claude Code add the server a pasted text names. Main reads the text again, and takes only one of your projects as its folder. |
 | `servers:remove` | ask | `settings.servers.remove(server)` | Has Claude Code remove one that is there. |
+| `antigravity-servers:list` | ask | `settings.antigravityServers.list()` | The MCP servers in Antigravity's files (`~/.gemini/config/mcp_config.json`, `.gemini/mcp.json` and `.gemini/settings.json`), without their keys, and the files that can't be read. |
+| `antigravity-servers:add` | ask | `settings.antigravityServers.add(server)` | Adds the server a pasted text names to `~/.gemini/config/mcp_config.json` or a known project's `.gemini/mcp.json`. |
+| `antigravity-servers:remove` | ask | `settings.antigravityServers.remove(server)` | Removes one from Antigravity's global or project config file. |
 | `plugins:list` | ask | `settings.plugins.list()` | The plugins Claude Code has, its marketplaces and how many more they offer. |
 | `plugins:find` | ask | `settings.plugins.find(words)` | The best few of those for some words. |
 | `plugins:add` | ask | `settings.plugins.add(id)` | Has Claude Code install one a marketplace offers, in every folder. |

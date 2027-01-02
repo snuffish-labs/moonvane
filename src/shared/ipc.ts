@@ -597,6 +597,7 @@ export type SettingsBridge = {
    */
   setProject(path: string, key: "model" | "defaultMode" | "newWorktree", value: string | null): Promise<Project[]>;
   servers: ServersBridge;
+  antigravityServers: ServersBridge;
   plugins: PluginsBridge;
   claude: ClaudeAccountBridge;
   devOps: DevOpsBridge;

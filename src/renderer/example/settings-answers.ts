@@ -12,6 +12,7 @@ import { codeLookOf, DEFAULT_SETTINGS, type Settings, vimOf } from "../../shared
 import { isDark, wearOwn } from "./look.js";
 import { works } from "./phone-data.js";
 import {
+  antigravityServers,
   claudeAccount,
   devOpsAccount,
   effort,
@@ -65,6 +66,7 @@ export function answerSettings(
   let folders = projects.map((p, i) => ({ ...p, lastUsed: Date.now() - (i + 1) * 3_600_000 }));
 
   let itsServers = servers;
+  let itsAntigravityServers = antigravityServers;
   let itsPlugins = plugins;
   const pluginsAre = (all: KeptPlugins["plugins"]) => {
     itsPlugins = { ...itsPlugins, plugins: all };
@@ -185,6 +187,25 @@ export function answerSettings(
       remove: async ({ name }) => {
         itsServers = { ...itsServers, servers: itsServers.servers.filter((s) => s.name !== name) };
         return itsServers;
+      },
+    },
+    antigravityServers: {
+      list: async () => itsAntigravityServers,
+      add: async ({ text, scope, folder }) => {
+        const added = pastedServer(text);
+        if (!added) throw new Error("Paste a server first.");
+        const { name, config } = added;
+        const runs = config.type === "stdio" ? [config.command, ...config.args].join(" ") : config.url;
+        const kept = { name, scope, folder: scope === "user" ? null : folder, runs };
+        itsAntigravityServers = { ...itsAntigravityServers, servers: [...itsAntigravityServers.servers, kept] };
+        return itsAntigravityServers;
+      },
+      remove: async ({ name }) => {
+        itsAntigravityServers = {
+          ...itsAntigravityServers,
+          servers: itsAntigravityServers.servers.filter((s) => s.name !== name),
+        };
+        return itsAntigravityServers;
       },
     },
     plugins: {

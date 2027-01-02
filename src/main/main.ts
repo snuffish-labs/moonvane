@@ -222,6 +222,7 @@ import { WaitingMessages } from "./sessions/waiting-messages.js";
 import { folderReads, WorkLeft, workLeftIn } from "./sessions/work-left.js";
 import { allowedIn } from "./settings/allowed-in.js";
 import { Always } from "./settings/always.js";
+import { AntigravityServers } from "./settings/antigravity-servers.js";
 import { ClaudePlugins } from "./settings/claude-plugins.js";
 import { ClaudeServers } from "./settings/claude-servers.js";
 import { ClaudeAccountStore, claudeTokenFile } from "./settings/claude-token.js";
@@ -2776,6 +2777,11 @@ app.whenReady().then(async () => {
     fromSettings,
     servers: new ClaudeServers({
       run,
+      shellPath,
+      folders: () => settingsStore.projects(),
+      open: () => sessions?.list().map((s) => s.cwd) ?? [],
+    }),
+    antigravityServers: new AntigravityServers({
       shellPath,
       folders: () => settingsStore.projects(),
       open: () => sessions?.list().map((s) => s.cwd) ?? [],

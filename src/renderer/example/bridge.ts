@@ -1238,6 +1238,7 @@ export function installBridge(data: BridgeData): void {
       projects: async () => [],
       setProject: refused,
       servers: { list: refused, add: refused, remove: refused },
+      antigravityServers: { list: refused, add: refused, remove: refused },
       plugins: { list: refused, find: refused, add: refused, turn: refused, remove: refused, addMarketplace: refused },
       claude: {
         account: async () => data.setup?.claude ?? refused(),
