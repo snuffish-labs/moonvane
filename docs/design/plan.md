@@ -264,10 +264,10 @@ each land as one pull request ([decision 1572](../decisions/1572-big-features-la
 - ✓ **MP7.** Draw three directions for provider UI (Settings A and New session & sidebar E picked) and record boards `MP-*`
   ([#3028](https://github.com/snuffish-labs/moonvane/issues/3028)).
 
-- **MP8.** Settings & Guided start for providers, provider-scoped models and defaults
+- ✓ **MP8.** Settings & Guided start for providers, provider-scoped models and defaults
   ([#3029](https://github.com/snuffish-labs/moonvane/issues/3029)).
 
-- **MP9.** New session provider picker, sidebar/History indicators and capability gating
+- ✓ **MP9.** New session provider picker, sidebar/History indicators and capability gating
   ([#3030](https://github.com/snuffish-labs/moonvane/issues/3030)).
 
 - **MP10.** Live verification against a real `agy acp` install
