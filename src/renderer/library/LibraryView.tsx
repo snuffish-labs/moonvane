@@ -75,22 +75,46 @@ function useMode(): [Mode, (mode: Mode) => void] {
 function useShelves(templates: TemplatesBridge) {
   const [shelves, setShelves] = useState<Shelves | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const held = useRef(0);
+  const missed = useRef(false);
   const read = useCallback(
-    () =>
-      templates.list().then(
+    (beforeSet?: () => void) => {
+      missed.current = false;
+      return templates.list().then(
         (all) => {
+          beforeSet?.();
           setShelves(all);
           setError(null);
         },
         (err: unknown) => setError(`Couldn't read the templates: ${errorText(err)}`),
-      ),
+      );
+    },
     [templates],
+  );
+  // Hold onChange reads while an action changes a file so shelves don't refresh before the new picked key is known.
+  const hold = useCallback(
+    async <T,>(run: () => Promise<T>): Promise<T> => {
+      held.current += 1;
+      try {
+        return await run();
+      } finally {
+        held.current -= 1;
+        if (held.current === 0 && missed.current) {
+          missed.current = false;
+          void read();
+        }
+      }
+    },
+    [read],
   );
   useEffect(() => {
     void read();
-    return templates.onChange(() => void read());
+    return templates.onChange(() => {
+      if (held.current > 0) missed.current = true;
+      else void read();
+    });
   }, [templates, read]);
-  return { shelves, error, read };
+  return { shelves, error, read, hold };
 }
 
 /** The source of each of `rows`, by its key, read once for a file as it last changed; none for one that is still read. */
@@ -475,7 +499,8 @@ type UseIn = {
 function useTemplateActs(given: {
   templates: TemplatesBridge;
   shelves: Shelves | null;
-  read: () => Promise<void>;
+  read: (beforeSet?: () => void) => Promise<void>;
+  hold: <T>(run: () => Promise<T>) => Promise<T>;
   chips: Chips;
   mac: boolean;
   use: UseIn;
@@ -485,7 +510,7 @@ function useTemplateActs(given: {
   onPicked: (key: string) => void;
   onDone: () => void;
 }) {
-  const { templates, shelves, read, chips, mac, use, edit, onEdit, onPicked, onDone } = given;
+  const { templates, shelves, read, hold, chips, mac, use, edit, onEdit, onPicked, onDone } = given;
   const [said, setSaid] = useState<Report | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const busy = useRef(false);
@@ -494,14 +519,12 @@ function useTemplateActs(given: {
     if (busy.current) return;
     busy.current = true;
     setSaid(null);
-    make()
-      .then(async ({ picked, says }) => {
-        // Set the new key before re-reading so an onChange refresh doesn't render with the old key gone.
-        if (picked !== undefined) onPicked(picked);
-        await read();
-        if (says !== undefined) setSaid({ text: says, failed: false });
-        onDone();
-      })
+    hold(async () => {
+      const { picked, says } = await make();
+      await read(picked === undefined ? undefined : () => onPicked(picked));
+      if (says !== undefined) setSaid({ text: says, failed: false });
+      onDone();
+    })
       .catch((err: unknown) => setSaid({ text: `Couldn't ${what}: ${errorText(err)}`, failed: true }))
       .finally(() => {
         busy.current = false;
@@ -598,11 +621,11 @@ function useTemplateActs(given: {
       [{ label: "Delete", keys: chips("library.delete"), destructive: true, onSelect: act.remove }],
     ];
   };
-  const rename = async (row: Row, name: string) => {
-    const file = await templates.rename(row.at, name);
-    onPicked(keyIn(row.at, file));
-    await read();
-  };
+  const rename = (row: Row, name: string) =>
+    hold(async () => {
+      const file = await templates.rename(row.at, name);
+      await read(() => onPicked(keyIn(row.at, file)));
+    });
   return { said, renaming, setRenaming, actsOf, targetsOf, menuOf, rename };
 }
 
@@ -801,7 +824,8 @@ function ShelfView(
   props: LibraryProps & {
     view: RefObject<HTMLElement | null>;
     shelves: Shelves | null;
-    read: () => Promise<void>;
+    read: (beforeSet?: () => void) => Promise<void>;
+    hold: <T>(run: () => Promise<T>) => Promise<T>;
     /** Why the templates, or the drafts, couldn't be read. */
     errors: readonly (string | null)[];
     groups: readonly Group[];
@@ -824,7 +848,8 @@ function ShelfView(
     divider: ReactNode;
   },
 ) {
-  const { view, templates, mac, now, at, use, maker, onSettings, shelves, read, groups, tabs, where, mine } = props;
+  const { view, templates, mac, now, at, use, maker, onSettings, shelves, read, hold, groups, tabs, where, mine } =
+    props;
   const { beside, drew, draftActs, mode, onMode, onShelf, onPicked, onEdit, onKitPicked, onClear } = props;
   const { find, toPicked, divider } = props;
   const { query } = at;
@@ -832,7 +857,7 @@ function ShelfView(
   const { shelf, shownIn, rows, shown, kit, macro, showAs, drawn } = where;
   const sources = useSources(templates, drawn);
   const acts = useTemplateActs({
-    ...{ templates, shelves, read, chips, mac, use, onEdit, onPicked },
+    ...{ templates, shelves, read, hold, chips, mac, use, onEdit, onPicked },
     edit: (at) => maker.drafts.edit(at),
     onDone: toPicked,
   });
@@ -996,7 +1021,7 @@ function MakingView(props: {
 export function LibraryView(props: LibraryProps) {
   const { templates, mac, at, onAt, maker } = props;
   const chips = useKeys(mac);
-  const { shelves, error, read } = useShelves(templates);
+  const { shelves, error, read, hold } = useShelves(templates);
   const { drafts, error: draftsError } = useDrafts(maker.drafts);
   const [mode, setMode] = useMode();
   const groups = useMemo(() => (shelves ? groupsOf(shelves) : []), [shelves]);
@@ -1081,7 +1106,7 @@ export function LibraryView(props: LibraryProps) {
       ) : (
         <ShelfView
           {...props}
-          {...{ view, shelves, read, groups, tabs, where, mine, drew, draftActs, mode, divider, find, toPicked }}
+          {...{ view, shelves, read, hold, groups, tabs, where, mine, drew, draftActs, mode, divider, find, toPicked }}
           {...{ onShelf, onPicked, onEdit }}
           beside={where.beside || mine.shown !== undefined}
           errors={[error, draftsError]}
