@@ -135,6 +135,7 @@ class AntigravityAgent implements ProviderSessionAgent {
   private modelConfigId = "model";
   private currentModel: string | null = null;
   private availableModels: ModelOption[] = [];
+  private requestedMode: PermissionMode | null = null;
   private queue: QueuedTurn[] = [];
   private running = false;
   private closeAbort = new AbortController();
@@ -171,10 +172,10 @@ class AntigravityAgent implements ProviderSessionAgent {
         events.onChunk(chunk);
       },
       onMode: (next) => {
-        const normalized = fromAcpMode(next);
+        const reported = this.reportedMode(this.requestedMode, fromAcpMode(next));
         const before = this.mode;
-        this.mode = normalized;
-        events.onMode?.(normalized, before);
+        this.mode = reported;
+        events.onMode?.(reported, before);
       },
       onCommands: (cmds) => events.onCommands?.(cmds),
       onUsage: (u) => events.onUsage?.(u),
@@ -254,11 +255,13 @@ class AntigravityAgent implements ProviderSessionAgent {
     this.modelConfigId = models.configId;
     this.currentModel = models.current;
     this.availableModels = models.options;
-    this.mode = fromAcpMode(session.modes?.currentModeId ?? "default");
+    this.requestedMode = this.config.permissionMode ?? null;
+    const wireMode = fromAcpMode(session.modes?.currentModeId ?? "default");
+    this.mode = this.reportedMode(this.requestedMode, wireMode);
 
-    const initialMode = this.effectiveMode(this.config.permissionMode ?? null);
-    if (initialMode && initialMode !== this.mode) {
-      await this.applyMode(initialMode).catch(() => undefined);
+    const targetWire = this.acpMode(this.requestedMode);
+    if (targetWire && targetWire !== wireMode) {
+      await this.applyMode(this.requestedMode ?? targetWire).catch(() => undefined);
     }
     if (this.config.model && this.config.model !== this.currentModel) {
       await this.applyModel(this.config.model).catch(() => undefined);
@@ -309,7 +312,7 @@ class AntigravityAgent implements ProviderSessionAgent {
     }
   }
 
-  private effectiveMode(requested: PermissionMode | null): PermissionMode | null {
+  private acpMode(requested: PermissionMode | null): PermissionMode | null {
     // Coordinator-started, scheduled, and read-only sessions keep ACP in ask (`default`) mode so every send or write
     // passes through `session/request_permission` and MoonVane's CardBroker / read-only guard.
     if (this.config.readOnly || this.deps.asksToSend) {
@@ -318,10 +321,34 @@ class AntigravityAgent implements ProviderSessionAgent {
     return requested;
   }
 
+  private reportedMode(requested: PermissionMode | null, wireMode: string): string {
+    if (this.config.readOnly) return requested === "plan" ? "plan" : "default";
+    if (this.deps.asksToSend && wireMode === "default" && (requested === "acceptEdits" || requested === "auto")) {
+      return "acceptEdits";
+    }
+    return wireMode;
+  }
+
+  private get acceptsWorkspaceEdits(): boolean {
+    return (
+      !this.config.readOnly &&
+      this.deps.asksToSend === true &&
+      (this.requestedMode === "acceptEdits" || this.requestedMode === "auto")
+    );
+  }
+
   private async applyMode(mode: PermissionMode): Promise<string> {
     if (!this.client || !this.sessionId) throw new Error("Antigravity session is not running.");
-    const next = this.effectiveMode(mode) ?? "default";
-    await this.client.setMode(this.sessionId, toAcpMode(next));
+    const prevRequested = this.requestedMode;
+    this.requestedMode = mode;
+    const wireNext = this.acpMode(mode) ?? "default";
+    try {
+      await this.client.setMode(this.sessionId, toAcpMode(wireNext));
+    } catch (err) {
+      this.requestedMode = prevRequested;
+      throw err;
+    }
+    const next = this.reportedMode(mode, wireNext);
     const before = this.mode;
     this.mode = next;
     this.events.onMode?.(next, before);
@@ -475,6 +502,8 @@ class AntigravityAgent implements ProviderSessionAgent {
         asksToSend: this.deps.asksToSend === true,
         scheduled: this.deps.scheduled === true,
         readOnly: this.config.readOnly,
+        acceptEdits: this.acceptsWorkspaceEdits,
+        cwd: this.config.cwd,
       },
       this.turnAbort?.signal ?? this.closeAbort.signal,
     );
