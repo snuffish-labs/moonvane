@@ -86,6 +86,8 @@ function itself({ tool, input, cwd, folder }: Asked, sending: boolean): Kind {
   };
 }
 
+const EDIT_KEY = JSON.stringify(["edit"]);
+
 function editKind(asked: Asked): Kind {
   const { input, cwd, folder, odd } = asked;
   const given = input.file_path ?? input.notebook_path;
@@ -97,7 +99,13 @@ function editKind(asked: Asked): Kind {
   const names = [outside ? file : inside, relative(folder, resolve(cwd, given))];
   if (names.some((name) => GUARDED.test(name)) || (odd && !outside)) return itself(asked, false);
   if (outside) return { key: JSON.stringify(["edit", file]), text: `edits of ${file}` };
-  return { key: JSON.stringify(["edit"]), text: "file edits" };
+  return { key: EDIT_KEY, text: "file edits" };
+}
+
+/** Whether a tool call is an ordinary file edit inside `folder` (not guarded and not outside the workspace). */
+export function isWorkspaceEdit(tool: string, input: Record<string, unknown>, folder: string): boolean {
+  if (!EDITS.has(tool)) return false;
+  return editKind({ tool, input, cwd: folder, folder }).key === EDIT_KEY;
 }
 
 const ruleKind = ({ toolName, ruleContent }: SuggestedRule): Kind => {

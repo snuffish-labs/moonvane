@@ -3,6 +3,7 @@
 // send/open-app guards (never selecting `allow_always` inside `agy`, since MoonVane owns Always persistence).
 
 import { type CardBroker, OPENS_REASON, SENDS_REASON, toolKindOf } from "../../cards/cards.js";
+import { isWorkspaceEdit } from "../../cards/kinds.js";
 import { callSends } from "../../cards/sends.js";
 import type { ToolGroup } from "../../feature.js";
 import { OPEN_OTHER_APP_TOOL } from "../../protocol.js";
@@ -19,6 +20,10 @@ export type AcpPermissionBridgeOptions = {
   scheduled: boolean;
   /** Read-only session: only Read/Grep/Glob and MoonVane's `suggest_comment` tool may run. */
   readOnly: boolean;
+  /** Auto-approve ordinary in-workspace file edits while ACP stays in ask mode for send guards. */
+  acceptEdits?: boolean;
+  /** Session workspace root used to verify in-workspace edits when `acceptEdits` is enabled. */
+  cwd?: string;
   /** Optional allowlist of canonical tool names permitted (e.g. strict read-only queries). */
   allowedTools?: ReadonlySet<string>;
 };
@@ -71,6 +76,9 @@ export async function handleAcpPermission(
   if (opts.readOnly) {
     const allowed = norm.name === "Read" || norm.name === "Grep" || norm.name === "Glob" || fromMoonVaneMcp;
     return pickOption(req.options, allowed);
+  }
+  if (opts.acceptEdits && opts.cwd && isWorkspaceEdit(norm.name, norm.input, opts.cwd)) {
+    return pickOption(req.options, true);
   }
 
   const sends = opts.asksToSend && callSends(norm.name, norm.input);

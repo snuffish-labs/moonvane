@@ -549,4 +549,143 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     expect(cards.answer(editCard?.id ?? "", { decision: "always" })).toBe(true);
     expect(await edit).toEqual({ outcome: { outcome: "selected", optionId: "once" } });
   });
+
+  it("auto-approves ordinary workspace edits under acceptEdits while still gating guarded, outside, and send calls", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "moonvane-agy-accept-edits-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+
+    const opened: Card[] = [];
+    const cards = new CardBroker(
+      { onCard: (c) => opened.push(c), onClosed: () => undefined, onAlways: () => undefined },
+      MOONVANE_AUTO_ALLOWED_TOOLS,
+      dir,
+      () => [],
+    );
+    const bridge = {
+      cards,
+      localGroups: [],
+      asksToSend: true,
+      scheduled: false,
+      readOnly: false,
+      acceptEdits: true,
+      cwd: dir,
+    };
+    const options = [
+      { optionId: "once", name: "Allow once", kind: "allow_once" as const },
+      { optionId: "deny", name: "Deny", kind: "reject_once" as const },
+    ];
+    const ac = new AbortController();
+
+    // Ordinary Edit and Write inside the workspace auto-approve with allow_once and no card.
+    expect(
+      await handleAcpPermission(
+        {
+          sessionId: "s1",
+          toolCall: {
+            toolCallId: "e1",
+            title: "replace_file_content",
+            kind: "edit",
+            rawInput: { TargetFile: join(dir, "src/app.ts"), TargetContent: "a", ReplacementContent: "b" },
+          },
+          options,
+        },
+        bridge,
+        ac.signal,
+      ),
+    ).toEqual({ outcome: { outcome: "selected", optionId: "once" } });
+
+    expect(
+      await handleAcpPermission(
+        {
+          sessionId: "s1",
+          toolCall: {
+            toolCallId: "w1",
+            title: "write_to_file",
+            kind: "edit",
+            rawInput: { TargetFile: join(dir, "src/new.ts"), CodeContent: "export const x = 1;" },
+          },
+          options,
+        },
+        bridge,
+        ac.signal,
+      ),
+    ).toEqual({ outcome: { outcome: "selected", optionId: "once" } });
+    expect(opened).toHaveLength(0);
+
+    // Guarded files (.mcp.json) still prompt.
+    const guarded = handleAcpPermission(
+      {
+        sessionId: "s1",
+        toolCall: {
+          toolCallId: "g1",
+          title: "edit_file",
+          kind: "edit",
+          rawInput: { TargetFile: join(dir, ".mcp.json"), TargetContent: "{}", ReplacementContent: '{"a":1}' },
+        },
+        options,
+      },
+      bridge,
+      ac.signal,
+    );
+    expect(opened).toHaveLength(1);
+    cards.answer(opened[0]?.id ?? "", { decision: "deny" });
+    expect(await guarded).toEqual({ outcome: { outcome: "selected", optionId: "deny" } });
+
+    // Outside-workspace files still prompt.
+    const outside = handleAcpPermission(
+      {
+        sessionId: "s1",
+        toolCall: {
+          toolCallId: "o1",
+          title: "edit_file",
+          kind: "edit",
+          rawInput: { TargetFile: join(dir, "..", "outside.ts"), TargetContent: "a", ReplacementContent: "b" },
+        },
+        options,
+      },
+      bridge,
+      ac.signal,
+    );
+    expect(opened).toHaveLength(2);
+    cards.answer(opened[1]?.id ?? "", { decision: "deny" });
+    expect(await outside).toEqual({ outcome: { outcome: "selected", optionId: "deny" } });
+
+    // Send commands still prompt under asksToSend.
+    const push = handleAcpPermission(
+      {
+        sessionId: "s1",
+        toolCall: {
+          toolCallId: "p1",
+          title: "run_command",
+          kind: "execute",
+          rawInput: { CommandLine: "git push origin main" },
+        },
+        options,
+      },
+      bridge,
+      ac.signal,
+    );
+    expect(opened).toHaveLength(3);
+    cards.answer(opened[2]?.id ?? "", { decision: "deny" });
+    expect(await push).toEqual({ outcome: { outcome: "selected", optionId: "deny" } });
+
+    // Read-only still denies edits even if acceptEdits is passed.
+    expect(
+      await handleAcpPermission(
+        {
+          sessionId: "s1",
+          toolCall: {
+            toolCallId: "r1",
+            title: "edit_file",
+            kind: "edit",
+            rawInput: { TargetFile: join(dir, "src/app.ts"), TargetContent: "a", ReplacementContent: "b" },
+          },
+          options,
+        },
+        { ...bridge, readOnly: true },
+        ac.signal,
+      ),
+    ).toEqual({ outcome: { outcome: "selected", optionId: "deny" } });
+    expect(opened).toHaveLength(3);
+  });
 });

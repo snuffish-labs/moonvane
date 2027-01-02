@@ -195,6 +195,31 @@ rl.on("line", async (line) => {
       send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
       return;
     }
+    if (text.startsWith("EDIT_FILE:")) {
+      const target = text.slice("EDIT_FILE:".length).trim();
+      const perm = await callClient("session/request_permission", {
+        sessionId: params.sessionId,
+        toolCall: {
+          toolCallId: "tc-edit-" + target,
+          title: "replace_file_content",
+          kind: "edit",
+          rawInput: { TargetFile: target, TargetContent: "old", ReplacementContent: "new" },
+        },
+        options: [
+          { optionId: "once", name: "Allow once", kind: "allow_once" },
+          { optionId: "deny", name: "Deny", kind: "reject_once" },
+        ],
+      });
+      notify("session/update", {
+        sessionId: params.sessionId,
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "edit=" + perm.outcome?.optionId + " mode=" + currentMode },
+        },
+      });
+      send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
+      return;
+    }
     if (text.includes("READ_AND_BASH")) {
       const rPerm = await callClient("session/request_permission", {
         sessionId: params.sessionId,
@@ -417,6 +442,79 @@ describe("AntigravityProvider", () => {
     // Even if user clicks Always, ACP receives `once` (MoonVane owns Always persistence, never agy).
     cards.answer(cardsList[0]?.id ?? "", { decision: "always" });
     await vi.waitFor(() => expect(replyText).toContain("push=once mode=default"));
+  });
+
+  it("auto-approves workspace edits in coordinator acceptEdits/auto sessions while keeping ACP in ask mode", {
+    timeout: 15_000,
+  }, async () => {
+    const { cwd, script } = makeFakeAgyServer();
+    const cardsList: Card[] = [];
+    const cards = new CardBroker(
+      { onCard: (c) => cardsList.push(c), onClosed: () => undefined, onAlways: () => undefined },
+      MOONVANE_AUTO_ALLOWED_TOOLS,
+      cwd,
+      () => [],
+    );
+    const seenModes: string[] = [];
+    let replyText = "";
+    const provider = createAntigravityProvider({ command: process.execPath, args: [script], asksToSend: true });
+    const agent = provider.createAgent(
+      {
+        cwd,
+        forkOf: null,
+        trusted: true,
+        readOnly: false,
+        coordinator: false,
+        permissionMode: "acceptEdits",
+        cards,
+        threadId: "t-coord-edits",
+        feature: null,
+      },
+      {
+        onReady: () => undefined,
+        onChunk: (c) => {
+          if (c.type === "TEXT_MESSAGE_CONTENT") replyText += c.delta;
+        },
+        onSessionId: () => undefined,
+        onMode: (m) => seenModes.push(m),
+        onAuthFailed: () => undefined,
+        onBusy: () => undefined,
+        onExit: () => undefined,
+      },
+    );
+    onTestFinished(() => agent.close());
+
+    await agent.start();
+    expect(agent.mode).toBe("acceptEdits");
+    expect(seenModes).toContain("acceptEdits");
+
+    // Ordinary workspace edit auto-approves without opening a card, while ACP wire mode stays `default`.
+    agent.send("EDIT_FILE:src/app.ts");
+    await vi.waitFor(() => expect(replyText).toContain("edit=once mode=default"));
+    expect(cardsList).toHaveLength(0);
+
+    // Guarded file edits still open an approval card.
+    replyText = "";
+    agent.send("EDIT_FILE:.mcp.json");
+    await vi.waitFor(() => expect(cardsList).toHaveLength(1));
+    cards.answer(cardsList[0]?.id ?? "", { decision: "deny" });
+    await vi.waitFor(() => expect(replyText).toContain("edit=deny mode=default"));
+
+    // Switching to default resumes prompting for workspace edits; switching back to acceptEdits auto-approves again.
+    expect(await agent.control?.setMode("default")).toBe("default");
+    expect(agent.mode).toBe("default");
+    replyText = "";
+    agent.send("EDIT_FILE:src/other.ts");
+    await vi.waitFor(() => expect(cardsList).toHaveLength(2));
+    cards.answer(cardsList[1]?.id ?? "", { decision: "deny" });
+    await vi.waitFor(() => expect(replyText).toContain("edit=deny mode=default"));
+
+    expect(await agent.control?.setMode("acceptEdits")).toBe("acceptEdits");
+    expect(agent.mode).toBe("acceptEdits");
+    replyText = "";
+    agent.send("EDIT_FILE:src/other.ts");
+    await vi.waitFor(() => expect(replyText).toContain("edit=once mode=default"));
+    expect(cardsList).toHaveLength(2);
   });
 
   it("enforces read-only tool filtering without cards and surfaces auth failures cleanly", {
