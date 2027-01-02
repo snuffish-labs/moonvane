@@ -235,6 +235,47 @@ from Ideas by Snuffish on 2027-01-01; tracking issue [#2997](https://github.com/
 
 - ✓ **PG4.** Guide, Tour row and visual board comparison.
 
+## MP · Multiple providers
+
+Run sessions in MoonVane with providers beyond Claude Code, starting with Google Antigravity (`agy acp`) over the Agent
+Client Protocol (ACP) while keeping `SessionHub`, `CardBroker`, DSL surfaces, git Review and the renderer
+provider-agnostic. Snuffish asked for it on 2027-01-01 and picked Settings A and New session & sidebar E on 2027-01-02;
+tracking issue [#3021](https://github.com/snuffish-labs/moonvane/issues/3021). MP1–MP3, MP4–MP6, MP7–MP9 and MP10–MP11
+each land as one pull request ([decision 1572](../decisions/1572-big-features-land-in-a-few-prs.md)).
+
+- ✓ **MP1.** Decouple `CardBroker` and Always kinds from Claude SDK types
+  ([#3022](https://github.com/snuffish-labs/moonvane/issues/3022)).
+
+- ✓ **MP2.** Provider-neutral `ToolGroup` contract and `LocalMcpBridge`
+  ([#3023](https://github.com/snuffish-labs/moonvane/issues/3023)).
+
+- ✓ **MP3.** `SessionProvider` seam, `ProviderCapabilities` and `ClaudeProvider`
+  ([#3024](https://github.com/snuffish-labs/moonvane/issues/3024)).
+
+- **MP4.** JSON-RPC 2.0 stdio ACP client and AG-UI stream translator
+  ([#3025](https://github.com/snuffish-labs/moonvane/issues/3025)).
+
+- **MP5.** Antigravity (`agy acp`) provider, permission bridging and folder trust
+  ([#3026](https://github.com/snuffish-labs/moonvane/issues/3026)).
+
+- **MP6.** Provider-aware read-only queries and History
+  ([#3027](https://github.com/snuffish-labs/moonvane/issues/3027)).
+
+- **MP7.** Draw three directions for provider UI (Settings A and New session & sidebar E picked) and record boards `MP-*`
+  ([#3028](https://github.com/snuffish-labs/moonvane/issues/3028)).
+
+- **MP8.** Settings & Guided start for providers, provider-scoped models and defaults
+  ([#3029](https://github.com/snuffish-labs/moonvane/issues/3029)).
+
+- **MP9.** New session provider picker, sidebar/History indicators and capability gating
+  ([#3030](https://github.com/snuffish-labs/moonvane/issues/3030)).
+
+- **MP10.** Live verification against a real `agy acp` install
+  ([#3031](https://github.com/snuffish-labs/moonvane/issues/3031)).
+
+- **MP11.** Decision record, Tour feature row and guide page with screenshots
+  ([#3032](https://github.com/snuffish-labs/moonvane/issues/3032)).
+
 ## Ideas
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.

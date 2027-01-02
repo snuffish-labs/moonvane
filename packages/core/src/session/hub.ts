@@ -18,6 +18,7 @@ import {
   CHECKLIST_TOOL,
   CHOICE_TOOL,
   type ChatQuestion,
+  capabilitiesFor,
   type Doing,
   type EffortLevel,
   FIND_OTHER_APP_TOOL,
@@ -30,6 +31,8 @@ import {
   type Noted,
   PERMISSION_MODES,
   type ProposedMsg,
+  type ProviderCapabilities,
+  type ProviderId,
   READ_NOTES_TOOL,
   READ_ONLY_REASON,
   REPORT_TOOL,
@@ -87,6 +90,8 @@ export type SessionContext = {
 export type SessionServerMsg =
   | {
       type: "hello";
+      provider: ProviderId;
+      capabilities: ProviderCapabilities;
       context: SessionContext;
       auth: AuthState;
       authError?: string;
@@ -130,6 +135,10 @@ export type SessionServerMsg =
 
 export type SessionHubOptions = {
   context: SessionContext;
+  /** Which provider runs this session; defaults to `"claude"`. */
+  provider?: ProviderId;
+  /** Capability flags advertised on `hello`; defaults to `capabilitiesFor(provider)`. */
+  capabilities?: ProviderCapabilities;
   clock?: Clock;
   /** What main's time to answer is taken with; `clock` when left out. */
   mainClock?: Clock | undefined;
@@ -227,6 +236,8 @@ export class SessionHub {
   /** The surface feeds that Electron main reads. */
   readonly mainFeeds: MainFeeds;
   /** What a coordinator's tools ask Electron main. */
+  readonly provider: ProviderId;
+  readonly capabilities: ProviderCapabilities;
   readonly coordinatorCalls: CoordinatorCalls;
   readonly appCalls: AppCalls;
   readonly checklist = new Checklist((noted) => {
@@ -282,6 +293,8 @@ export class SessionHub {
   private clock: Clock;
 
   constructor(private opts: SessionHubOptions) {
+    this.provider = opts.provider ?? "claude";
+    this.capabilities = opts.capabilities ?? capabilitiesFor(this.provider);
     this.clock = opts.clock ?? realClock;
     this.threadId = opts.threadId ?? randomUUID();
     this.status = new AgentStatus((m) => this.broadcast(m), this.opts.windows);
@@ -406,6 +419,8 @@ export class SessionHub {
     const checklist = this.checklist.current();
     return {
       type: "hello",
+      provider: this.provider,
+      capabilities: this.capabilities,
       context: this.opts.context,
       ...this.status.hello(),
       threadId: this.threadId,

@@ -226,12 +226,14 @@ describe("SubagentController", () => {
       () => [],
     );
     const signal = new AbortController().signal;
-    const subagentCard = cards.canUseTool("Bash", { command: "ls" }, {
+    const subagentCard = cards.decide({
+      toolCallId: "c1",
+      tool: "Bash",
+      input: { command: "ls" },
       signal,
-      toolUseID: "c1",
-      agentID: "task-1",
-    } as never);
-    void cards.canUseTool("Bash", { command: "pwd" }, { signal, toolUseID: "c2" } as never);
+      agentId: "task-1",
+    });
+    void cards.decide({ toolCallId: "c2", tool: "Bash", input: { command: "pwd" }, signal });
 
     let currentAgent: SessionAgent | null = makeAgent({
       stopTask: async (id) => {
@@ -263,7 +265,7 @@ describe("SubagentController", () => {
 
     // Successful stop cancels only task-1's pending card.
     ctl.handle(client, { type: "stop-subagent", id: "task-1" });
-    expect(await subagentCard).toEqual({ behavior: "deny", message: "The subagent was stopped." });
+    expect(await subagentCard).toEqual({ allow: false, message: "The subagent was stopped." });
     expect(stopped).toEqual(["task-1"]);
     expect(cards.cards()).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: "subagent-stop", background: true });

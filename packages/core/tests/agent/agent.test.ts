@@ -17,7 +17,7 @@ import {
 } from "../../src/agent/agent.js";
 import { buildSdkEnv, STRIPPED_CREDENTIALS } from "../../src/claude-code/env.js";
 import { sumModelUsage } from "../../src/conversation/stored-usage.js";
-import type { Feature } from "../../src/feature.js";
+import type { ToolGroup } from "../../src/feature.js";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "agent-"));
 
@@ -221,7 +221,7 @@ describe("agent.ts read-only session", () => {
         readOnly: true,
         trusted: true,
         permissionMode: "acceptEdits",
-        feature: { mcpServers: { ui: {} as never }, hooks: { Stop: [] }, prompt: "Open surfaces." },
+        feature: { toolGroups: [{ name: "ui", tools: [] }], hooks: { Stop: [] }, prompt: "Open surfaces." },
         resume: { id: "11111111-2222-3333-4444-555555555555", fork: false },
         model: "opus",
       }),
@@ -863,21 +863,33 @@ describe("agent.ts turns (AG-UI runs)", () => {
 });
 
 describe("agent.ts feature", () => {
-  const server = { type: "sdk", name: "vc", instance: {} } as unknown as Feature["mcpServers"][string];
+  const group: ToolGroup = { name: "vc", tools: [] };
   const hooks = { Stop: [{ hooks: [async () => ({})] }] };
 
-  it("merges the feature's MCP servers, hooks, prompt and plugin folder into the options", () => {
+  it("merges the feature's tool groups, hooks, beforeTurn, prompt and plugin folder into the options", async () => {
     const o = buildOptions(
-      config({ feature: { mcpServers: { vc: server }, hooks, prompt: "Use screens.", pluginDir: "/app/plugin" } }),
+      config({
+        feature: {
+          toolGroups: [group],
+          hooks,
+          beforeTurn: [async () => "Fresh context"],
+          prompt: "Use screens.",
+          pluginDir: "/app/plugin",
+        },
+      }),
     );
     expect(Object.keys(o.mcpServers ?? {})).toEqual(["vc"]);
-    expect(o.hooks).toBe(hooks);
+    expect(o.hooks?.Stop).toBe(hooks.Stop);
+    const [beforeHook] = o.hooks?.UserPromptSubmit?.[0]?.hooks ?? [];
+    expect(await beforeHook?.({} as never, undefined, { signal: new AbortController().signal })).toEqual({
+      hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: "Fresh context" },
+    });
     expect(o.systemPrompt).toEqual({ type: "preset", preset: "claude_code", append: "Use screens." });
     expect(o.plugins).toEqual([{ type: "local", path: "/app/plugin", skipMcpDiscovery: true }]);
   });
 
   it("leaves out what the feature does not give", () => {
-    const o = buildOptions(config({ feature: { mcpServers: {}, prompt: "" } }));
+    const o = buildOptions(config({ feature: { toolGroups: [], prompt: "" } }));
     expect(o).not.toHaveProperty("hooks");
     expect(o).not.toHaveProperty("plugins");
   });

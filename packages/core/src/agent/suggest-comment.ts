@@ -3,8 +3,8 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { createSdkMcpServer, type McpSdkServerConfigWithInstance, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { defineTool, type ToolGroup } from "../feature.js";
 import { SUGGEST_COMMENT_TOOL } from "../protocol.js";
 import { git } from "../review/diff.js";
 
@@ -25,15 +25,15 @@ export function whyNoComment(cwd: string, at: { path: string; line: number; text
   return null;
 }
 
-/** What Claude hears of a comment it suggested. The window reads the commit: after a push the line may hold other code. */
+/** What the agent hears of a comment it suggested. The window reads the commit: after a push the line may hold other code. */
 export async function takenAs(cwd: string, at: { path: string; line: number }): Promise<string> {
   const commit = (await git(cwd, ["rev-parse", "HEAD"])).trim();
   return `A draft for the reviewer at ${at.path}:${at.line}, commit ${commit}. It isn't posted, and shows only on a file the pull request changes.`;
 }
 
-/** The server that holds the tool, one per query. */
-export function suggestCommentServer(cwd: string): Record<string, McpSdkServerConfigWithInstance> {
-  const suggest = tool(
+/** The tool group that holds `suggest_comment`. */
+export function suggestCommentToolGroup(cwd: string): ToolGroup {
+  const suggest = defineTool(
     NAME,
     "Suggest a review comment to the author on one line of a file. The reviewer sees it as a draft at that line and decides whether to post it; nothing is sent. Use it when the conversation leads to a comment worth leaving, or the reviewer asks for one.",
     {
@@ -48,5 +48,5 @@ export function suggestCommentServer(cwd: string): Record<string, McpSdkServerCo
         : { content: [{ type: "text", text: await takenAs(cwd, at) }] };
     },
   );
-  return { [SERVER]: createSdkMcpServer({ name: SERVER, version: "1.0.0", tools: [suggest] }) };
+  return { name: SERVER, version: "1.0.0", tools: [suggest] };
 }

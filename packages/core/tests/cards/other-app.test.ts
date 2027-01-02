@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CardBroker } from "../../src/cards/cards.js";
 import { otherAppKind } from "../../src/cards/other-app.js";
 import { askBeforeOpening } from "../../src/cards/sends.js";
+import { asClaudeCanUseTool } from "../../src/claude-code/permissions.js";
 import { type ApprovalCard, type Card, OPEN_OTHER_APP_TOOL, USE_OTHER_APP_TOOL } from "../../src/protocol.js";
 
 const calculator = { id: "com.apple.calculator", name: "Calculator" };
@@ -13,6 +14,7 @@ function session({ scheduled = false } = {}) {
   const cards: Card[] = [];
   const events = { onAlways: () => undefined, onCard: (c: Card) => void cards.push(c), onClosed: () => undefined };
   const broker = new CardBroker(events, new Set(), "/repo", () => []);
+  const canUseTool = asClaudeCanUseTool(broker);
   const hook = askBeforeOpening(broker, scheduled)[0]?.hooks[0] as HookCallback;
   const { signal } = new AbortController();
   let calls = 0;
@@ -23,7 +25,7 @@ function session({ scheduled = false } = {}) {
   };
   const canUse = (tool: string, given: Record<string, unknown>, more: object = {}) => {
     const suggestions = [{ type: "addRules", behavior: "allow", destination: "session", rules: [{ toolName: tool }] }];
-    return broker.canUseTool(tool, given, {
+    return canUseTool(tool, given, {
       ...{ signal, toolUseID: `t${calls}`, suggestions, ...more },
     } as unknown as Parameters<CanUseTool>[2]);
   };

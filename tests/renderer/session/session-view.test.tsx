@@ -252,10 +252,13 @@ describe("a session view's message box", () => {
   it("closes a question of Claude's with what you write instead, but not once you answered it", async () => {
     const { hub, agent, sent } = await mount();
     const question = { question: "Which first?", header: "Tests", multiSelect: true, options: [] };
-    const opts = { signal: new AbortController().signal, toolUseID: "t", requestId: "r" };
+    const signal = new AbortController().signal;
     send("Fix the cart");
     act(() => hub.onAgentChunk({ type: "RUN_STARTED", threadId: "t", runId: "r" } as never));
-    act(() => void hub.cards.canUseTool("AskUserQuestion", { questions: [question] }, opts));
+    act(
+      () =>
+        void hub.cards.decide({ toolCallId: "t", tool: "AskUserQuestion", input: { questions: [question] }, signal }),
+    );
     await screen.findByRole("group", { name: "Which first?" });
     act(() => hold(held(...hub.cards.cards().map((c) => c.id))));
     await act(async () => send("And the changelog"));
@@ -275,15 +278,20 @@ describe("a session view's message box", () => {
 
   it("denies an approval and closes a surface with what you write instead", async () => {
     const { hub, agent } = await mount();
-    const opts = { signal: new AbortController().signal, toolUseID: "t", requestId: "r" };
+    const signal = new AbortController().signal;
     send("Fix the cart");
     act(() => hub.onAgentChunk({ type: "RUN_STARTED", threadId: "t", runId: "r" } as never));
     let run: unknown;
-    act(() => void hub.cards.canUseTool("Bash", { command: "rm -rf .next" }, opts).then((r) => (run = r)));
+    act(
+      () =>
+        void hub.cards
+          .decide({ toolCallId: "t", tool: "Bash", input: { command: "rm -rf .next" }, signal })
+          .then((r) => (run = r)),
+    );
     await screen.findByRole("region", { name: "Approve Bash?" });
     await act(async () => send("Keep .next"));
     expect(agent.steer).toHaveBeenLastCalledWith("Keep .next", [], expect.any(String));
-    await waitFor(() => expect(run).toMatchObject({ behavior: "deny" }));
+    await waitFor(() => expect(run).toMatchObject({ allow: false }));
 
     const { broker } = hub.surfaces;
     act(() => void broker.open({ dsl: 'surface "receipt" wait=true { text "x" }' }));
@@ -591,10 +599,12 @@ describe("a session view's message box", () => {
     const questions = [{ question: "Which tests?", header: "Tests", multiSelect: true, options: [] }];
     send("None of these");
     act(() => {
-      void hub.cards.canUseTool("AskUserQuestion", { questions }, {
+      void hub.cards.decide({
+        toolCallId: "ask",
+        tool: "AskUserQuestion",
+        input: { questions },
         signal: new AbortController().signal,
-        toolUseID: "ask",
-      } as never);
+      });
     });
     expect(screen.getByText("Which tests?")).toBeTruthy();
     click("Send now");
@@ -769,8 +779,17 @@ describe("a session view's subagents and cards", () => {
 
   it("goes from Review, or ↵ in the pane, to the card in the chat, and on none of its answers", async () => {
     const { hub } = await mountWithAgent();
-    const opts = { signal: new AbortController().signal, toolUseID: "t", requestId: "r", agentID: "task1" };
-    act(() => void hub.cards.canUseTool("Bash", { command: "npm test" }, opts));
+    const signal = new AbortController().signal;
+    act(
+      () =>
+        void hub.cards.decide({
+          toolCallId: "t",
+          tool: "Bash",
+          input: { command: "npm test" },
+          agentId: "task1",
+          signal,
+        }),
+    );
     act(() => void fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true }));
     const pane = screen.getByRole("region", { name: "Subagents" });
     expect(pane.textContent).toContain("Waits for you: wants to run a command");
@@ -785,12 +804,14 @@ describe("a session view's subagents and cards", () => {
   it("offers Review only for the card the chat shows, not for one that waits behind it", async () => {
     const { hub } = await mountWithAgent();
     act(() => hub.setSubagent({ ...subagent, id: "task2", description: "Run the tests" }));
-    const ask = (agentID: string, command: string) =>
-      hub.cards.canUseTool(
-        "Bash",
-        { command },
-        { signal: new AbortController().signal, toolUseID: agentID, requestId: agentID, agentID },
-      );
+    const ask = (agentId: string, command: string) =>
+      hub.cards.decide({
+        toolCallId: agentId,
+        tool: "Bash",
+        input: { command },
+        agentId,
+        signal: new AbortController().signal,
+      });
     act(() => void ask("task1", "rm -rf build"));
     act(() => void ask("task2", "npm test"));
     const band = () => document.querySelector<HTMLElement>(".kd-band");

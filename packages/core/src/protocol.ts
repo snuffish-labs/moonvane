@@ -1711,6 +1711,72 @@ export const COORDINATOR_REASON = "A coordinator has no tool to ask you about, s
 export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type EffortLevel = (typeof EFFORT_LEVELS)[number];
 
+/** Agent backends MoonVane can run a session on. */
+export const PROVIDER_IDS = ["claude", "antigravity"] as const;
+export type ProviderId = (typeof PROVIDER_IDS)[number];
+
+/** What a provider backend supports, advertised on `hello` so the UI gates unavailable features cleanly. */
+export type ProviderCapabilities = {
+  /** Mid-turn message steering (`steer()`). */
+  steer: boolean;
+  /** Mid-turn / side questions (`aside()`). */
+  aside: boolean;
+  /** Forking or rewinding a conversation to an earlier message. */
+  rewind: boolean;
+  /** Removing a single turn from the conversation. */
+  removeTurn: boolean;
+  /** Effort level selector in the session menu. */
+  effort: boolean;
+  /** Context window breakdown meter (`refreshContext()`). */
+  contextParts: boolean;
+  /** Live subscription rate-limit usage bars. */
+  rateLimits: boolean;
+  /** Pre/Post compaction lifecycle hooks (`askCompact`). */
+  compactHooks: boolean;
+  /** Stopping individual subagents (`stopTask()`). */
+  perTaskStop: boolean;
+  /** Live MCP server inspection/retry/OAuth UI (`agent.mcp`). */
+  mcpManagement: boolean;
+  /** Adding extra working folders to a live session (`additionalDirectories`). */
+  extraFolders: boolean;
+};
+
+export const CLAUDE_CAPABILITIES: ProviderCapabilities = {
+  steer: true,
+  aside: true,
+  rewind: true,
+  removeTurn: true,
+  effort: true,
+  contextParts: true,
+  rateLimits: true,
+  compactHooks: true,
+  perTaskStop: true,
+  mcpManagement: true,
+  extraFolders: true,
+};
+
+export const ANTIGRAVITY_CAPABILITIES: ProviderCapabilities = {
+  steer: false,
+  aside: false,
+  rewind: false,
+  removeTurn: false,
+  effort: false,
+  contextParts: false,
+  rateLimits: false,
+  compactHooks: false,
+  perTaskStop: false,
+  mcpManagement: false,
+  extraFolders: false,
+};
+
+export function capabilitiesFor(provider: ProviderId): ProviderCapabilities {
+  return provider === "antigravity" ? ANTIGRAVITY_CAPABILITIES : CLAUDE_CAPABILITIES;
+}
+
+export function isProviderId(value: unknown): value is ProviderId {
+  return typeof value === "string" && (PROVIDER_IDS as readonly string[]).includes(value);
+}
+
 /** A model the session can switch to, from the SDK's supportedModels(). */
 export type ModelOption = {
   value: string;

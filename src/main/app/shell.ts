@@ -118,7 +118,7 @@ export class KnownFolders {
 
 /** The session host's flags that pick where a session starts from; a restart resumes instead, so it drops them. */
 const START_FLAGS = ["--fork", "--brief", "--continue", "--force"];
-const TAKES_VALUE = new Set(["--fork", "--brief", "--permission-mode", "--model"]);
+const TAKES_VALUE = new Set(["--fork", "--brief", "--provider", "--permission-mode", "--model"]);
 
 /**
  * The session host's arguments for one session: the launch's own (after `--`), with the session's permission mode and
@@ -163,7 +163,8 @@ export function sessionArgs(
 }
 
 /** What the session was picked to run with. */
-const chosenArgs = ({ mode, model, effort }: SessionStart): string[] => [
+const chosenArgs = ({ provider, mode, model, effort }: SessionStart): string[] => [
+  ...(provider && provider !== "claude" ? ["--provider", provider] : []),
   ...(mode ? ["--permission-mode", mode] : []),
   ...(model ? ["--model", model] : []),
   ...(effort ? ["--effort", effort] : []),

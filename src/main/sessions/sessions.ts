@@ -20,6 +20,7 @@ import {
   type MainMsg,
   type OwnFindingsCall,
   type PermissionMode,
+  type ProviderId,
   type RunningTask,
   type SaidBy,
 } from "@moonvane/core/protocol";
@@ -76,6 +77,8 @@ export type PlanToRun = { draft: PlanDraft; commits: boolean; file?: string };
 /** A session as saved in `open-sessions.json` and passed to `Sessions.bringBack` on the next launch. */
 export type OpenSession = {
   cwd: string;
+  /** The provider that runs this session; absent in files from before multiple providers (defaults to `"claude"`). */
+  provider?: ProviderId;
   /** The Claude Code session to go on with; null when it never got one, so it starts afresh in `cwd`. */
   resume: string | null;
   mode: PermissionMode | null;
@@ -241,8 +244,10 @@ export type FolderGone = {
 
 export type SessionInfo = {
   id: string;
-  /** The folder Claude Code works in. */
+  /** The folder the agent works in. */
   cwd: string;
+  /** Which provider runs this session; absent for Claude. */
+  provider?: ProviderId;
   /** The name the user gave it (Rename, ⌘R); absent, the window names it after what it is about, or its folder. */
   title?: string;
   /** What it is about, as Claude Code names its session (title, summary or first prompt); absent until it has one. */
@@ -415,6 +420,8 @@ export type SessionInfo = {
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
 export type SessionStart = {
+  /** Which provider runs this session; absent defaults to `"claude"`. */
+  provider?: ProviderId;
   resume: string | null;
   mode: PermissionMode | null;
   /** The model it starts on (a Claude Code alias); null is the user's own. */
@@ -801,6 +808,9 @@ const readsFrom = ({ skill, turns, cut, activeAt }: OpenSession) =>
   (turns === 0 || (cut && turns === 1) ? skill?.at : undefined) ?? (cut ? activeAt : null);
 
 const notCut = ({ cut: _, cutBeside: __, ...info }: Entry["info"]): Entry["info"] => info;
+
+const withProvider = (provider?: ProviderId): { provider?: ProviderId } =>
+  provider && provider !== "claude" ? { provider } : {};
 
 /** What a session starts with unless its caller says otherwise. */
 const FRESH: Omit<OpenSession, "cwd"> = {
@@ -1395,6 +1405,7 @@ export class Sessions {
   private register(start: OpenSession, from: string | null, startedBy: string | null = null): Entry {
     const {
       cwd,
+      provider,
       resume,
       mode,
       model,
@@ -1440,6 +1451,7 @@ export class Sessions {
       info: {
         id,
         cwd,
+        ...withProvider(provider),
         startedAt: 0,
         ...activeSince(activeAt),
         ...titled(title),
@@ -1628,6 +1640,7 @@ export class Sessions {
     };
     return opened.map((e) => ({
       cwd: e.info.cwd,
+      ...withProvider(e.info.provider),
       resume: e.resume,
       mode: e.mode,
       model: e.model,
@@ -2577,6 +2590,7 @@ export class Sessions {
       child = this.fork(
         cwd,
         {
+          ...withProvider(info.provider),
           resume: entry.resume,
           ...picksOf(entry),
           from: entry.resume ? null : entry.from,

@@ -1,10 +1,9 @@
 // SurfaceFeature: MoonVane's in-process MCP server (`kladler_ui`) and Feature definition for DSL surfaces.
 
 import { join } from "node:path";
-import { createSdkMcpServer, type HookJSONOutput, tool } from "@anthropic-ai/claude-agent-sdk";
 import { type Diagnostic, type JsonObject, parsePatch, printSurface } from "@moonvane/dsl";
 import { z } from "zod";
-import type { Feature } from "../feature.js";
+import { defineTool, type SessionFeature } from "../feature.js";
 import { TEMPLATE_DRAFT_MOST, type TemplateExample } from "../protocol.js";
 import type { PendingAsker } from "../session/pending-work.js";
 import type { SurfaceBroker, SurfaceOpenResult, SurfacePatchResult } from "./broker.js";
@@ -183,15 +182,6 @@ export type SurfaceFeatureOptions = {
   making?: TemplateMaking;
 };
 
-/** The id of the tool call an MCP tool's handler was called for. */
-export function extractToolUseId(extra: unknown): string | undefined {
-  if (!extra || typeof extra !== "object") return undefined;
-  const rec = extra as { toolUseId?: unknown; _meta?: Record<string, unknown> };
-  if (typeof rec.toolUseId === "string" && rec.toolUseId) return rec.toolUseId;
-  const metaId = rec._meta?.["claudecode/toolUseId"];
-  return typeof metaId === "string" && metaId ? metaId : undefined;
-}
-
 /** Refuses what `asker` does to `id` as it was before the user changed the draft, and gives it as it is now. */
 function outdated(
   broker: SurfaceBroker,
@@ -207,14 +197,8 @@ function outdated(
     : textResult(`Nothing was drawn. ${now}\n\nKeep their change, and draw yours on it.`, true);
 }
 
-/** Gives Claude, with your message, the draft's source when you changed it since. */
-function tellEdit(broker: SurfaceBroker, making: TemplateMaking): HookJSONOutput {
-  const text = editedDraft(broker, making, "hook");
-  return text === null ? {} : { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: text } };
-}
-
-/** Creates the `@moonvane/core` `Feature` that equips a Claude Code session with DSL surfaces over AG-UI. */
-export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeatureOptions = {}): Feature {
+/** Creates the `@moonvane/core` `SessionFeature` that equips a session with DSL surfaces over AG-UI. */
+export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeatureOptions = {}): SessionFeature {
   const { making } = opts;
   /**
    * Hands on the draft of a session that makes a template when surface `id` is it, and answers with what Claude is to
@@ -244,7 +228,7 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
   const noted = (result: ToolTextResult, note: string): ToolTextResult =>
     note === "" ? result : { ...result, content: [{ type: "text", text: `${result.content[0].text}${note}` }] };
 
-  const openTool = tool(
+  const openTool = defineTool(
     "surface_open",
     "Open or update a native MoonVane DSL surface beside the chat. Use it by default, with wait=false, when your answer to the user can be shown: a list of things with fields, a comparison, a flow, numbers, status or a mockup. A subagent reports to the agent that started it, so it opens one only when told to. Set wait=true to pause until the user replies, or omit wait to let confidence gating decide.",
     {
@@ -253,9 +237,8 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
       wait: z.boolean().optional().describe("True to block for user reply; false to show non-blocking"),
       replaces: z.string().optional().describe("Earlier surface id this version replaces for diffing"),
     },
-    async (args, extra) => {
-      const toolUseId = extractToolUseId(extra);
-      const asker = opts.askerFor?.(toolUseId);
+    async (args, meta) => {
+      const asker = opts.askerFor?.(meta.toolUseId);
       const old = outdated(broker, making, () => broker.idOf(args.dsl), asker);
       if (old) return old;
       const res = await broker.open({
@@ -270,14 +253,14 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
     },
   );
 
-  const patchTool = tool(
+  const patchTool = defineTool(
     "surface_patch",
     'Apply surgical `$data` or AST updates (`patch "<id>" { ... }`) to an open surface in place.',
     {
       dsl: z.string().describe('A `patch "<id>" { data /k = v; set @node.prop val; ... }` block'),
     },
-    async (args, extra) => {
-      const asker = opts.askerFor?.(extractToolUseId(extra));
+    async (args, meta) => {
+      const asker = opts.askerFor?.(meta.toolUseId);
       const old = outdated(broker, making, () => parsePatch(args.dsl).patch?.surfaceId, asker);
       if (old) return old;
       const res = broker.patch(args.dsl, asker);
@@ -285,14 +268,14 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
     },
   );
 
-  const closeTool = tool(
+  const closeTool = defineTool(
     "surface_close",
     "Close an open surface by id.",
     {
       id: z.string().describe("Surface id to close"),
     },
-    async (args, extra) => {
-      const asker = opts.askerFor?.(extractToolUseId(extra));
+    async (args, meta) => {
+      const asker = opts.askerFor?.(meta.toolUseId);
       const old = outdated(broker, making, () => args.id, asker);
       if (old) return old;
       if (broker.sharedWith(args.id, asker)) {
@@ -315,7 +298,7 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
     ownTemplates === undefined
       ? []
       : [
-          tool(
+          defineTool(
             "surface_template",
             "Get the source of one of the user's own templates, to start a surface from.",
             { file: z.string().describe("The template's file name, as the prompt lists it") },
@@ -339,7 +322,7 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
     making === undefined
       ? []
       : [
-          tool(
+          defineTool(
             "template_examples",
             "Name the example data the user can try the template's draft with before they save it.",
             {
@@ -367,14 +350,6 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
           ),
         ];
 
-  const server = createSdkMcpServer({
-    name: SURFACE_SERVER_NAME,
-    version: "0.1.0",
-    tools: [openTool, patchTool, closeTool, ...templateTool, ...examplesTool],
-    // Behind tool search, Claude would have to look the tools up first, and answers in Markdown instead.
-    alwaysLoad: true,
-  });
-
   const prompt = [
     SURFACE_PROMPT,
     broker.codeAllowed ? CODE_DRAWING_PROMPT : "",
@@ -384,8 +359,16 @@ export function createSurfaceFeature(broker: SurfaceBroker, opts: SurfaceFeature
     .filter(Boolean)
     .join("\n\n");
   return {
-    mcpServers: { [SURFACE_SERVER_NAME]: server },
+    toolGroups: [
+      {
+        name: SURFACE_SERVER_NAME,
+        version: "0.1.0",
+        tools: [openTool, patchTool, closeTool, ...templateTool, ...examplesTool],
+        // Behind tool search, Claude would have to look the tools up first, and answers in Markdown instead.
+        alwaysLoad: true,
+      },
+    ],
     prompt,
-    ...(making && { hooks: { UserPromptSubmit: [{ hooks: [async () => tellEdit(broker, making)] }] } }),
+    ...(making ? { beforeTurn: [async () => editedDraft(broker, making, "hook")] } : {}),
   };
 }

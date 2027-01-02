@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { EventType, type StreamChunk } from "@tanstack/ai";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { STOPPED_CODE } from "../../src/agent/agui.js";
+import { toClaudeMcpServer } from "../../src/claude-code/feature.js";
 import type { Noted } from "../../src/protocol.js";
 import { CHECKLIST_TOOL, CHOICE_TOOL } from "../../src/protocol.js";
-import { CHECKLIST_SERVER, checklistServer, checklistTools } from "../../src/session/checklist.js";
+import { CHECKLIST_SERVER, checklistToolGroup, checklistTools } from "../../src/session/checklist.js";
 import { keepChecklist, readChecklist } from "../../src/session/checklist-store.js";
 import {
   MOONVANE_AUTO_ALLOWED_TOOLS,
@@ -188,7 +189,9 @@ describe("the checklist's tools", () => {
   it("need no approval, and stand in Claude's view, not behind tool search", async () => {
     expect(MOONVANE_AUTO_ALLOWED_TOOLS).toContain(CHECKLIST_TOOL);
     expect(MOONVANE_AUTO_ALLOWED_TOOLS).toContain(CHOICE_TOOL);
-    const server = checklistServer({ list: () => undefined, chose: () => undefined }, () => ({ kind: "main" }));
+    const server = toClaudeMcpServer(
+      checklistToolGroup({ list: () => undefined, chose: () => undefined }, () => ({ kind: "main" })),
+    );
     type Tools = { result: { tools: { name: string; _meta?: Record<string, unknown> }[] } };
     const listed = new Promise<Tools>((resolve) => {
       const transport = {

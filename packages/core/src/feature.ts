@@ -1,28 +1,65 @@
-// The feature contract (plan phase 0c, decision 0002): what a feature such as vc gives a session. MoonVane merges
-// it into the session's `query()` options. Written for vc, its only feature; it grows when a second one needs more.
-import type { McpSdkServerConfigWithInstance, Options } from "@anthropic-ai/claude-agent-sdk";
+// Provider-neutral tool and session-feature contract (plan MP2).
+// Features declare plain `ToolGroup` descriptors and `beforeTurn` context hooks; each provider adapts them to its own
+// transport (in-process SDK MCP servers for Claude Code, loopback Streamable HTTP `LocalMcpBridge` for ACP).
 
-export type Feature = {
-  /** In-process MCP servers by name; one instance per query, as an instance stays bound to its first transport. */
-  mcpServers: Record<string, McpSdkServerConfigWithInstance>;
-  /** SDK hooks (PreToolUse, PostToolUse, Stop, ...); absent when it has none. */
-  hooks?: Options["hooks"];
-  /** Appended to Claude Code's system prompt. */
+import type { z } from "zod";
+
+/** One content block returned by a MoonVane tool handler. */
+export type ToolContent = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
+
+/** Result returned by a MoonVane tool handler. */
+export type ToolResult = {
+  content: ToolContent[];
+  isError?: true;
+};
+
+/** Provider-neutral call metadata passed alongside validated tool arguments. */
+export type ToolCallMeta = {
+  toolUseId?: string | undefined;
+};
+
+export type ToolShape = Record<string, z.ZodType>;
+
+/** One provider-neutral tool definition backed by a Zod object shape. */
+export type ToolDef = {
+  name: string;
+  description: string;
+  inputSchema: ToolShape;
+  handler: (args: Record<string, unknown>, meta: ToolCallMeta) => Promise<ToolResult>;
+};
+
+/** One named MCP tool server (group of related tools) served in-process for a session. */
+export type ToolGroup = {
+  name: string;
+  version?: string;
+  /** Hint for providers with lazy tool discovery (e.g. Claude Code `alwaysLoad`). */
+  alwaysLoad?: true;
+  tools: readonly ToolDef[];
+};
+
+/** Context injected before a user turn (mapped to UserPromptSubmit hooks on Claude, or turn context on ACP). */
+export type BeforeTurnHook = () => Promise<string | null>;
+
+/** Provider-neutral feature bundle attached to a session. */
+export type SessionFeature = {
+  toolGroups: readonly ToolGroup[];
   prompt: string;
-  /** A Claude Code plugin folder: its skills show as `/<plugin>:<name>`. */
+  beforeTurn?: readonly BeforeTurnHook[];
+  /** Optional provider-specific plugin folder (e.g. Claude Code plugin skills). */
   pluginDir?: string;
 };
 
-/** The session options a feature sets; none without a feature. */
-export function featureOptions(feature: Feature | null): Partial<Options> {
-  if (!feature) return {};
+/** Defines a typed `ToolDef` while erasing its argument shape for storage in a `ToolGroup`. */
+export function defineTool<S extends ToolShape>(
+  name: string,
+  description: string,
+  inputSchema: S,
+  handler: (args: z.infer<z.ZodObject<S>>, meta: ToolCallMeta) => Promise<ToolResult>,
+): ToolDef {
   return {
-    // An in-process server's tools are allowed by CardBroker.canUseTool when mcpServer.source is "sdk"; a bare
-    // allowedTools entry would shadow canUseTool (SDK warning CLAUDE_SDK_CAN_USE_TOOL_SHADOWED).
-    mcpServers: feature.mcpServers,
-    systemPrompt: { type: "preset", preset: "claude_code", append: feature.prompt },
-    ...(feature.hooks ? { hooks: feature.hooks } : {}),
-    // The feature owns its MCP servers: the plugin's own MCP config is never read.
-    ...(feature.pluginDir ? { plugins: [{ type: "local", path: feature.pluginDir, skipMcpDiscovery: true }] } : {}),
+    name,
+    description,
+    inputSchema,
+    handler: (args, meta) => handler(args as z.infer<z.ZodObject<S>>, meta),
   };
 }

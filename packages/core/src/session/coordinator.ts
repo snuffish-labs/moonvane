@@ -1,10 +1,9 @@
 // A coordinator (decision 0071): a session with none of Claude Code's tools that plans and watches the sessions of a
 // repository, or of several (decision 0093). Its own tools ask main, which holds the sessions, so what it may do is decided there and not in its prompt.
 
-import { createSdkMcpServer, type HookCallback, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { CardBroker } from "../cards/cards.js";
-import type { Feature } from "../feature.js";
+import { defineTool, type SessionFeature, type ToolDef, type ToolResult } from "../feature.js";
 import {
   ASKS,
   asksOf,
@@ -15,7 +14,6 @@ import {
   reportOf,
 } from "../protocol.js";
 import type { Clock } from "../runtime/lifecycle.js";
-import { extractToolUseId } from "../surfaces/feature.js";
 import type { PendingAsker } from "./pending-work.js";
 
 const SERVER = "moonvane-coordinator";
@@ -194,9 +192,9 @@ When you end a turn with a question to the person, give it in the report's \`ask
 export function reportTool(
   onReport: (report: Report) => void,
   askerFor: (toolUseId: string | undefined) => PendingAsker,
-) {
-  const refused = (text: string) => ({ content: [{ type: "text" as const, text }], isError: true });
-  return tool(
+): ToolDef {
+  const refused = (text: string): ToolResult => ({ content: [{ type: "text" as const, text }], isError: true });
+  return defineTool(
     "report",
     "Tell the coordinator that started this session how its work went, in three short texts, and ask the person what is theirs to say.",
     {
@@ -222,8 +220,8 @@ export function reportTool(
         .optional()
         .describe("What you ask the person as you end the turn; leave it out when you ask nothing"),
     },
-    async (input, extra) => {
-      if (askerFor(extractToolUseId(extra)).kind === "subagent")
+    async (input, meta) => {
+      if (askerFor(meta.toolUseId).kind === "subagent")
         return refused("Only the session's main agent reports to the coordinator. Give your result in your answer.");
       if (input.asks && !asksOf(input.asks))
         return refused(
@@ -245,7 +243,7 @@ export const startedTools = (
   calls: CoordinatorCalls,
   onReport: (report: Report) => void,
   askerFor: (toolUseId: string | undefined) => PendingAsker,
-) => [reportTool(onReport, askerFor), readNotesTool(calls)];
+): ToolDef[] => [reportTool(onReport, askerFor), readNotesTool(calls)];
 
 /** How long main has to answer a call that waits for nobody. */
 export const COORDINATE_MS = 10_000;
@@ -291,8 +289,8 @@ export class CoordinatorCalls {
   }
 }
 
-/** What a call gives Claude: what main answers. */
-async function resultOf(calls: CoordinatorCalls, call: CoordinateCall) {
+/** What a call gives the agent: what main answers. */
+async function resultOf(calls: CoordinatorCalls, call: CoordinateCall): Promise<ToolResult> {
   const answer = await calls.ask(call);
   return "error" in answer
     ? { content: [{ type: "text" as const, text: answer.error }], isError: true }
@@ -300,30 +298,26 @@ async function resultOf(calls: CoordinatorCalls, call: CoordinateCall) {
 }
 
 /**
- * How the sessions stand and what no wake has said yet, with each message Claude gets: it often answers without a look
- * of its own, from what it heard long ago. As a hook, so that the chat shows only what the user or MoonVane wrote.
+ * How the sessions stand and what no wake has said yet, with each message the coordinator gets: it often answers
+ * without a look of its own, from what it heard long ago. Injected before each turn so the chat shows only what the
+ * user or MoonVane wrote.
  */
-const catchUp =
-  (calls: CoordinatorCalls): HookCallback =>
-  async (input) => {
-    if (input.hook_event_name !== "UserPromptSubmit") return {};
-    const answer = await calls.ask({ tool: "catch_up" });
-    const { now, news, pictures } = "value" in answer ? answer.value : {};
-    const text =
-      "error" in answer
-        ? `MoonVane couldn't say how your sessions stand: ${answer.error} Call \`list_sessions\` before you say anything of them.`
-        : [
-            now
-              ? `From MoonVane, not from the person: how things stand now, as \`list_sessions\` returns it.\n${JSON.stringify(now)}`
-              : "From MoonVane, not from the person: how things stand now took too long or is too much to put here. Call `list_sessions` before you say anything of your sessions.",
-            ...(pictures ? [`The numbers \`start_sessions\` takes for the person's pictures:\n${pictures}`] : []),
-            ...(news ? [`What happened that you hadn't heard yet:\n${news}`] : []),
-          ].join("\n\n");
-    return { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: text } };
-  };
+async function catchUp(calls: CoordinatorCalls): Promise<string> {
+  const answer = await calls.ask({ tool: "catch_up" });
+  const { now, news, pictures } = "value" in answer ? answer.value : {};
+  return "error" in answer
+    ? `MoonVane couldn't say how your sessions stand: ${answer.error} Call \`list_sessions\` before you say anything of them.`
+    : [
+        now
+          ? `From MoonVane, not from the person: how things stand now, as \`list_sessions\` returns it.\n${JSON.stringify(now)}`
+          : "From MoonVane, not from the person: how things stand now took too long or is too much to put here. Call `list_sessions` before you say anything of your sessions.",
+        ...(pictures ? [`The numbers \`start_sessions\` takes for the person's pictures:\n${pictures}`] : []),
+        ...(news ? [`What happened that you hadn't heard yet:\n${news}`] : []),
+      ].join("\n\n");
+}
 
-const readNotesTool = (calls: CoordinatorCalls) =>
-  tool(
+const readNotesTool = (calls: CoordinatorCalls): ToolDef =>
+  defineTool(
     "read_notes",
     "Read the coordinator's notes on the repository: without a subject the subjects there are, with one its notes, each with the session it came from (null when the person wrote it) and when. Changes nothing.",
     { subject: z.string().optional().describe("One of the subjects; leave it out to list them") },
@@ -331,21 +325,25 @@ const readNotesTool = (calls: CoordinatorCalls) =>
   );
 
 /** What a coordinator runs with in place of a session's surfaces, `phase_done` and `work_done`. */
-export function coordinatorFeature(calls: CoordinatorCalls, cards: Pick<CardBroker, "ask">, folder: string): Feature {
+export function coordinatorFeature(
+  calls: CoordinatorCalls,
+  cards: Pick<CardBroker, "ask">,
+  folder: string,
+): SessionFeature {
   const asking = (call: CoordinateCall) => resultOf(calls, call);
-  const listSessions = tool(
+  const listSessions = defineTool(
     "list_sessions",
     "List your folders, and the open sessions in their repositories, with how each one stands now. Changes nothing.",
     {},
     () => asking({ tool: "list_sessions" }),
   );
-  const readSession = tool(
+  const readSession = defineTool(
     "read_session",
     "Read how one session in your repositories stands now, its last answer and its last report. Changes nothing.",
     { id: z.string().describe("The session's id, from list_sessions") },
     ({ id }) => asking({ tool: "read_session", id }),
   );
-  const startSessions = tool(
+  const startSessions = defineTool(
     "start_sessions",
     "Propose new sessions to the person. Starts nothing itself: it shows them a card with the briefs, and waits until they press Start or stop you. A session with phases runs them one after another, each in a new session. Returns each started session's id, folder and branch, and for one that waits in the queue what it waits for (`queued`).",
     {
@@ -386,7 +384,7 @@ export function coordinatorFeature(calls: CoordinatorCalls, cards: Pick<CardBrok
     },
     ({ sessions }) => asking({ tool: "start_sessions", sessions }),
   );
-  const noteWord = tool(
+  const noteWord = defineTool(
     "note_word",
     "Note something the person typed to you as a word you may act under. MoonVane refuses a quote that isn't in one of their messages to you, letter for letter apart from case and spaces. Returns the word's id.",
     {
@@ -398,13 +396,13 @@ export function coordinatorFeature(calls: CoordinatorCalls, cards: Pick<CardBrok
     },
     ({ quote }) => asking({ tool: "note_word", quote }),
   );
-  const listWords = tool(
+  const listWords = defineTool(
     "list_words",
     "List the words you noted, and whether each is still good, and the person's standing rules for each repository. Changes nothing.",
     {},
     () => asking({ tool: "list_words" }),
   );
-  const messageSession = tool(
+  const messageSession = defineTool(
     "message_session",
     "Send a message to a session you started, under a word or a standing rule of the person's that plainly covers it. They aren't asked first, and see it in the session and in a log. The session gets it once its turn is over.",
     {
@@ -417,7 +415,7 @@ export function coordinatorFeature(calls: CoordinatorCalls, cards: Pick<CardBrok
     },
     (message) => asking({ tool: "message_session", ...message }),
   );
-  const passOn = tool(
+  const passOn = defineTool(
     "pass_on",
     "Leave the question a session you started asks in its chat to the person, when no word and no standing rule of theirs covers it. Sends the session nothing, and makes no rule. MoonVane shows the person your reason and the rule you suggest.",
     {
@@ -437,7 +435,7 @@ export function coordinatorFeature(calls: CoordinatorCalls, cards: Pick<CardBrok
     },
     ({ rule = "", ...passed }) => asking({ tool: "pass_on", ...passed, rule }),
   );
-  const askUser = tool(
+  const askUser = defineTool(
     "ask_user",
     "Ask the person one question of your own, on a card with your options, and wait for their answer. Returns the answer, and the id of the word it is, which you may write to a session under. Changes nothing itself.",
     {
@@ -467,7 +465,7 @@ export function coordinatorFeature(calls: CoordinatorCalls, cards: Pick<CardBrok
       return asking({ tool: "ask_user", card: asked.answered });
     },
   );
-  const writeNote = tool(
+  const writeNote = defineTool(
     "write_note",
     "Note one thing a session learned about its repository, for the sessions you start there later. The person sees it in Notes. Returns the subjects there are now.",
     {
@@ -479,19 +477,20 @@ export function coordinatorFeature(calls: CoordinatorCalls, cards: Pick<CardBrok
     },
     (note) => asking({ tool: "write_note", ...note }),
   );
-  const server = createSdkMcpServer({
-    name: SERVER,
-    version: "1.0.0",
-    tools: [
-      ...[listSessions, readSession, startSessions, noteWord, listWords, messageSession, passOn, askUser],
-      ...[readNotesTool(calls), writeNote],
-    ],
-    // Tool search is one of the tools it doesn't have, so nothing could look these up.
-    alwaysLoad: true,
-  });
   return {
-    mcpServers: { [SERVER]: server },
-    hooks: { UserPromptSubmit: [{ hooks: [catchUp(calls)] }] },
+    toolGroups: [
+      {
+        name: SERVER,
+        version: "1.0.0",
+        tools: [
+          ...[listSessions, readSession, startSessions, noteWord, listWords, messageSession, passOn, askUser],
+          ...[readNotesTool(calls), writeNote],
+        ],
+        // Tool search is one of the tools it doesn't have, so nothing could look these up.
+        alwaysLoad: true,
+      },
+    ],
+    beforeTurn: [() => catchUp(calls)],
     prompt: PROMPT,
   };
 }

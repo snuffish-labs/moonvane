@@ -462,9 +462,9 @@ describe("a session's report", () => {
       (r) => reports.push(r),
       (id) => (id === "toolu_sub" ? { kind: "subagent", id: "t1" } : { kind: "main" }),
     );
-    expect(await handler(report, { _meta: { "claudecode/toolUseId": "toolu_sub" } })).toMatchObject({ isError: true });
+    expect(await handler(report, { toolUseId: "toolu_sub" })).toMatchObject({ isError: true });
     expect(reports).toEqual([]);
-    expect(await handler(report, { _meta: { "claudecode/toolUseId": "toolu_main" } })).not.toHaveProperty("isError");
+    expect(await handler(report, { toolUseId: "toolu_main" })).not.toHaveProperty("isError");
     expect(reports).toEqual([report]);
   });
 

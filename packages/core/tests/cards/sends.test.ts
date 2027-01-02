@@ -6,6 +6,7 @@ import type { CanUseTool, HookCallback, PermissionResult } from "@anthropic-ai/c
 import { describe, expect, it } from "vitest";
 import { CardBroker, SENDS_REASON } from "../../src/cards/cards.js";
 import { askBeforeSending } from "../../src/cards/sends.js";
+import { asClaudeCanUseTool } from "../../src/claude-code/permissions.js";
 import type { ApprovalCard, Card } from "../../src/protocol.js";
 
 /** The hooks of a session a coordinator started, with the real broker its cards go to. */
@@ -19,6 +20,7 @@ function session(cwd = "/") {
     () => ["Bash(gh pr merge *)"],
     () => `c${++n}`,
   );
+  const canUseTool = asClaudeCanUseTool(broker);
   const hooks = askBeforeSending(broker);
   const tool = hooks.PreToolUse?.[0]?.hooks[0] as HookCallback;
   const skill = hooks.PreSkillShellCommand?.[0]?.hooks[0] as HookCallback;
@@ -35,7 +37,7 @@ function session(cwd = "/") {
     beforeSkill: (command: string) =>
       skill(input("Bash", { command }, { hook_event_name: "PreSkillShellCommand" }), "t1", { signal: abort.signal }),
     canUse: (name: string, given: Record<string, unknown>, id = "t1", decisionReason?: string) =>
-      broker.canUseTool(name, given, {
+      canUseTool(name, given, {
         ...{ signal: abort.signal, toolUseID: id, requestId: "r", decisionReason },
         suggestions: [
           {

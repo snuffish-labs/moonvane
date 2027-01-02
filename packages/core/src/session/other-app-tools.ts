@@ -1,8 +1,8 @@
 // Claude's tools for the other apps on the computer (plan CU4). Main has the guard and what sees and clicks, so each call
 // asks main. Opening an app asks the user in every mode; using it asks as any other tool does.
 
-import { createSdkMcpServer, type McpSdkServerConfigWithInstance, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { defineTool, type ToolGroup } from "../feature.js";
 import { APP_KEYS, OTHER_APP_SIGHTS, OTHER_APPS_SERVER, type OtherAppStep } from "../protocol.js";
 import { type AppCalls, answered, element } from "./app-tools.js";
 
@@ -41,21 +41,21 @@ const step = z.discriminatedUnion("do", [
   }),
 ]);
 
-/** Claude's tools for the other apps. One for each agent, as an MCP server serves one connection. */
-export function otherAppsServer(calls: AppCalls): McpSdkServerConfigWithInstance {
-  const find = tool(
+/** Tools for other apps on the computer. */
+export function otherAppsToolGroup(calls: AppCalls): ToolGroup {
+  const find = defineTool(
     "find_other_app",
     "Find an app on the user's computer: its id, its name, where it is, and whether it is open.",
     { what: z.string().min(1).describe("Its name, its id, or the path of an app or a program") },
     ({ what }) => answered(calls, { tool: "find_other_app", what }),
   );
-  const open = tool(
+  const open = defineTool(
     "open_other_app",
     "Ask the user to let you use an app in this session, and open it behind what they do. Returns what its window holds.",
     { ...app, path: z.string().optional().describe("Its path, when find_other_app gives more than one with this id") },
     ({ id, name, path }) => answered(calls, { tool: "open_other_app", id, name, ...(path !== undefined && { path }) }),
   );
-  const look = tool(
+  const look = defineTool(
     "look_at_other_app",
     "Look at an app you opened with open_other_app.",
     {
@@ -69,7 +69,7 @@ export function otherAppsServer(calls: AppCalls): McpSdkServerConfigWithInstance
     },
     ({ id, name, show }) => answered(calls, { tool: "look_at_other_app", id, name, show }),
   );
-  const use = tool(
+  const use = defineTool(
     "use_other_app",
     "Use an app you opened with open_other_app as a person would: the steps in order, until one can't be done. Returns what its window holds after them, with new numbers.",
     {
@@ -80,5 +80,5 @@ export function otherAppsServer(calls: AppCalls): McpSdkServerConfigWithInstance
     ({ id, name, look, steps }) =>
       answered(calls, { tool: "use_other_app", id, name, look, steps: steps as OtherAppStep[] }),
   );
-  return createSdkMcpServer({ name: OTHER_APPS_SERVER, version: "1.0.0", tools: [find, open, look, use] });
+  return { name: OTHER_APPS_SERVER, version: "1.0.0", tools: [find, open, look, use] };
 }

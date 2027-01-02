@@ -26,11 +26,13 @@ function shown(tool: string, input: Record<string, unknown>) {
     cwd,
     () => [],
   );
-  void broker.canUseTool(tool, input, {
+  void broker.decide({
+    toolCallId: "t",
+    tool,
+    input,
     signal: new AbortController().signal,
-    toolUseID: "t",
     decisionReason: "This command requires approval",
-  } as never);
+  });
   const { change } = cards[0] as ApprovalCard;
   if (!change) return null;
   const sign = { same: " ", add: "+", del: "-" };
