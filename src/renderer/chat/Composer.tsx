@@ -167,6 +167,12 @@ export interface ComposerProps {
   tools?: ReactNode;
   /** What Send is called where it does something else, as home's Open on claude.ai and Send instead while something waits. */
   send?: ReactNode;
+  /** Secondary where another button in the view is primary (e.g. Save on Edit template or Answer on an open card). */
+  sendVariant?: "primary" | "secondary" | undefined;
+  /** Allows sending with an empty box when the draft already carries what to begin the talk with. */
+  canSendEmpty?: boolean | undefined;
+  /** Marks the box as the view's default focus target (`data-view-focus`); defaults to true. */
+  viewFocus?: boolean | undefined;
   /** Stands in the hints' place while Send does more than send. */
   hint?: string | undefined;
   /** Under the tools and Send: what home says of where the session goes. */
@@ -347,7 +353,9 @@ function AttachButton(props: ComposerProps & { disabled: boolean; iconOnly?: boo
 }
 
 const canSend = (props: ComposerProps) =>
-  !props.disabled && !props.held && (props.value.trim() !== "" || carries(props) || Boolean(props.from));
+  !props.disabled &&
+  !props.held &&
+  (props.value.trim() !== "" || carries(props) || Boolean(props.from) || Boolean(props.canSendEmpty));
 
 /** Under the text: the notes, then the pasted images, then the files, each with × to remove it. */
 function Attachments(props: ComposerProps) {
@@ -405,6 +413,7 @@ function Foot(props: {
   hint: ReactNode;
   aside: ReactNode;
   send: ReactNode;
+  sendVariant?: "primary" | "secondary" | undefined;
   disabled: boolean;
   onSend: () => void;
 }) {
@@ -419,7 +428,7 @@ function Foot(props: {
         props.hint
       )}
       {props.aside && <div className="kd-composer-aside">{props.aside}</div>}
-      <Button variant="primary" kbd="↵" disabled={props.disabled} onClick={props.onSend}>
+      <Button variant={props.sendVariant ?? "primary"} kbd="↵" disabled={props.disabled} onClick={props.onSend}>
         {props.send}
       </Button>
     </div>
@@ -683,6 +692,8 @@ const menuBody =
       <SlashMenu query={state.query} commands={commands} highlighted={highlighted} />
     );
 
+const viewFocusAttr = (on: boolean | undefined) => (on !== false ? { "data-view-focus": "" } : {});
+
 /**
  * The message box, in a band on your colour under the chat. Enter and Send send, Shift+Enter or ⌘/Ctrl+Enter adds a line, and so does Enter inside an open ```
  * block. `/` at the start of a word opens the command menu and `@` the files'; `!` at the start runs the line in the session's shell,
@@ -778,7 +789,7 @@ export function Composer(props: ComposerProps) {
             ) : (
               <TriggerMenuInput
                 ref={box}
-                data-view-focus
+                {...viewFocusAttr(props.viewFocus)}
                 rows={1}
                 className="kd-composer-box"
                 aria-label={defaultLabel}
@@ -816,6 +827,7 @@ export function Composer(props: ComposerProps) {
           }
           aside={asideButton(aside, mac, askAside)}
           send={shell ? "Run" : (props.send ?? "Send")}
+          sendVariant={props.sendVariant}
           disabled={!sendable}
           onSend={() => {
             send();

@@ -67,7 +67,7 @@ const source = () => screen.findByRole("textbox", { name: /^Source of/ });
 const picture = () => screen.getByRole("complementary", { name: "Picture" });
 const panel = () => screen.getByRole("complementary", { name: "Template" });
 const head = () => document.querySelector(".kd-make-head h2")?.textContent;
-const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Say what to change" });
+const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message Claude" });
 const writes = async (text: string) => {
   const field = await source();
   fireEvent.keyDown(field, { key: "a", ctrlKey: true });
@@ -232,7 +232,7 @@ describe("changing a template", () => {
     );
     fireEvent.click(button(/^Save/));
     const compare = await screen.findByRole("region", { name: "Compare both versions" });
-    expect(screen.getByRole("status").textContent).toContain("Changed on disk since you started.");
+    expect(screen.getByText("Changed on disk since you started.").closest('[role="status"]')).toBeTruthy();
     expect(within(compare).getByText("Your draft")).toBeTruthy();
     expect(within(compare).getByText("On disk")).toBeTruthy();
     expect(within(compare).getByText("Updated on disk.")).toBeTruthy();
@@ -304,10 +304,11 @@ describe("changing a template", () => {
     const { drafts } = await changed();
     const talk = vi.spyOn(drafts, "talk").mockResolvedValue("9");
     expect(screen.getByText(/^Claude works in .*, the template's project, and can use its macros/)).toBeTruthy();
-    expect(button(/^Ask/)).toHaveProperty("disabled", true);
+    expect(button(/^Send/)).toHaveProperty("disabled", true);
+    expect(button(/^Send/).getAttribute("data-variant")).toBe("secondary");
     expect(screen.queryByRole("button", { name: /^Show as a session/ })).toBeNull();
     fireEvent.change(box(), { target: { value: "Mark the worst day" } });
-    key("Mod+Enter");
+    fireEvent.keyDown(box(), { key: "Enter" });
     await waitFor(() => expect(talk).toHaveBeenCalledWith(expect.any(String), FOLDER, "Mark the worst day"));
     await waitFor(() => expect(box().value).toBe(""));
   });

@@ -80,7 +80,7 @@ export default function ComposerCodeEditor(props: ComposerCodeEditorProps) {
           role: "textbox",
           "aria-multiline": "true",
           "aria-label": defaultLabel,
-          "data-view-focus": "",
+          ...(now.current.composer.viewFocus !== false ? { "data-view-focus": "" } : {}),
           ...(now.current.composer.value === ""
             ? { "data-placeholder": now.current.composer.placeholder ?? defaultLabel }
             : {}),
@@ -172,21 +172,23 @@ export default function ComposerCodeEditor(props: ComposerCodeEditorProps) {
 
   // Keep attributes (placeholder, disabled) in sync without calling setProps on every keystroke.
   const isEmpty = value === "";
+  const viewFocus = props.composer.viewFocus !== false;
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    const defaultLabel = `Message ${providerName(now.current.composer.provider)}`;
     view.setProps({
       editable: () => !disabled,
       attributes: () => ({
         class: "kd-composer-box kd-composer-rich",
         role: "textbox",
         "aria-multiline": "true",
-        "aria-label": "Message Claude",
-        "data-view-focus": "",
+        "aria-label": defaultLabel,
+        ...(viewFocus ? { "data-view-focus": "" } : {}),
         ...(isEmpty ? { "data-placeholder": placeholder } : {}),
       }),
     });
-  }, [disabled, placeholder, isEmpty]);
+  }, [disabled, placeholder, isEmpty, viewFocus]);
 
   // Focus with caret at the end when focusSignal increments (⌘L).
   useEffect(() => {
