@@ -8,6 +8,7 @@ import { CardBroker } from "../../../src/cards/cards.js";
 import type { SlashCommandInfo } from "../../../src/protocol.js";
 import { AcpTurnTranslator, normalizeAcpTool } from "../../../src/providers/acp/translate.js";
 import {
+  antigravityFingerprintsBeforeKit,
   antigravityFolderSettings,
   antigravityTrustFingerprint,
 } from "../../../src/providers/antigravity/folder-settings.js";
@@ -65,6 +66,54 @@ describe("normalizeAcpTool", () => {
     expect(normalizeAcpTool("custom_edit", "edit", {})).toEqual({ name: "Edit", input: {} });
     expect(normalizeAcpTool("custom_search", "search", {})).toEqual({ name: "Grep", input: {} });
     expect(normalizeAcpTool(undefined, undefined, "not-an-object")).toEqual({ name: "Tool", input: {} });
+
+    // Antigravity ACP wraps MCP tool calls as `call_mcp_tool` with `kind: "execute"` and `title: "MCP Tool <name>"`.
+    expect(
+      normalizeAcpTool(
+        "MCP Tool surface_open",
+        "execute",
+        { ServerName: "kladler_ui", ToolName: "surface_open", Arguments: { dsl: 'surface "x" {}' } },
+        undefined,
+        "call_mcp_tool",
+      ),
+    ).toEqual({
+      name: "mcp__kladler_ui__surface_open",
+      input: { dsl: 'surface "x" {}' },
+    });
+
+    // Antigravity `ask_question` sends `title: "Run ask_question"`, `name: "ask_question"`, and string options.
+    expect(
+      normalizeAcpTool(
+        "Run ask_question",
+        "other",
+        {
+          questions: [
+            {
+              question: "Which issues?",
+              is_multi_select: false,
+              options: ["(Recommended) Free only", "All open"],
+            },
+          ],
+        },
+        undefined,
+        "ask_question",
+      ),
+    ).toMatchObject({
+      name: "AskUserQuestion",
+      input: {
+        questions: [
+          {
+            question: "Which issues?",
+            header: "Question",
+            multiSelect: false,
+            options: [
+              { label: "(Recommended) Free only", description: "" },
+              { label: "All open", description: "" },
+            ],
+          },
+        ],
+      },
+    });
   });
 });
 
@@ -216,7 +265,58 @@ describe("Antigravity provider, permissions, folder-settings, read-only, and his
       { name: "remote", run: "https://mcp.example.com" },
       { name: "empty", run: "" },
     ]);
-    expect(antigravityTrustFingerprint(dir)).toMatch(/^[0-9a-f]{64}$/);
+    const fpBeforeEdit = antigravityTrustFingerprint(dir);
+    expect(fpBeforeEdit).toMatch(/^[0-9a-f]{64}$/);
+    // Editing or adding templates in `.moonvane/surfaces` must not invalidate Antigravity folder trust.
+    writeFileSync(join(dir, ".moonvane", "surfaces", "demo.kdl"), 'surface "demo" { text "updated" }\n');
+    writeFileSync(join(dir, ".moonvane", "surfaces", "second.kdl"), 'surface "second" { text "two" }\n');
+    expect(antigravityTrustFingerprint(dir)).toBe(fpBeforeEdit);
+
+    // `antigravityFingerprintsBeforeKit` matches before and after `.moonvane/surfaces` is created.
+    const kitDir = mkdtempSync(join(tmpdir(), "moonvane-agy-kit-"));
+    onTestFinished(() => rmSync(kitDir, { recursive: true, force: true }));
+    writeFileSync(join(kitDir, "GEMINI.md"), "Be brief.\n");
+    const beforeKit = antigravityFingerprintsBeforeKit(kitDir);
+    expect(beforeKit.now).toBe(antigravityTrustFingerprint(kitDir));
+    mkdirSync(join(kitDir, ".moonvane", "surfaces"), { recursive: true });
+    writeFileSync(join(kitDir, ".moonvane", "surfaces", "one.kdl"), 'surface "one" { text "hi" }\n');
+    expect(beforeKit.withKit).toBe(antigravityTrustFingerprint(kitDir));
+
+    // Hosted `call_mcp_tool` auto-allows via `fromMoonVaneMcp` without opening an approval card.
+    const openedCards: unknown[] = [];
+    const mcpCards = new CardBroker(
+      { onCard: (c) => openedCards.push(c), onClosed: () => undefined, onAlways: () => undefined },
+      MOONVANE_AUTO_ALLOWED_TOOLS,
+      dir,
+      () => [],
+    );
+    const localGroups = [
+      {
+        name: "kladler_ui",
+        version: "1.0.0",
+        tools: [{ name: "surface_open", description: "", inputSchema: {}, handler: async () => ({ content: [] }) }],
+      },
+    ];
+    const mcpRes = await handleAcpPermission(
+      {
+        sessionId: "s1",
+        toolCall: {
+          toolCallId: "tc-mcp-1",
+          name: "call_mcp_tool",
+          title: "MCP Tool surface_open",
+          kind: "execute",
+          rawInput: { ServerName: "kladler_ui", ToolName: "surface_open", Arguments: { dsl: 'surface "a" {}' } },
+        },
+        options: [
+          { optionId: "allow", name: "Allow", kind: "allow_once" },
+          { optionId: "deny", name: "Deny", kind: "reject_once" },
+        ],
+      },
+      { cards: mcpCards, localGroups, asksToSend: false, scheduled: false, readOnly: false },
+      ac.signal,
+    );
+    expect(mcpRes).toEqual({ outcome: { outcome: "selected", optionId: "allow" } });
+    expect(openedCards).toHaveLength(0);
 
     // History store edge cases: missing directory / corrupt JSON / miss / truncation.
     const emptyDir = join(dir, "missing-history");

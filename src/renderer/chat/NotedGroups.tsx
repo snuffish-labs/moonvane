@@ -1,9 +1,10 @@
-import type { ChecklistItem, Choice } from "@moonvane/core/protocol";
+import type { ChecklistItem, Choice, ProviderId } from "@moonvane/core/protocol";
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { Folded } from "../find/unfold.js";
 import { ChatMark } from "../help/ChatMark.js";
+import { providerName } from "../parts/provider-badge.js";
 import { useArrival } from "./motion.js";
 import { standing, type TurnNoted } from "./noted.js";
 import { Word } from "./Receipt.js";
@@ -110,11 +111,11 @@ function Chosen({ choice, over, why }: Choice) {
   );
 }
 
-function Choices({ choices }: { choices: readonly Choice[] }) {
+function Choices({ choices, provider }: { choices: readonly Choice[]; provider?: ProviderId | undefined }) {
   const ref = useArrival<HTMLElement>("step");
   return (
     <section ref={ref} className="kd-receipt-group">
-      <Head title="Choices Claude made" marked={false} aside={String(choices.length)} />
+      <Head title={`Choices ${providerName(provider)} made`} marked={false} aside={String(choices.length)} />
       <ul className="kd-choices">
         {choices.map((made, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: choices are only added, at the end.
@@ -126,7 +127,15 @@ function Choices({ choices }: { choices: readonly Choice[] }) {
 }
 
 /** Over a turn's receipt: what Claude set out to do and how far it is, and what it settled for the user. */
-export function NotedGroups({ noted, live }: { noted: TurnNoted; live: boolean }) {
+export function NotedGroups({
+  noted,
+  live,
+  provider,
+}: {
+  noted: TurnNoted;
+  live: boolean;
+  provider?: ProviderId | undefined;
+}) {
   const [open, setOpen] = useState(false);
   const { choices } = noted;
   // Its process can go without a word, and then nothing is under way either.
@@ -140,7 +149,7 @@ export function NotedGroups({ noted, live }: { noted: TurnNoted; live: boolean }
     <div className="kd-receipt kd-noted" data-live={live || undefined} data-folded={folded || undefined}>
       <div className="kd-receipt-groups">
         {items.length > 0 && <List items={items} stands={stands} open={open} onOpen={setOpen} />}
-        {choices.length > 0 && <Choices choices={choices} />}
+        {choices.length > 0 && <Choices choices={choices} provider={provider} />}
       </div>
     </div>
   );

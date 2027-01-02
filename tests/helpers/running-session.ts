@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import { connectTab, SessionHub } from "@moonvane/core";
+import type { Card } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act } from "@testing-library/react";
 import { vi } from "vitest";
@@ -38,8 +39,14 @@ export function running(before: UIMessage[] = []) {
     on: (event, fn) => tab.on(event, fn),
     start: () => undefined,
   });
-  const card = (kind: "approval") =>
-    act(() => hub.broadcast({ type: "card", card: { id: "c1", kind, tool: "Bash", detail: "npm test", rule: null } }));
+  const card = (which: "approval" | Card) =>
+    act(() =>
+      hub.broadcast({
+        type: "card",
+        card:
+          which === "approval" ? { id: "c1", kind: "approval", tool: "Bash", detail: "npm test", rule: null } : which,
+      }),
+    );
   const say = (...chunks: Record<string, unknown>[]) =>
     act(() => {
       for (const c of chunks) hub.onAgentChunk({ threadId: "t", runId: "r", ...c } as never);

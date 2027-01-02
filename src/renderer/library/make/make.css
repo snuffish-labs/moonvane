@@ -233,6 +233,14 @@
   font: inherit;
   white-space: normal;
 }
+/* In Talk the whole left column scrolls, so a sticky band footer would overlap the options above it. */
+.kd-make-talk .kd-band {
+  border-radius: var(--radius-1);
+}
+.kd-make-talk .kd-band :is(.kd-card-actions, .kd-question-foot) {
+  position: static;
+  margin-top: 0;
+}
 
 /* The source: each line with its number, and a mistake under the line it is in. A long line scrolls the whole sideways. */
 .kd-make-source {

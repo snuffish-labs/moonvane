@@ -10,6 +10,7 @@ import { CardView } from "../../chat/Cards.js";
 import { ReplyMarkdown } from "../../chat/Markdown.js";
 import { saidBy } from "../../chat/said.js";
 import { parseSurfaceChatMessage, textOf } from "../../chat/UserMessage.js";
+import { closesWithWords } from "../../chat/waiting.js";
 import { modKey } from "../../keys.js";
 import { providerName } from "../../parts/provider-badge.js";
 import type { SessionClient } from "../../session/session-client.js";
@@ -17,6 +18,8 @@ import type { SessionSnapshot } from "../../session/session-views.js";
 
 /** The draft's session, while it is open. */
 export type Maker = { snap: SessionSnapshot; client: SessionClient };
+
+const NO_SUB = () => () => undefined;
 
 const wordsOf = (m: UIMessage): string => {
   const text = textOf(m);
@@ -52,11 +55,15 @@ function Said({ maker, asked, mac, onSession }: { maker: Maker; asked: string; m
         </p>
       )}
       {card && (
-        <div className="kd-make-card">
+        <div className="kd-band">
           <CardView
             key={card.id}
             card={card}
             mac={mac}
+            band={{ time: "", more: state.cards.length - 1, who }}
+            keys={card.kind === "question" || card.kind === "proposal"}
+            allowKey={card.kind === "approval"}
+            closes={closesWithWords(card)}
             answer={(id, answer) => client.send({ type: "answer", id, answer })}
             onHandOff={onSession}
           />
@@ -99,6 +106,9 @@ export function Talk(props: {
   const { maker, provider, asked, box, words, onWords, changes, offers, onAsk, begins, asking, error, mac, onSession } =
     props;
   const who = providerName(maker?.snap.info.provider ?? provider);
+  const openCard = useSyncExternalStore(maker ? maker.client.subscribe : NO_SUB, () =>
+    maker ? maker.client.getSnapshot().state.cards.length > 0 : false,
+  );
   const says = changes ? "Say what to change" : "Say what it should show, or what to change";
   return (
     <section className="kd-make-talk" aria-label={who}>
@@ -146,7 +156,7 @@ export function Talk(props: {
         <span className="kd-library-actions-gap" />
         <Button
           variant={changes ? "secondary" : "primary"}
-          kbd={modKey(mac, "↵")}
+          {...(!openCard ? { kbd: modKey(mac, "↵") } : {})}
           disabled={asking || (words.trim() === "" && !begins)}
           onClick={() => onAsk(words)}
         >

@@ -50,6 +50,20 @@ const SIDES = [
   ["asks", "What it asks for"],
 ] as const;
 
+const NO_SUB = () => () => undefined;
+
+function useHasCard(open: ReturnType<typeof useOpen>): boolean {
+  return useSyncExternalStore(open ? open.client.subscribe : NO_SUB, () =>
+    open ? open.client.getSnapshot().state.cards.length > 0 : false,
+  );
+}
+
+function askAction(hasCard: boolean, talk: ReturnType<typeof useTalk>): (() => void) | null | undefined {
+  // Let an open Trust, Approval, or Question card handle ⌘↵ instead of preventing default for Ask.
+  if (hasCard) return undefined;
+  return talk.can ? () => talk.ask(talk.words) : null;
+}
+
 /**
  * The folder the assistant works in when a talk begins: the project of the template it changes, `of`, else the one you were last
  * in, or another you pick.
@@ -91,7 +105,7 @@ function WorksIn({
   );
 }
 
-type Acts = { ask: (() => void) | null; save: (() => void) | null; leave: () => void };
+type Acts = { ask: (() => void) | null | undefined; save: (() => void) | null; leave: () => void };
 
 /** Whether a press is the view's: made in it, or on what the window holds it in while nothing in it has the focus. */
 const isOurs = (e: KeyboardEvent, view: HTMLElement): boolean =>
@@ -540,6 +554,7 @@ export function MakeTemplate(props: {
     if (!its?.contains(document.activeElement)) its?.querySelector<HTMLElement>('[role="textbox"]')?.focus();
   }, [isRead]);
   const { words, asking, open } = talk;
+  const hasCard = useHasCard(open);
   const provider = open?.snap.info.provider ?? maker.defaultProvider;
   const who = providerName(provider);
   const cwd = draft.folder ?? folder.folder;
@@ -553,7 +568,7 @@ export function MakeTemplate(props: {
     source.write(dsl);
   };
   useMakeKeys(view, {
-    ask: talk.can ? () => talk.ask(words) : null,
+    ask: askAction(hasCard, talk),
     save: of ? change.save : surface ? () => setSaving(true) : null,
     leave: onLeave,
   });

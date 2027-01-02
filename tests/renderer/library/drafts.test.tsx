@@ -836,5 +836,38 @@ describe("the view for making a template", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: "Antigravity · the same talk as in the session" })).toBeTruthy();
+
+    // An open QuestionCard inside Talk shows the provider band and lets keyboard 1 + Mod+Enter answer it
+    // without MakeView stealing Mod+Enter for Ask.
+    const sent: unknown[] = [];
+    const origSend = session.claude.send;
+    session.claude.send = (msg) => {
+      sent.push(msg);
+      return origSend(msg);
+    };
+    session.card({
+      id: "q-1",
+      kind: "question",
+      questions: [
+        {
+          question: "Which issues should the template show?",
+          header: "Scope",
+          multiSelect: false,
+          options: [
+            { label: "(Recommended) Free plus stale", description: "" },
+            { label: "Free only", description: "" },
+          ],
+        },
+      ],
+    });
+    expect(screen.getByText("Antigravity has a question")).toBeTruthy();
+    expect(screen.getByText("Which issues should the template show?")).toBeTruthy();
+    key("1");
+    key("Mod+Enter");
+    expect(sent).toContainEqual({
+      type: "answer",
+      id: "q-1",
+      answer: { answers: { "Which issues should the template show?": "(Recommended) Free plus stale" } },
+    });
   });
 });

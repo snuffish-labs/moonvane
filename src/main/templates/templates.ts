@@ -2,6 +2,10 @@
 
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import {
+  antigravityFingerprintsBeforeKit,
+  antigravityTrustFingerprint,
+} from "@moonvane/core/antigravity-folder-settings";
 import { fingerprintsBeforeKit, holdsFor, trustedAlready, trustFingerprint } from "@moonvane/core/folder-settings";
 import { worktreesOf } from "@moonvane/core/protocol";
 import { KIT_DIR, kitFiles, listKit, listOwn } from "@moonvane/core/surface-kit";
@@ -58,7 +62,12 @@ export function remembersTrust(
   worktreeOf: string | null = null,
 ): boolean {
   const whose = { worktreeOf, trustFor: null, trustedBefore: null };
-  return trustedAlready(folder, whose, new Map(Object.entries(trusted)), new Map(), trustFingerprint(folder)) !== null;
+  const map = new Map(Object.entries(trusted));
+  const empty = new Map<string, string>();
+  return (
+    trustedAlready(folder, whose, map, empty, trustFingerprint(folder)) !== null ||
+    trustedAlready(folder, whose, map, empty, antigravityTrustFingerprint(folder)) !== null
+  );
 }
 
 /** What `trustedFolders` had at `key` when a folder's first template was saved, and what it is to have since. */
@@ -73,9 +82,14 @@ function heldBeforeKit(trusted: Readonly<Record<string, string>>, folder: string
   return keys.flatMap(({ key, as }) => {
     const was = trusted[key];
     if (was === undefined) return [];
-    const { now, withKit } = fingerprintsBeforeKit(folder, as);
-    // The one from before stays: a worktree of the folder has no kit until it is committed.
-    return holdsFor(was, now) ? [{ key, was, now: `${now} ${withKit}` }] : [];
+    const candidates = [
+      fingerprintsBeforeKit(folder, as),
+      ...(as === "folder" ? [antigravityFingerprintsBeforeKit(folder)] : []),
+    ];
+    const additions = candidates.filter(({ now }) => holdsFor(was, now)).map(({ withKit }) => withKit);
+    if (additions.length === 0) return [];
+    const parts = [...new Set([...was.split(" ").filter(Boolean), ...additions])];
+    return [{ key, was, now: parts.join(" ") }];
   });
 }
 

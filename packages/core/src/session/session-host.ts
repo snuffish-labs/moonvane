@@ -562,8 +562,9 @@ function useKit(
   told: Told,
 ): { extraPrompt?: string; ownTemplates?: { dir: string; untold: readonly string[] } } {
   const kit = readSurfaceKit(cwd, own, told);
-  for (const problem of kit.problems) hub.notice(`Claude won't see a surface file of this folder. ${problem}`);
-  for (const problem of kit.ownProblems) hub.notice(`Claude won't see a template of your own. ${problem}`);
+  const who = hub.provider === "antigravity" ? "Antigravity" : "Claude";
+  for (const problem of kit.problems) hub.notice(`${who} won't see a surface file of this folder. ${problem}`);
+  for (const problem of kit.ownProblems) hub.notice(`${who} won't see a template of your own. ${problem}`);
   hub.surfaces.broker.useMacros(kit.macros);
   return {
     ...(kit.prompt ? { extraPrompt: kit.prompt } : {}),

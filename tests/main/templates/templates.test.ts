@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { antigravityTrustFingerprint } from "@moonvane/core/antigravity-folder-settings";
 import { trustedAlready, trustFingerprint, worktreeFingerprint } from "@moonvane/core/folder-settings";
 import { worktreesOf } from "@moonvane/core/protocol";
 import { saveTemplate } from "@moonvane/core/surface-kit";
@@ -90,6 +91,24 @@ describe("remembersTrust", () => {
       writeFileSync(join(shop, ".mcp.json"), '{"mcpServers":{}}');
       expect(remembersTrust(forGood, shop)).toBe(false);
       expect(remembersTrust(withWorktrees, shop)).toBe(false);
+    } finally {
+      rmSync(shop, { recursive: true, force: true });
+    }
+  });
+
+  it("recognizes folders trusted via Antigravity until Antigravity project files change", () => {
+    const shop = realpathSync(mkdtempSync(join(tmpdir(), "mv-agy-trust-")));
+    try {
+      mkdirSync(join(shop, ".moonvane/surfaces"), { recursive: true });
+      writeFileSync(join(shop, ".moonvane/surfaces/late-orders.kdl"), 'surface "late" { text "Hi" }');
+      const agyTrusted = { [shop]: antigravityTrustFingerprint(shop) };
+      expect(remembersTrust(agyTrusted, shop)).toBe(true);
+      // Editing or adding templates stays trusted; adding a new Antigravity MCP config invalidates it.
+      writeFileSync(join(shop, ".moonvane/surfaces/second.kdl"), 'surface "two" { text "Hi" }');
+      expect(remembersTrust(agyTrusted, shop)).toBe(true);
+      mkdirSync(join(shop, ".gemini"), { recursive: true });
+      writeFileSync(join(shop, ".gemini/mcp.json"), '{"mcpServers":{"x":{"command":"x"}}}');
+      expect(remembersTrust(agyTrusted, shop)).toBe(false);
     } finally {
       rmSync(shop, { recursive: true, force: true });
     }
@@ -198,5 +217,16 @@ describe("keepingTrust", () => {
     git("add", ".");
     git("commit", "-qm", "Add a template");
     expect(said(join(root, "with"))).toContain("Trusted this worktree's project settings");
+  });
+
+  it("preserves remembered Antigravity trust over the template that makes the kit", async () => {
+    writeFileSync(join(shop, "GEMINI.md"), "Keep edits small.\n");
+    const agyBefore = { [shop]: antigravityTrustFingerprint(shop) };
+    const trusted = await kept(agyBefore);
+    expect(remembersTrust(trusted, shop)).toBe(true);
+    const whose = { worktreeOf: null, trustFor: null, trustedBefore: null };
+    expect(
+      trustedAlready(shop, whose, new Map(Object.entries(trusted)), new Map(), antigravityTrustFingerprint(shop)),
+    ).toContain("asked to remember");
   });
 });
