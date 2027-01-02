@@ -762,3 +762,12 @@ repository's row*, which Snuffish picked on 2027-01-01 ([#2921](https://github.c
 the server on top of *Needs you*, and its read-only page with the numbers, where to put it right and *Put it away*. They
 are drawn over the phone page in Mocha and Latte on 2027-01-01 after direction *A · It asks like a session*, which
 Snuffish picked that day for [#2866](https://github.com/snuffish-labs/moonvane/issues/2866).
+
+`MP-settings` and `MP-new-session` show multiple AI providers in Settings and New session, drawn over the build in Mocha and
+Latte on 2027-01-02 ([#3028](https://github.com/snuffish-labs/moonvane/issues/3028)). `MP-settings` follows direction
+*A · Groups under Settings › Accounts (with Default provider)*, which Snuffish picked on 2027-01-02: a *Default provider*
+group above Claude and an *Antigravity* group below it under *Settings › Accounts*. `MP-new-session` follows direction
+*E · Pill only on non-default rows + tinted pill inside Model button* (Round 2 mix of A and conditional B sidebar pills),
+which Snuffish picked on 2027-01-02: the grouped *Model* menu (`CLAUDE · DEFAULT` and `ANTIGRAVITY`), a compact
+`--info-surface` provider pill inside the *Model* button when a non-default provider's model is picked, and the same pill on
+non-default sidebar rows only when two or more providers are running at the same time.
