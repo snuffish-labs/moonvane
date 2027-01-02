@@ -1,14 +1,17 @@
 import { EventEmitter } from "node:events";
 import { connectTab, SessionHub } from "@moonvane/core";
-import type { Card } from "@moonvane/core/protocol";
+import type { Card, ProviderId } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act } from "@testing-library/react";
 import { vi } from "vitest";
 import { SessionClient } from "../../src/renderer/session/session-client.js";
 
 /** A session's real client on a real hub, with what it said before; only its agent is a fake. */
-export function running(before: UIMessage[] = []) {
-  const hub = new SessionHub({ context: { cwd: "/tmp/clone", sessionId: null, forkOf: null } });
+export function running(before: UIMessage[] = [], provider?: ProviderId) {
+  const hub = new SessionHub({
+    context: { cwd: "/tmp/clone", sessionId: null, forkOf: null },
+    ...(provider ? { provider } : {}),
+  });
   if (before.length > 0) hub.reset({ cwd: "/tmp/clone", sessionId: "s", forkOf: null }, before);
   const agent = {
     isClosed: false,

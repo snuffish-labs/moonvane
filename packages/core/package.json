@@ -13,10 +13,6 @@
       "@moonvane/source": "./src/providers/antigravity/env.ts",
       "default": "./dist/providers/antigravity/env.js"
     },
-    "./antigravity-folder-settings": {
-      "@moonvane/source": "./src/providers/antigravity/folder-settings.ts",
-      "default": "./dist/providers/antigravity/folder-settings.js"
-    },
     "./asked-lines": {
       "@moonvane/source": "./src/conversation/asked-lines.ts",
       "default": "./dist/conversation/asked-lines.js"

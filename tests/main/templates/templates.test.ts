@@ -2,8 +2,12 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { antigravityTrustFingerprint } from "@moonvane/core/antigravity-folder-settings";
-import { trustedAlready, trustFingerprint, worktreeFingerprint } from "@moonvane/core/folder-settings";
+import {
+  antigravityTrustFingerprint,
+  trustedAlready,
+  trustFingerprint,
+  worktreeFingerprint,
+} from "@moonvane/core/folder-settings";
 import { worktreesOf } from "@moonvane/core/protocol";
 import { saveTemplate } from "@moonvane/core/surface-kit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

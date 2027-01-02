@@ -5,8 +5,11 @@ import { basename, dirname, join } from "node:path";
 import {
   antigravityFingerprintsBeforeKit,
   antigravityTrustFingerprint,
-} from "@moonvane/core/antigravity-folder-settings";
-import { fingerprintsBeforeKit, holdsFor, trustedAlready, trustFingerprint } from "@moonvane/core/folder-settings";
+  fingerprintsBeforeKit,
+  holdsFor,
+  trustedAlready,
+  trustFingerprint,
+} from "@moonvane/core/folder-settings";
 import { worktreesOf } from "@moonvane/core/protocol";
 import { KIT_DIR, kitFiles, listKit, listOwn } from "@moonvane/core/surface-kit";
 import type { Settings } from "../../shared/settings.js";

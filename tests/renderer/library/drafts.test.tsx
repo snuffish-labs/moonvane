@@ -797,7 +797,7 @@ describe("the view for making a template", () => {
     );
     expect(screen.getByRole("heading", { name: "Antigravity" })).toBeTruthy();
 
-    const session = running();
+    const session = running([], "antigravity");
     const info = {
       id: "s1",
       cwd: FOLDER,
@@ -840,7 +840,7 @@ describe("the view for making a template", () => {
     // An open QuestionCard inside Talk shows the provider band and lets keyboard 1 + Mod+Enter answer it
     // without MakeView stealing Mod+Enter for Ask.
     const sent: unknown[] = [];
-    const origSend = session.claude.send;
+    const origSend = session.claude.send.bind(session.claude);
     session.claude.send = (msg) => {
       sent.push(msg);
       return origSend(msg);
