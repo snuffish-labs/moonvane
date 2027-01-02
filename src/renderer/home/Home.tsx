@@ -613,9 +613,26 @@ function homeProviderOf(draftProvider: ProviderId | undefined, defaultProvider: 
   };
 }
 
-function composerPlaceholder(folder: string | null, provider: ProviderId): string | undefined {
+function composerPlaceholder(folder: string | null, provider: ProviderId, canOpenEmpty: boolean): string | undefined {
   if (folder === null) return "Describe a task";
-  return provider === "antigravity" ? "Message Antigravity" : undefined;
+  const base = `Message ${providerName(provider)}`;
+  if (canOpenEmpty) return `${base}, or press ↵ to open a session`;
+  return provider === "antigravity" ? base : undefined;
+}
+
+const hasFirstMessage = (sent: FirstMessage) => sent.text.trim() !== "" || sent.images.length > 0;
+
+function emptyOpenOf(
+  folder: string | null,
+  state: SessionFolder | null,
+  draft: Pick<HomeProps["draft"], "where" | "from">,
+  place: ReturnType<typeof placeIn>,
+  when: When | null,
+  cloudSupported: boolean,
+): "Open" | undefined {
+  if (folder === null || when !== null || place.away !== null || draft.from !== null) return undefined;
+  const awayPending = state === null && (draft.where === "server" || (draft.where === "cloud" && cloudSupported));
+  return awayPending ? undefined : "Open";
 }
 
 /** The one screen that starts a session. The window shows it whenever no session is, and on ⌘N. */
@@ -728,7 +745,7 @@ export function Home(props: HomeProps) {
   const startAt = async (at: StartIn, where: Where) => {
     // Only a template is read first: without one the session starts at once, before Send can be pressed again.
     const sent = start.template ? await start.first({ cwd: at.cwd, where }, first) : first();
-    setPending(sent);
+    if (hasFirstMessage(sent)) setPending(sent);
     try {
       if (where === "worktree" && draft.worktreeBase === "default")
         await props.onStart(at, sent, where, draft.worktreeBase);
@@ -840,6 +857,8 @@ export function Home(props: HomeProps) {
         ),
       };
 
+  const emptySend = emptyOpenOf(folder, state, draft, place, wait.when, cloudSupported);
+
   return (
     <section className="kd-home" aria-label="New session">
       {/* The chat's own column, so the sky and the message box look and move as they do in an empty session. */}
@@ -870,7 +889,7 @@ export function Home(props: HomeProps) {
           onEscape={() => false}
           // What is written while a session starts would go with the message it takes.
           disabled={draft.starting}
-          placeholder={composerPlaceholder(folder, activeProvider)}
+          placeholder={composerPlaceholder(folder, activeProvider, emptySend !== undefined)}
           held={folder === null || nothing}
           errors={[...(draft.error ? [draft.error] : []), ...files.problems]}
           queued={[]}
@@ -886,6 +905,7 @@ export function Home(props: HomeProps) {
           focusSignal={draft.focusSignal}
           mac={mac}
           send={wait.send}
+          emptySend={emptySend}
           tools={
             <HomeTools
               {...{

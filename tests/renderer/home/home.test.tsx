@@ -553,10 +553,16 @@ describe("home", () => {
     expect(box().value).toBe(`Look at @${KLADLER}/src/total.ts `);
   });
 
-  it("starts with Enter, in the mode and on the model picked, and not before", async () => {
+  it("starts with Enter, in the mode and on the model picked, and switches from quiet Open to primary Send", async () => {
     const { onStart } = await home();
-    expect(button(/^Send/).disabled).toBe(true);
+    const openBtn = button(/^Open/);
+    expect(openBtn.disabled).toBe(false);
+    expect(openBtn.dataset.variant).toBe("quiet");
+    expect(box().placeholder).toBe("Message Claude, or press ↵ to open a session");
     write("  Plan the release  ");
+    const sendBtn = button(/^Send/);
+    expect(sendBtn.disabled).toBe(false);
+    expect(sendBtn.dataset.variant).toBe("primary");
     pickMode("4");
     pickModel("3");
     expect(onStart).not.toHaveBeenCalled();
@@ -568,6 +574,50 @@ describe("home", () => {
         "folder",
       ),
     );
+  });
+
+  it("opens an empty session on Enter or Open without drawing a sent message bubble", async () => {
+    let finish: () => void = () => undefined;
+    const onStart = vi.fn(() => new Promise<void>((resolve) => void (finish = resolve)));
+    await home({ onStart });
+    pickMode("3");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() =>
+      expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER, "acceptEdits"), { text: "", images: [] }, "folder"),
+    );
+    expect(document.querySelector(".kd-chat")).toBeNull();
+    expect(box().disabled).toBe(true);
+    await act(async () => finish());
+    expect(box().disabled).toBe(false);
+    // Clicking quiet Open works in New worktree and Coordinate too.
+    onStart.mockClear();
+    onStart.mockResolvedValue(undefined);
+    fireEvent.keyDown(await where(), { key: "2" });
+    await act(async () => void fireEvent.click(button(/^Open/)));
+    expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER, "acceptEdits"), { text: "", images: [] }, "coordinate");
+  });
+
+  it("keeps empty Enter off for a schedule or a cloud session, and drops the empty-open placeholder cue", async () => {
+    const readFolder = async () => ({
+      ...folderWith("Old work"),
+      cloud: { repository: "acme/shop-web", from: { branch: "main", ahead: 0 } },
+    });
+    const { onStart, onSchedule, onOpenCloud } = await home({ readFolder });
+    const menu = await clock();
+    fireEvent.click(within(menu).getByRole("button", { name: /^Every day/ }));
+    expect(button(/^Schedule/).disabled).toBe(true);
+    expect(box().placeholder).toBe("Message Claude");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(onSchedule).not.toHaveBeenCalled();
+    expect(onStart).not.toHaveBeenCalled();
+
+    fireEvent.click(within(menu).getByRole("button", { name: /^Now/ }));
+    await pickCloud();
+    expect(button(/^Open on claude\.ai/).disabled).toBe(true);
+    expect(box().placeholder).toBe("Message Claude");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(onOpenCloud).not.toHaveBeenCalled();
+    expect(onStart).not.toHaveBeenCalled();
   });
 
   it("sends to the folder's coordinator once Coordinate is picked, and says when the repository has one", async () => {

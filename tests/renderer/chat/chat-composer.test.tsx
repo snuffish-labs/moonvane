@@ -24,6 +24,8 @@ interface BoxProps {
   queued?: { id: string; text: string }[];
   holdingPhase?: number | null;
   readFiles?: ReadFiles;
+  emptySend?: string;
+  held?: boolean;
 }
 function Box(props: BoxProps) {
   const { history = [], start = "", focus = 0, queued = [], holdingPhase = null } = props;
@@ -41,6 +43,8 @@ function Box(props: BoxProps) {
       onSend={sent}
       onEscape={escaped}
       disabled={false}
+      held={props.held ?? false}
+      emptySend={props.emptySend}
       oneLine={false}
       errors={[]}
       queued={queued}
@@ -103,6 +107,24 @@ describe("Composer", () => {
     type("Hello");
     key("Enter");
     expect(sent).toHaveBeenCalledWith("Hello");
+  });
+
+  it("allows empty Enter with a quiet button when emptySend is set, switching to primary Send when typing", () => {
+    const { rerender } = render(<Box emptySend="Open" />);
+    const open = screen.getByRole<HTMLButtonElement>("button", { name: /^Open/ });
+    expect([open.disabled, open.dataset.variant]).toEqual([false, "quiet"]);
+    key("Enter");
+    expect(sent).toHaveBeenCalledExactlyOnceWith("");
+    type("Hello");
+    const send = screen.getByRole<HTMLButtonElement>("button", { name: /^Send/ });
+    expect([send.disabled, send.dataset.variant]).toEqual([false, "primary"]);
+    type("");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Open/ }).dataset.variant).toBe("quiet");
+    rerender(<Box emptySend="Open" held />);
+    sent.mockClear();
+    key("Enter");
+    expect(sent).not.toHaveBeenCalled();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Open/ }).disabled).toBe(true);
   });
 
   it("doesn't send what stands in it with an Enter still held from opening the chat", () => {

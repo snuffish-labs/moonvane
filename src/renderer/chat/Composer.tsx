@@ -167,6 +167,8 @@ export interface ComposerProps {
   tools?: ReactNode;
   /** What Send is called where it does something else, as home's Open on claude.ai and Send instead while something waits. */
   send?: ReactNode;
+  /** Quiet button label that submits even while the box is empty, as New session opening an empty session. */
+  emptySend?: ReactNode;
   /** Stands in the hints' place while Send does more than send. */
   hint?: string | undefined;
   /** Under the tools and Send: what home says of where the session goes. */
@@ -346,8 +348,15 @@ function AttachButton(props: ComposerProps & { disabled: boolean; iconOnly?: boo
   );
 }
 
+const hasContent = (props: ComposerProps) => props.value.trim() !== "" || carries(props) || Boolean(props.from);
+
 const canSend = (props: ComposerProps) =>
-  !props.disabled && !props.held && (props.value.trim() !== "" || carries(props) || Boolean(props.from));
+  !props.disabled && !props.held && (hasContent(props) || props.emptySend !== undefined);
+
+function sendButtonOf(props: ComposerProps, shell: boolean): { variant: "primary" | "quiet"; label: ReactNode } {
+  if (!hasContent(props) && props.emptySend !== undefined) return { variant: "quiet", label: props.emptySend };
+  return { variant: "primary", label: shell ? "Run" : (props.send ?? "Send") };
+}
 
 /** Under the text: the notes, then the pasted images, then the files, each with × to remove it. */
 function Attachments(props: ComposerProps) {
@@ -405,6 +414,7 @@ function Foot(props: {
   hint: ReactNode;
   aside: ReactNode;
   send: ReactNode;
+  sendVariant: "primary" | "quiet";
   disabled: boolean;
   onSend: () => void;
 }) {
@@ -419,7 +429,7 @@ function Foot(props: {
         props.hint
       )}
       {props.aside && <div className="kd-composer-aside">{props.aside}</div>}
-      <Button variant="primary" kbd="↵" disabled={props.disabled} onClick={props.onSend}>
+      <Button variant={props.sendVariant} kbd="↵" disabled={props.disabled} onClick={props.onSend}>
         {props.send}
       </Button>
     </div>
@@ -715,6 +725,7 @@ export function Composer(props: ComposerProps) {
     recall.forget();
     onSend(value);
   };
+  const sendButton = sendButtonOf(props, shell);
   const sendable = canSend(props);
   const { triggers, named, problems } = useLists(props, menu, rich.before(value, caret), shell, activeBox);
   useFocusBox(box, rich.on, props.focusSignal);
@@ -815,7 +826,8 @@ export function Composer(props: ComposerProps) {
             />
           }
           aside={asideButton(aside, mac, askAside)}
-          send={shell ? "Run" : (props.send ?? "Send")}
+          sendVariant={sendButton.variant}
+          send={sendButton.label}
           disabled={!sendable}
           onSend={() => {
             send();
