@@ -38,8 +38,8 @@ pill beside the model name so you can tell before you send.
 
 Some controls depend on features only Claude Code exposes today. When you are in an Antigravity session, MoonVane hides
 controls that Antigravity does not support, such as effort levels, mid-turn steering, `/btw` asides, turn rewind, extra
-folders, Claude's 5-hour rate-limit meter, context category breakdowns, MCP connector toggles and running in the cloud
-on claude.ai.
+folders, Claude's 5-hour rate-limit meter, context category breakdowns, MCP connector toggles, Back to CLI and running
+in the cloud on claude.ai.
 
 Approval cards, **Always** rules, folder trust (`GEMINI.md`, `.gemini/settings.json`, `.gemini/mcp.json`, `.agents` and
 `.moonvane`), send guards on `git push`, DSL surfaces and checklists all work in Antigravity sessions as they do in

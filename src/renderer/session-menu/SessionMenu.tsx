@@ -318,6 +318,7 @@ function ItsOwn(
     chips: ReturnType<typeof useKeys>;
     closing: (fn: () => void) => () => void;
     coordinator: boolean;
+    backToCli: boolean;
   },
 ) {
   const { chips, closing } = props;
@@ -329,7 +330,7 @@ function ItsOwn(
         kbd={chips("session.done")}
         onClick={closing(props.onMarkDone)}
       />
-      {!props.review && !props.coordinator && (
+      {!props.review && !props.coordinator && props.backToCli && (
         <Act
           name="Back to CLI"
           kbd={chips("session.terminal")}
@@ -545,7 +546,7 @@ export function SessionMenu(props: SessionMenuProps) {
           onHandOff={props.onHandOff}
           onRunPlan={props.onRunPlan}
         />
-        {!there && <ItsOwn {...props} {...{ chips, closing, coordinator }} />}
+        {!there && <ItsOwn {...props} {...{ chips, closing, coordinator }} backToCli={capabilities.backToCli} />}
         <div className="kd-session-menu-group">
           <Act
             name={there ? `Stop on ${props.server}` : "Archive"}

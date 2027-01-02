@@ -128,6 +128,7 @@ function makeHarness(opts: HarnessOptions = {}) {
     mode: PermissionMode | null;
     model: string | null;
     handoff: HandoffLink | null;
+    provider?: "claude" | "antigravity";
   }[] = [];
   const hostMessages: [string, Exclude<MainMsg, { type: "tab" }>][] = [];
   const planChanges: [string, PlanView][] = [];
@@ -168,6 +169,7 @@ function makeHarness(opts: HarnessOptions = {}) {
       item: SessionItem | null = null,
       _coordinator: null = null,
       folders: string[] = [],
+      provider?: "claude" | "antigravity",
     ) => {
       if (failStart) throw failStart;
       const id = String(nextId++);
@@ -175,6 +177,7 @@ function makeHarness(opts: HarnessOptions = {}) {
         info: {
           id,
           cwd: folder,
+          ...(provider ? { provider } : {}),
           state: "running",
           startedAt: Date.now(),
           ...(title ? { title } : {}),
@@ -184,7 +187,7 @@ function makeHarness(opts: HarnessOptions = {}) {
         },
         claude: resume,
       });
-      started.push({ id, cwd: folder, mode, model, handoff });
+      started.push({ id, cwd: folder, mode, model, handoff, ...(provider ? { provider } : {}) });
       return id;
     },
     archive: async (id: string) => {
@@ -3339,6 +3342,36 @@ describe("Plans", () => {
       );
       await h.untilPhaseDones(4);
       expect(h.phaseDones.at(-1)?.[1]?.nextPhase).toBeUndefined();
+      await h.cleanup();
+    });
+
+    it("handles writeHandoff, askPhase, and startHandoff for an Antigravity session without a Claude transcript", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd, provider: "antigravity" });
+      // Associate an opaque non-UUID ACP session id without creating any Claude JSONL transcript file.
+      const first = h.live.get("1");
+      if (first) first.claude = "agy-phase-1";
+      await h.plans.sync([{ id: "1", claude: "agy-phase-1" }]);
+
+      const written = await h.plans.writeHandoff("1");
+      expect(h.asked[0]).toMatchObject({
+        cwd: h.cwd,
+        provider: "antigravity",
+        resume: "agy-phase-1",
+        forkSession: true,
+      });
+
+      const answer = await h.plans.askPhase("agy-phase-1", "Which module owns caching?");
+      expect(answer).toBe("Only network errors are retried.");
+      expect(h.asked[1]).toMatchObject({
+        cwd: h.cwd,
+        provider: "antigravity",
+        resume: "agy-phase-1",
+      });
+
+      const started = await h.plans.startHandoff(written.file, null, null);
+      expect(started.id).toBe("2");
+      expect(h.started.at(-1)?.provider).toBe("antigravity");
       await h.cleanup();
     });
   });

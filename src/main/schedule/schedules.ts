@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isObject } from "@moonvane/core/json-file";
-import { isProviderId } from "@moonvane/core/protocol";
+import { capabilitiesFor, isProviderId, type ProviderId } from "@moonvane/core/protocol";
 import { repositoryOfTrust } from "../../shared/pull-trust.js";
 import {
   nextOf,
@@ -32,6 +32,8 @@ export type SchedulerDeps = SealedFile & {
   goes: (id: string) => RunGoes | null;
   /** When the plan's usage limit resets, in ms since the epoch; null while it isn't full. */
   fullUntil: () => number | null;
+  /** Settings › Accounts' Default provider; absent defaults to Claude. */
+  defaultProvider?: () => ProviderId;
   onChange: () => void;
   onError: (what: string, detail: string, err: unknown) => void;
 };
@@ -142,8 +144,13 @@ export class Scheduler {
     }
   }
 
+  /** Whether `one` runs on a provider subject to Claude's subscription usage limit. */
+  #usesRateLimits(one: Schedule): boolean {
+    return capabilitiesFor(one.provider ?? this.deps.defaultProvider?.() ?? "claude").rateLimits;
+  }
+
   all(): Schedules {
-    const limitOpens = this.deps.fullUntil();
+    const limitOpens = this.#list.some((one) => this.#usesRateLimits(one)) ? this.deps.fullUntil() : null;
     const goes = this.#goes();
     return {
       list: this.#list,
@@ -198,15 +205,16 @@ export class Scheduler {
   async look(): Promise<void> {
     const now = Date.now();
     const limitOpens = this.deps.fullUntil();
-    if (limitOpens !== this.#told) {
-      this.#told = limitOpens;
+    const shownLimit = this.#list.some((one) => this.#usesRateLimits(one)) ? limitOpens : null;
+    if (shownLimit !== this.#told) {
+      this.#told = shownLimit;
       this.#tell();
     }
     const due = this.#list.flatMap((one) => (one.next !== null && one.next <= now ? [{ one, at: one.next }] : []));
     await Promise.all(
       due.map(({ one, at }) => {
         if (this.#starting.has(one.id)) return undefined;
-        if (limitOpens !== null) return undefined;
+        if (limitOpens !== null && this.#usesRateLimits(one)) return undefined;
         const goes = this.deps.goes(one.id);
         return goes ? this.#skip(one, { at, waited: goes === "waits" }) : this.#start(one);
       }),

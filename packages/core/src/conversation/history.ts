@@ -592,8 +592,40 @@ function lastTurn(stored: SessionMessage[]) {
   );
 }
 
-/** The calls Claude made in the last turn of the stored session `id`, in order. */
+/** Extracts tool calls from the last turn of recorded Antigravity UIMessages. */
+function antigravityLastCalls(messages: readonly UIMessage[]): TurnCall[] {
+  const start = Math.max(
+    messages.findLastIndex((m) => m.role === "user"),
+    0,
+  );
+  const turn = messages.slice(start);
+  const results = new Set(
+    turn.flatMap((m) => m.parts.flatMap((p) => (p.type === "tool-result" ? [p.toolCallId] : []))),
+  );
+  return turn.flatMap((m) =>
+    m.role === "assistant"
+      ? m.parts.flatMap((p) => {
+          if (p.type !== "tool-call") return [];
+          let input: unknown = p.arguments;
+          if (typeof p.arguments === "string") {
+            try {
+              input = JSON.parse(p.arguments);
+            } catch {
+              input = p.arguments;
+            }
+          }
+          return [{ name: p.name, input, open: !results.has(p.id) }];
+        })
+      : [],
+  );
+}
+
+/** The calls the agent made in the last turn of the stored session `id`, in order. */
 export async function lastCalls(id: string, read?: MessagesFn): Promise<TurnCall[]> {
+  if (read === undefined) {
+    const agy = antigravityHistoryMessages(id);
+    if (agy !== null) return antigravityLastCalls(agy);
+  }
   const turn = lastTurn(await storedMessages(id, read));
   const spokeLast = turn.findLastIndex(({ m }) => m.type === "assistant");
   // A quit stops the turn, and Claude Code then stores an error for what still ran. One Claude went on after is its answer.
@@ -616,12 +648,21 @@ export async function lastCalls(id: string, read?: MessagesFn): Promise<TurnCall
  * end of when it is long. Null while the call has no result there.
  */
 export async function callOutput(id: string, call: string, read?: MessagesFn): Promise<string | null> {
+  if (read === undefined) {
+    const agy = antigravityHistoryMessages(id);
+    if (agy !== null) {
+      const part = agy.flatMap((m) => m.parts).find((p) => p.type === "tool-result" && p.toolCallId === call);
+      return part && part.type === "tool-result" ? resultText(part.content) : null;
+    }
+  }
   const stored = await storedMessages(id, read);
   const result = stored
     .flatMap((m) => blocksOf((m.message as { content?: unknown } | undefined)?.content))
     .find((b) => b.type === "tool_result" && b.tool_use_id === call);
   return result ? resultText(result.content) : null;
 }
+
+export { antigravityHistorySession };
 
 /** The full id of the model Claude answered with last in these stored messages; null when it never did. */
 export function lastModel(stored: SessionMessage[]): string | null {

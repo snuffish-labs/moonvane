@@ -1739,6 +1739,8 @@ export type ProviderCapabilities = {
   mcpManagement: boolean;
   /** Adding extra working folders to a live session (`additionalDirectories`). */
   extraFolders: boolean;
+  /** Handing the session back to a terminal CLI (`claude --resume`). */
+  backToCli: boolean;
 };
 
 export const CLAUDE_CAPABILITIES: ProviderCapabilities = {
@@ -1753,6 +1755,7 @@ export const CLAUDE_CAPABILITIES: ProviderCapabilities = {
   perTaskStop: true,
   mcpManagement: true,
   extraFolders: true,
+  backToCli: true,
 };
 
 export const ANTIGRAVITY_CAPABILITIES: ProviderCapabilities = {
@@ -1767,6 +1770,7 @@ export const ANTIGRAVITY_CAPABILITIES: ProviderCapabilities = {
   perTaskStop: false,
   mcpManagement: false,
   extraFolders: false,
+  backToCli: false,
 };
 
 export function capabilitiesFor(provider: ProviderId): ProviderCapabilities {

@@ -1,3 +1,4 @@
+import { capabilitiesFor } from "@moonvane/core/protocol";
 import { type ComponentProps, createContext, useContext } from "react";
 import { systemText } from "../../shared/key-map.js";
 import type { Group } from "../../shared/workspaces.js";
@@ -195,14 +196,21 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
         disabled: s.readOnly === true || s.coordinator === true || s.queued === true,
         onSelect: () => actions.runPlan(s.id),
       },
-      {
-        label: "Back to CLI",
-        keys: chips("session.terminal"),
-        disabled: s.stopped === true || s.coordinator === true,
-        onSelect: () => actions.backToCli(s.id),
-      },
+      ...backToCliItem(s, chips, actions),
     ],
     ...end,
+  ];
+}
+
+function backToCliItem(s: SessionEntry, chips: Chips, actions: RowActions): MenuAction[] {
+  if (!capabilitiesFor(s.provider ?? "claude").backToCli) return [];
+  return [
+    {
+      label: "Back to CLI",
+      keys: chips("session.terminal"),
+      disabled: s.stopped === true || s.coordinator === true,
+      onSelect: () => actions.backToCli(s.id),
+    },
   ];
 }
 

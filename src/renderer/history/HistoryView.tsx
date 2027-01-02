@@ -1,4 +1,5 @@
 import {
+  capabilitiesFor,
   type PreviewLine,
   type ProviderId,
   SEARCH_MIN,
@@ -348,7 +349,9 @@ function PreviewPane(props: {
             >
               Continue in a new session
             </Button>
-            <ReportButton key={session.sessionId} label="Back to CLI" variant="quiet" run={act.toCli} />
+            {capabilitiesFor(session.provider ?? "claude").backToCli && (
+              <ReportButton key={session.sessionId} label="Back to CLI" variant="quiet" run={act.toCli} />
+            )}
             {act.switchBranch && (
               <ReportButton
                 key={`branch-${session.sessionId}`}
@@ -687,7 +690,7 @@ const newestFirst = (rows: HistoryRow[]) => rows.sort((a, b) => rowTime(b) - row
  * has one session per pull request, and in a terminal it could write, so it only reopens.
  */
 function rowMenu(
-  act: PreviewActions & { review: boolean; copy: () => void; switchBranch?: (() => void) | undefined },
+  act: PreviewActions & { review: boolean; copy?: (() => void) | undefined; switchBranch?: (() => void) | undefined },
 ): MenuAction[][] {
   const reopen: MenuAction = { label: "Reopen", keys: "↵", disabled: act.busy, onSelect: () => act.open("reopen") };
   const end: MenuAction = {
@@ -705,7 +708,7 @@ function rowMenu(
         disabled: act.busy,
         onSelect: () => act.open("continueFrom"),
       },
-      { label: "Back to CLI", onSelect: act.copy },
+      ...(act.copy ? [{ label: "Back to CLI", onSelect: act.copy }] : []),
       ...(act.switchBranch ? [{ label: "Switch folder to branch", onSelect: act.switchBranch }] : []),
     ],
     [end],
@@ -1158,7 +1161,9 @@ export function HistoryView({
       review: row.session.review !== undefined,
       open: (how) => void open(row.session.sessionId, how),
       archive: () => archive(row.session.sessionId, !isArchived(row)),
-      copy: () => void copyCliCommand(history, row.session).then(setCopied),
+      copy: capabilitiesFor(row.session.provider ?? "claude").backToCli
+        ? () => void copyCliCommand(history, row.session).then(setCopied)
+        : undefined,
       switchBranch:
         branchSwitchOf(history, row.session) && (() => void switchToBranch(history, row.session).then(setCopied)),
     });

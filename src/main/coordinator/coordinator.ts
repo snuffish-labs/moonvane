@@ -10,6 +10,7 @@ import { git } from "@moonvane/core/diff";
 import { planMarkdown } from "@moonvane/core/plan";
 import {
   type CoordinateCall,
+  capabilitiesFor,
   draftPhasesOf,
   type HostMsg,
   type ImageInput,
@@ -770,10 +771,20 @@ export class Coordinators {
     this.#show(id, proposal);
   }
 
+  /** Whether coordinator `id` runs on a provider subject to Claude's 5-hour subscription window. */
+  #usesRateLimits(id: string): boolean {
+    const provider =
+      this.#sessions()
+        .list()
+        .find((s) => s.id === id)?.provider ?? "claude";
+    return capabilitiesFor(provider).rateLimits;
+  }
+
   /** How many more sessions of coordinator `id` may start now. */
   #freeOf(id: string): number {
     const limits = this.#deps.limits();
-    const held = pausedBy(limits) !== null || spentUpBy(this.#sessions().list(), id, limits) !== null;
+    const paused = this.#usesRateLimits(id) ? pausedBy(limits) : null;
+    const held = paused !== null || spentUpBy(this.#sessions().list(), id, limits) !== null;
     return held ? 0 : this.#roomOf(id);
   }
 
@@ -916,7 +927,7 @@ export class Coordinators {
     const limits = this.#deps.limits();
     const list = this.#sessions().list();
     const spent = spentUpBy(list, id, limits);
-    const paused = pausedBy(limits);
+    const paused = this.#usesRateLimits(id) ? pausedBy(limits) : null;
     return {
       ...(count > this.#roomOf(id) - queueOf(list, id).length ? { atATime: limits.sessions } : {}),
       ...(spent === null ? {} : { spentToday: spent }),

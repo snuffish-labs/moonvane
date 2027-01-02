@@ -2,6 +2,7 @@
 // outline as data, MoonVane adds what it checks itself, and the whole is kept as Markdown in the repository, where
 // the next session reads it.
 
+import type { ProviderId } from "../protocol.js";
 import { type ReadOnlyRequest, wrongForm } from "../read-only/read-only.js";
 
 /** What Claude writes, to the outline on canvas page I, board 2. */
@@ -46,10 +47,10 @@ export type Handoff = {
   checks: HandoffChecks;
 };
 
-/** Main's input to build a handoff query: the Claude Code session to fork, its folder, and whether it runs a plan. */
-export type HandoffRequest = { cwd: string; sessionId: string; inPlan?: boolean };
+/** Main's input to build a handoff query: the session to fork, its folder, optional provider, and whether it runs a plan. */
+export type HandoffRequest = { cwd: string; sessionId: string; inPlan?: boolean; provider?: ProviderId };
 /** Ask phase N (HO3c): the same, with the question to ask the fork. */
-export type AskRequest = { cwd: string; sessionId: string; question: string };
+export type AskRequest = { cwd: string; sessionId: string; question: string; provider?: ProviderId };
 
 /** A handoff or Ask phase N query that runs longer than this is stopped and shown as failed. */
 export const HANDOFF_TIMEOUT_MS = 5 * 60_000;
@@ -133,9 +134,10 @@ function checked(output: unknown, text: (s: string) => string): HandoffOutline {
 }
 
 /** Builds the read-only request that forks a session and asks it for the handoff outline (HO1a). */
-export function handoffReadRequest({ cwd, sessionId, inPlan = true }: HandoffRequest): ReadOnlyRequest {
+export function handoffReadRequest({ cwd, sessionId, inPlan = true, provider }: HandoffRequest): ReadOnlyRequest {
   return {
     cwd,
+    ...(provider !== undefined && { provider }),
     prompt: promptFor(inPlan),
     schema: schemaFor(inPlan),
     resume: sessionId,
@@ -148,7 +150,7 @@ export function handoffReadRequest({ cwd, sessionId, inPlan = true }: HandoffReq
 }
 
 /** Builds the read-only request for Ask phase N (HO3c): forks an earlier phase's session and asks one question. */
-export function askSessionReadRequest({ cwd, sessionId, question }: AskRequest): ReadOnlyRequest {
+export function askSessionReadRequest({ cwd, sessionId, question, provider }: AskRequest): ReadOnlyRequest {
   const prompt = [
     "A later session that carries on this work asks you a question. Answer it from what happened in this session,",
     "short and specific. Change nothing; read a file only to check a detail. The question:",
@@ -157,6 +159,7 @@ export function askSessionReadRequest({ cwd, sessionId, question }: AskRequest):
   ].join("\n");
   return {
     cwd,
+    ...(provider !== undefined && { provider }),
     prompt,
     resume: sessionId,
     forkSession: true,

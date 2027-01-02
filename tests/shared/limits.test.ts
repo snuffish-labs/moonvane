@@ -37,4 +37,7 @@ it("has one order for what a queued session waits for: a place, the day's dollar
   expect(kinds("q", limits)).toEqual(["day", "window"]);
   expect(kinds("q", { ...limits, spentUp: { other: 99 } })).toEqual(["window"]);
   expect(kinds("q", { ...limits, spentUp: {}, raisedAt: 1 })).toEqual([]);
+
+  const agyList = [{ ...co, provider: "antigravity" as const }, a, waits("q")];
+  expect(waitsFor(agyList, "co", "q", { ...limits, spentUp: {} })).toEqual([]);
 });

@@ -144,4 +144,29 @@ describe("how done sessions were checked", () => {
     await allRead();
     expect(failed).toHaveBeenCalledTimes(1);
   });
+
+  it("skips Claude transcript lookup cleanly for Antigravity sessions without reporting a failure", async () => {
+    const noted: (Checked | null)[] = [];
+    const failed = vi.fn();
+    const checks = new DoneChecks({
+      sessions: () => [
+        {
+          id: "agy-1",
+          cwd: "/work/a",
+          provider: "antigravity",
+          state: "running",
+          startedAt: 1,
+          done: true,
+        },
+      ],
+      claudeSession: () => "agy-conv-1",
+      planFile: () => null,
+      projects: join(tmpdir(), "nonexistent-projects"),
+      note: (_id, checked) => noted.push(checked),
+      failed,
+    });
+    checks.look();
+    await vi.waitFor(() => expect(noted).toEqual([null]));
+    expect(failed).not.toHaveBeenCalled();
+  });
 });
