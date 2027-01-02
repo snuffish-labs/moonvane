@@ -80,3 +80,55 @@ it("keeps dismissed restarts and disk notices across a reload, and resets when p
   await second.check("north", []);
   expect(second.notices("north")).toEqual([]);
 });
+
+it("names a single signed-out provider, collapses when both expire, and ignores unused providers", async () => {
+  const state = tempDir();
+  const file = join(state, "phone-alerts.json");
+  let claude: { state: "in"; as: string | null } | { state: "out" } = { state: "in", as: "the max plan" };
+  let agy: { state: "in"; as: string | null } | { state: "out" } | { state: "missing" } = { state: "out" };
+  const watcher = new ServerAlertWatcher(
+    file,
+    {
+      disk: () => ({ free: 40e9, total: 80e9 }),
+      endedWorktrees: async () => 0,
+      claude: async () => claude,
+      antigravity: async () => agy,
+      defaultProvider: () => "antigravity",
+      activeProviders: () => ["antigravity", "claude"],
+      restarts: async () => 0,
+    },
+    () => undefined,
+  );
+  watchers.push(watcher);
+
+  // Only Antigravity is signed out while Claude is signed in: names Antigravity with "1 of 2 providers".
+  const first = await watcher.check("north", []);
+  expect(first.opened).toHaveLength(1);
+  expect(first.opened[0]).toMatchObject({
+    id: "server-auth",
+    title: "Antigravity is signed out",
+    meta: "1 of 2 providers",
+    lines: [
+      "Antigravity is signed out (default provider, 1 session waiting). Claude is still signed in.",
+      "Sign in from MoonVane, under Settings › Your server › Providers. This goes away once active providers are signed in.",
+    ],
+  });
+
+  // Dismissing stays quiet while only Antigravity is out, then wakes again if Claude also signs out.
+  expect(watcher.dismiss("server-auth")).toBeNull();
+  expect((await watcher.check("north", [])).opened).toEqual([]);
+  claude = { state: "out" };
+  const both = await watcher.check("north", []);
+  expect(both.opened).toHaveLength(1);
+  expect(both.opened[0]).toMatchObject({
+    id: "server-auth",
+    title: "2 providers signed out",
+    meta: "Claude and Antigravity",
+  });
+
+  // Signing back in clears the alert; a missing (uninstalled) Antigravity never raises one.
+  claude = { state: "in", as: "the max plan" };
+  agy = { state: "missing" };
+  await watcher.check("north", []);
+  expect(watcher.notices("north")).toEqual([]);
+});

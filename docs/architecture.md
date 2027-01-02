@@ -287,18 +287,22 @@ what a phone sends. Only root has Tailscale carry the address there, for `pair`,
 to `401` replies when started with `from: "server"`, so the shared phone page shows server pairing instructions. With a
 MoonVane on the line, a phone is told of a session's card once it has waited for a minute. `ServerAlertWatcher`
 (`src/server/server-alerts.ts`) checks disk space (`statfsSync`, plus `du -sk` on ended worktrees when free space is
-below 5 GB), Claude's sign-in (`claudeAccount` in `src/server/accounts.ts`) and systemd restarts (`restarts` in
+below 5 GB), provider sign-ins (`claudeAccount` and `antigravityAccount` in `src/server/accounts.ts`, combining signed-out
+providers into one `server-auth` notice and ignoring unused or uninstalled providers) and systemd restarts (`restarts` in
 `src/server/look-after.ts`) every 5 minutes via `PhoneSide.tick` from `ServerControl.eachMinute` while phones are
 paired, prepends active `PhoneNotice` rows in `phoneShownOf` (`src/main/phone/phone-list.ts`), notifies at once, and
 puts them away on `/api/dismiss` (`src/main/phone/phone-sends.ts`)
-([decision 2960](decisions/2960-when-a-server-itself-needs-you.md)). `alerts` in `sessions.json` (`ServerAlerts` in
-`packages/core/src/runtime/server-limits.ts`) turns session and server notifications on or off separately. A session
+([decision 2960](decisions/2960-when-a-server-itself-needs-you.md)). `alerts` (`ServerAlerts` in
+`packages/core/src/runtime/server-limits.ts`) and `defaultProvider` (`ProviderId`) in `sessions.json` turn session and
+server notifications on or off separately and keep the server's default coding provider. A session
 tells its last turn while a phone or the server's view has it open, and `ServerControl.follow` keeps the one from ending
 it for the other.
 
-**Settings › Your server.** The page has what the host tells anyway: its sessions, its repositories and since when it runs. For
-the rest it asks (`own-server:ask`, `PageAsk` in `server-sessions.ts`), and main lets only those asks through. Who the server
-is signed in as, its newest version and how often systemd started it again take it seconds (`src/server/about.ts`), so they are
+**Settings › Your server.** The page has what the host tells anyway: its sessions (including each session's `provider`),
+its default provider (`defaultProvider`), its repositories and since when it runs. For
+the rest it asks (`own-server:ask`, `PageAsk` in `server-sessions.ts`, including `provider` to switch the default), and
+main lets only those asks through. Who the server
+is signed in as (Claude, Antigravity, GitHub and Azure DevOps), its newest version and how often systemd started it again take it seconds (`src/server/about.ts`), so they are
 asked when the page opens. A host that doesn't say since when it runs is too old for that, and is asked nothing: it would take
 an ask that it can't read for a broken line.
 

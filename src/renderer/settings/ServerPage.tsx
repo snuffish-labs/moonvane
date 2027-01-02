@@ -1,6 +1,7 @@
 // How your server is, on its page in Settings (plan SV8, board SV-server). Each group also says it in Settings' list, by
 // what its heading has in `data-says`.
 
+import type { ProviderId } from "@moonvane/core/protocol";
 import type { ServerAbout, ServerLimits, SignIn } from "@moonvane/core/server-control";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -212,8 +213,8 @@ function ServerSettings(props: {
         {children}
       </Connection>
       {!lost && <Sessions state={state} onShow={onShow} />}
-      {!lost && state.limits && <Limits limits={state.limits} ask={bridge.ask} />}
       {!lost && since !== null && <About key={since} state={state} ask={bridge.ask} backs={backs} onView={onView} />}
+      {!lost && since === null && state.limits && <Limits limits={state.limits} ask={bridge.ask} />}
       {!lost && since === null && (
         <Group title="Version" says="too old" tone="waiting">
           <Row
@@ -296,7 +297,7 @@ type Limit = keyof ServerLimits;
 const LIMITS: readonly [Limit, label: string, note: string, says: (to: number | null) => string][] = [
   ["atOnce", "Sessions at the same time", "One more waits until another is idle.", (to) => `${to ?? "no limit"}`],
   ["hours", "Go on without you for", "Then it pauses, until you look at it.", (to) => (to ? `${to} h` : "always")],
-  ["plan", "Start nothing new at", "Of the plan's 5-hour limit.", (to) => `${to}%`],
+  ["plan", "Start nothing new at", "Of Claude's 5-hour plan limit.", (to) => `${to}%`],
 ];
 
 /** What to pick from, with what holds now where that was typed on the server. */
@@ -370,6 +371,7 @@ function About(props: { state: ServerState; ask: Ask; backs: number; onView: OnV
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: `backs` is a trigger: you may have signed in meanwhile.
   useEffect(() => void look(), [look, backs]);
+  const limits = state.limits ? <Limits limits={state.limits} ask={ask} /> : null;
   const repositories = <Repositories state={state} ask={ask} onClone={() => onView("clone")} />;
   if (about === null || "error" in about) {
     const row = about ? (
@@ -385,10 +387,11 @@ function About(props: { state: ServerState; ask: Ask; backs: number; onView: OnV
         </Button>
       </Row>
     ) : (
-      <Row ring="idle" label="Looking" note={`${state.name} asks Claude, GitHub and Azure DevOps.`} />
+      <Row ring="idle" label="Looking" note={`${state.name} asks Claude, Antigravity, GitHub and Azure DevOps.`} />
     );
     return (
       <>
+        {limits}
         <Group title="Accounts" {...(about && { says: "can't tell" })}>
           {row}
         </Group>
@@ -404,7 +407,9 @@ function About(props: { state: ServerState; ask: Ask; backs: number; onView: OnV
   );
   return (
     <>
-      <Accounts state={state} about={about} ask={ask} onChanged={look} onView={onView} />
+      <Providers state={state} about={about} ask={ask} onChanged={look} onView={onView} />
+      {limits}
+      <Accounts about={about} ask={ask} onChanged={look} onView={onView} />
       {repositories}
       <Group title="Logs" says={restarts > 0 ? `restarted ${restarts}×` : "nothing wrong"}>
         {restarts > 0 ? (
@@ -426,13 +431,19 @@ function About(props: { state: ServerState; ask: Ask; backs: number; onView: OnV
   );
 }
 
-const ACCOUNTS: readonly [SignIn, string][] = [
+const PROVIDERS: readonly [ProviderId, string][] = [
   ["claude", "Claude"],
+  ["antigravity", "Antigravity"],
+];
+
+const PROVIDER_NAME: Record<ProviderId, string> = { claude: "Claude", antigravity: "Antigravity" };
+
+const ACCOUNTS: readonly [Extract<SignIn, "github" | "azure">, string][] = [
   ["github", "GitHub"],
   ["azure", "Azure DevOps"],
 ];
 
-function Accounts(props: {
+function Providers(props: {
   state: ServerState;
   about: ServerAbout;
   ask: Ask;
@@ -440,18 +451,68 @@ function Accounts(props: {
   onView: OnView;
 }) {
   const { state, about, ask, onChanged, onView } = props;
-  const signedIn = ACCOUNTS.filter(([which]) => about.accounts[which].state === "in").length;
-  // Without Claude no session there can work, and without the others some can.
-  const tone = about.accounts.claude.state === "in" ? undefined : "waiting";
+  const { error, does } = useAsking();
+  const defaultProvider = state.defaultProvider ?? "claude";
+  const defaultIn = about.accounts[defaultProvider].state === "in";
   return (
-    <Group title="Accounts" says={`${signedIn} of ${ACCOUNTS.length}`} tone={tone}>
+    <Group title="Providers" says={PROVIDER_NAME[defaultProvider]} tone={defaultIn ? undefined : "waiting"}>
+      <Row
+        label="Default provider"
+        note={`Used when starting sessions on ${state.name} from SSH or without a pick.`}
+        failed={<Failed why={error} />}
+      >
+        <RadioGroup
+          className="kd-segmented"
+          aria-label="Default provider"
+          value={defaultProvider}
+          onValueChange={(v) => {
+            const next = PROVIDERS.find(([id]) => id === v)?.[0];
+            if (next) does(async () => void (await ask({ word: "provider", provider: next })));
+          }}
+        >
+          {PROVIDERS.map(([id, name]) => (
+            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+            <label key={id} className="kd-segment">
+              <Radio value={id} className="kd-sr-only" />
+              {name}
+            </label>
+          ))}
+        </RadioGroup>
+      </Row>
+      {PROVIDERS.map(([which, name]) => {
+        const count = state.sessions.filter((s) => (s.provider ?? "claude") === which).length;
+        return (
+          <AccountRow
+            key={which}
+            which={which}
+            name={name}
+            serverName={state.name}
+            account={about.accounts[which]}
+            stops={count}
+            onSignIn={() => onView(`sign-in ${which}`)}
+            onSignOut={async () => {
+              await ask({ word: "sign-out", account: which });
+              await onChanged();
+            }}
+          />
+        );
+      })}
+    </Group>
+  );
+}
+
+function Accounts(props: { about: ServerAbout; ask: Ask; onChanged: () => Promise<void>; onView: OnView }) {
+  const { about, ask, onChanged, onView } = props;
+  const signedIn = ACCOUNTS.filter(([which]) => about.accounts[which].state === "in").length;
+  return (
+    <Group title="Accounts" says={`${signedIn} of ${ACCOUNTS.length}`}>
       {ACCOUNTS.map(([which, name]) => (
         <AccountRow
           key={which}
+          which={which}
           name={name}
           account={about.accounts[which]}
-          // They would all stop, so that is asked first.
-          stops={which === "claude" ? state.sessions.length : 0}
+          stops={0}
           onSignIn={() => onView(`sign-in ${which}`)}
           onSignOut={async () => {
             await ask({ word: "sign-out", account: which });
@@ -463,22 +524,39 @@ function Accounts(props: {
   );
 }
 
-function accountNote(name: string, account: ServerAbout["accounts"][SignIn]): string {
-  // Claude's is known by its plan: "the max plan".
-  const how = name === "Claude" ? "with" : "as";
-  if (account.state === "in") return account.as ? `Signed in ${how} ${account.as}` : "Signed in";
+function signedInNote(which: SignIn, as: string | null): string {
+  if (which === "claude") {
+    return as ? `Signed in with ${as} · bundled with MoonVane` : "Signed in · bundled with MoonVane";
+  }
+  if (which === "antigravity") return as ? `Signed in via ${as}` : "Signed in via agy";
+  return as ? `Signed in as ${as}` : "Signed in";
+}
+
+function accountNote(
+  which: SignIn,
+  name: string,
+  account: ServerAbout["accounts"][SignIn],
+  serverName?: string,
+): string {
+  if (account.state === "in") return signedInNote(which, account.as);
   if (account.state === "failed") return `The server can't tell. ${account.why}`;
-  return account.state === "out" ? "Not signed in" : `The server doesn't have the tool that signs in to ${name}.`;
+  if (account.state === "out") return "Not signed in";
+  if (which === "antigravity") {
+    return `agy isn't installed on ${serverName ?? "this server"}. Install agy, then Sign in.`;
+  }
+  return `The server doesn't have the tool that signs in to ${name}.`;
 }
 
 function AccountRow(props: {
+  which: SignIn;
   name: string;
+  serverName?: string;
   account: ServerAbout["accounts"][SignIn];
   stops: number;
   onSignIn: () => void;
   onSignOut: () => Promise<void>;
 }) {
-  const { name, account, stops, onSignIn, onSignOut } = props;
+  const { which, name, serverName, account, stops, onSignIn, onSignOut } = props;
   const [sure, setSure] = useState(false);
   const { asking, error, does } = useAsking();
   const isIn = account.state === "in";
@@ -491,7 +569,11 @@ function AccountRow(props: {
     <Row
       ring={isIn ? "done" : account.state === "failed" ? "error" : "idle"}
       label={name}
-      note={sure ? `${counted(stops, "session")} there can't go on without it.` : accountNote(name, account)}
+      note={
+        sure
+          ? `${counted(stops, "session")} there can't go on without it.`
+          : accountNote(which, name, account, serverName)
+      }
       failed={<Failed why={error} />}
     >
       {sure && (

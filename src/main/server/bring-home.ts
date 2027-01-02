@@ -4,7 +4,13 @@
 import { existsSync } from "node:fs";
 import { type Carried, carriedOf, keptBeside, settle } from "@moonvane/core/carried";
 import { isObject } from "@moonvane/core/json-file";
-import { EFFORT_LEVELS, type EffortLevel, type PermissionMode } from "@moonvane/core/protocol";
+import {
+  EFFORT_LEVELS,
+  type EffortLevel,
+  isProviderId,
+  type PermissionMode,
+  type ProviderId,
+} from "@moonvane/core/protocol";
 import { fullName, type Place } from "../../shared/place.js";
 import { modelOf, modeOf } from "../app/shell.js";
 import type { WorkElsewhere, Worktrees } from "../coordinator/worktrees.js";
@@ -24,7 +30,8 @@ export type FromServer = WorkElsewhere & {
   mode: PermissionMode | null;
   model: string | null;
   effort: EffortLevel | null;
-  /** Claude was at work, and was stopped for it. */
+  provider?: ProviderId;
+  /** The agent was at work, and was stopped for it. */
   stopped: boolean;
 };
 
@@ -34,9 +41,8 @@ const isCount = (v: unknown): v is number => Number.isInteger(v);
 
 /** What a server sent, checked. Throws when it is nothing this MoonVane can take home. */
 export function fromServerOf(value: unknown): FromServer {
-  const { branch, head, open, bundle, commits, files, carried, first, mode, model, effort, stopped } = isObject(value)
-    ? value
-    : {};
+  const { branch, head, open, bundle, commits, files, carried, first, mode, model, effort, provider, stopped } =
+    isObject(value) ? value : {};
   const its = carried === null ? null : carriedOf(carried);
   const isWork = isText(branch) && isCommit(head) && (open === null || isCommit(open));
   const isRest = (bundle === null || isText(bundle)) && (first === null || isText(first)) && isCount(commits);
@@ -44,7 +50,19 @@ export function fromServerOf(value: unknown): FromServer {
     throw new Error("MoonVane can't read what the server sent. One of the two may be older.");
   const how = { mode: modeOf(mode), model: modelOf(model), stopped: stopped === true };
   const level = EFFORT_LEVELS.find((one) => one === effort) ?? null;
-  return { branch, head, open, bundle, commits, files, carried: its, first, effort: level, ...how };
+  return {
+    branch,
+    head,
+    open,
+    bundle,
+    commits,
+    files,
+    carried: its,
+    first,
+    effort: level,
+    ...(isProviderId(provider) && { provider }),
+    ...how,
+  };
 }
 
 /** What Claude is to know of it before you write. */
@@ -121,7 +139,7 @@ export async function bringHome(id: string, deps: BringsHome): Promise<{ id: str
     await server.stays().catch(() => undefined);
     throw err;
   });
-  const { carried, commits, files, mode, model, effort, first: firstMessage } = its;
+  const { carried, commits, files, mode, model, effort, provider, first: firstMessage } = its;
   const goesOn = { text: GOES_ON, by: { who: "moonvane" as const, label: `moved from ${name}` } };
   const moved = carried && {
     text: movedWords(name, its, cwd, branch),
@@ -130,6 +148,7 @@ export async function bringHome(id: string, deps: BringsHome): Promise<{ id: str
   };
   return sessions.comeHome(cwd, {
     ...{ title, mode, model, effort, resume: carried?.id ?? null, firstMessage, moved, link },
+    ...(provider && { provider }),
     ...(comments && { comments }),
   });
 }

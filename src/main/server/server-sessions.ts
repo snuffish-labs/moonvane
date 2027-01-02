@@ -7,7 +7,14 @@ import { Duplex } from "node:stream";
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
 import type { Asked, ServerNews, ServerRepository, Standing } from "@moonvane/core/host-line";
-import { type AnswersCall, type HostMsg, hostMsgOf, type MainMsg, poolHostMsgOf } from "@moonvane/core/protocol";
+import {
+  type AnswersCall,
+  type HostMsg,
+  hostMsgOf,
+  type MainMsg,
+  type ProviderId,
+  poolHostMsgOf,
+} from "@moonvane/core/protocol";
 import type { ServerAsk, ServerLimits, ServerSession, StartPicks } from "@moonvane/core/server-control";
 import { fullName, type Place } from "../../shared/place.js";
 import { afterReview, type SentComment, settling, withAnswers } from "../../shared/sent-comments.js";
@@ -46,6 +53,8 @@ export type ServerState = {
   since: number | null;
   /** Null until it is reached, and where its MoonVane is too old to have them. */
   limits: ServerLimits | null;
+  /** Which provider new sessions on this server use when none is picked. */
+  defaultProvider?: ProviderId;
   /** The repositories there whose settings load without asking, by name. */
   trusted: readonly string[];
   sessions: readonly ServerRow[];
@@ -54,13 +63,13 @@ export type ServerState = {
 /** What Settings › Your server asks. */
 export type PageAsk = Extract<
   ServerAsk,
-  { word: "about" | "pause" | "resume" | "sign-out" | "delete" | "forget" | "limits" }
+  { word: "about" | "pause" | "resume" | "sign-out" | "delete" | "forget" | "limits" | "provider" }
 >;
-const PAGE_WORDS = ["about", "pause", "resume", "sign-out", "delete", "forget", "limits"];
+const PAGE_WORDS = ["about", "pause", "resume", "sign-out", "delete", "forget", "limits", "provider"];
 export const isPageAsk = (ask: ServerAsk | null): ask is PageAsk => ask !== null && PAGE_WORDS.includes(ask.word);
 
 /** A session there, as Settings counts it. `id` is the window's. */
-export type ServerRow = Pick<ServerSession, "id" | "state" | "repository" | "onlyHere">;
+export type ServerRow = Pick<ServerSession, "id" | "state" | "repository" | "onlyHere" | "provider">;
 
 export type ServerEvents = {
   /** The list, or how the server is. */
@@ -124,6 +133,7 @@ export class ServerSessions {
   private repositories: ServerState["repositories"] = null;
   private since: number | null = null;
   private limits: ServerLimits | null = null;
+  private defaultProvider: ProviderId = "claude";
   private trusted: readonly string[] = [];
   /** The server can be asked what its sessions changed. */
   private canReview = false;
@@ -147,12 +157,13 @@ export class ServerSessions {
 
   /** Null while you have no server. */
   get state(): ServerState | null {
-    const { address, name, reached, paused, lost, repositories, since, limits, trusted } = this;
+    const { address, name, reached, paused, lost, repositories, since, limits, defaultProvider, trusted } = this;
     if (address === null) return null;
-    const sessions = this.rows.map(({ id, state, repository, onlyHere }) => ({
+    const sessions = this.rows.map(({ id, state, repository, onlyHere, provider }) => ({
       ...{ id: this.idOf(id), state, repository, onlyHere },
+      ...(provider !== undefined && { provider }),
     }));
-    return { address, name, reached, paused, lost, repositories, since, limits, trusted, sessions };
+    return { address, name, reached, paused, lost, repositories, since, limits, defaultProvider, trusted, sessions };
   }
 
   /** Follows the server at `address` from here on, or none. The one before goes on with its sessions. */
@@ -173,6 +184,7 @@ export class ServerSessions {
     this.repositories = null;
     this.since = null;
     this.limits = null;
+    this.defaultProvider = "claude";
     this.trusted = [];
     this.canReview = this.letsGo = false;
     this.lost = null;
@@ -189,8 +201,9 @@ export class ServerSessions {
 
   list(): SessionInfo[] {
     const { name, lost } = this;
-    return this.rows.map(({ id, name: title, folder, place, since, repository, held, onlyHere }) => ({
+    return this.rows.map(({ id, name: title, folder, place, since, repository, held, onlyHere, provider }) => ({
       ...{ id: this.idOf(id), cwd: folder, title, state: "running" as const, startedAt: since, activeAt: since },
+      ...(provider !== undefined && { provider }),
       ...{ repository: place, place },
       ...this.says.get(this.idOf(id)),
       ...this.commentsOf(this.idOf(id)),
@@ -512,11 +525,23 @@ export class ServerSessions {
     this.events.changed();
   }
 
-  private hears({ name, since, paused, sessions, repositories, reviews, homes, limits, trusted }: ServerNews): void {
+  private hears({
+    name,
+    since,
+    paused,
+    sessions,
+    repositories,
+    reviews,
+    homes,
+    limits,
+    defaultProvider,
+    trusted,
+  }: ServerNews): void {
     this.name = name;
     this.paused = paused;
     this.since = since ?? null;
     this.limits = limits ?? null;
+    this.defaultProvider = defaultProvider ?? "claude";
     this.trusted = trusted ?? [];
     this.canReview = reviews === true;
     this.letsGo = homes === true;

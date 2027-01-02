@@ -1,6 +1,7 @@
 // Who the server is signed in as. It runs in the host, as the service's user, whose sign-ins the sessions use.
 
 import { type ExecFileException, execFile } from "node:child_process";
+import { agyPath } from "@moonvane/core/antigravity-env";
 import { isObject } from "@moonvane/core/json-file";
 import type { Account, ServerAccounts, SignIn } from "@moonvane/core/server-control";
 
@@ -57,10 +58,34 @@ export function claudeAccount(claude: string): Promise<Account> {
   );
 }
 
+const AGY_LOGGED_OUT =
+  /not logged in|not signed in|not authenticated|signed out|unauthenticated|sign in|login required/i;
+
+function agyVersionLabel(out: string): string | null {
+  const firstLine = out.split(/\r?\n/)[0]?.trim() ?? "";
+  if (!firstLine) return null;
+  return firstLine.startsWith("agy") ? firstLine : `agy ${firstLine}`;
+}
+
+export function antigravityAccount(agy: string = agyPath()): Promise<Account> {
+  return looked(
+    (async (): Promise<Account> => {
+      const ver = await run(agy, ["--version"]);
+      if (ver === "missing") return { state: "missing" };
+      if (ver.code !== 0) throw new Error(ver.err || ver.out || `agy ended with ${ver.code}.`);
+      const auth = await run(agy, ["login", "--status"]);
+      if (auth === "missing") return { state: "missing" };
+      if (auth.code !== 0 || AGY_LOGGED_OUT.test(`${auth.out}\n${auth.err}`)) return { state: "out" };
+      return { state: "in", as: agyVersionLabel(ver.out) };
+    })(),
+  );
+}
+
 /** Takes the server's sign-in away. What needs it there can't go on without one. */
-export async function signOutHere(account: SignIn, claude: string): Promise<void> {
+export async function signOutHere(account: SignIn, claude: string, agy: string = agyPath()): Promise<void> {
   const [tool, ...words] = {
     claude: [claude, "auth", "logout"],
+    antigravity: [agy, "logout"],
     github: ["gh", "auth", "logout", "--hostname", "github.com"],
     azure: ["az", "logout"],
   }[account] as [string, ...string[]];
@@ -69,12 +94,13 @@ export async function signOutHere(account: SignIn, claude: string): Promise<void
   if (ran.code !== 0) throw new Error(ran.err || ran.out || `${tool} ended with ${ran.code}.`);
 }
 
-export async function accountsHere(claude: string): Promise<ServerAccounts> {
-  const [inClaude, github, azure, commits] = await Promise.all([
+export async function accountsHere(claude: string, agy: string = agyPath()): Promise<ServerAccounts> {
+  const [inClaude, inAntigravity, github, azure, commits] = await Promise.all([
     looked(claudeAccount(claude)),
+    looked(antigravityAccount(agy)),
     looked(githubAccount()),
     looked(run("az", ["account", "show", "--query", "user.name", "--output", "tsv"]).then(named)),
     looked(run("git", ["config", "--global", "user.email"]).then(named)),
   ]);
-  return { claude: inClaude, github, azure, commits };
+  return { claude: inClaude, antigravity: inAntigravity, github, azure, commits };
 }

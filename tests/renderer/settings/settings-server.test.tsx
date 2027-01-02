@@ -20,6 +20,7 @@ const north: ServerState = {
 const ABOUT: ServerAbout = {
   accounts: {
     claude: { state: "in", as: "the max plan" },
+    antigravity: { state: "in", as: "agy 0.14.2" },
     github: { state: "in", as: "sam" },
     azure: { state: "out" },
     commits: { state: "in", as: "sam@example.com" },
@@ -129,7 +130,9 @@ it("says how each part of the server is, and shows the session that needs you", 
   await act(async () => undefined);
   expect(group("Connection")[2]).toContain("sam@north · reached now · running for 6 days");
   expect(group("Sessions")).toEqual(["none", undefined, "No sessions therePick Run on north when you start one."]);
-  expect(group("Accounts").slice(0, 2)).toEqual(["2 of 3", undefined]);
+  expect(group("Providers").slice(0, 2)).toEqual(["Claude", undefined]);
+  expect(group("Providers")[2]).toContain("AntigravitySigned in via agy 0.14.2");
+  expect(group("Accounts").slice(0, 2)).toEqual(["1 of 2", undefined]);
   expect(group("Accounts")[2]).toContain("Azure DevOpsNot signed in");
   expect(group("Logs")[0]).toBe("nothing wrong");
   expect(group("Version").slice(0, 1)).toEqual(["0.42.0 ready"]);
@@ -202,16 +205,25 @@ it("takes the trust in a repository back, on the row that says it is trusted", a
   expect(group("Repositories").join()).not.toMatch(/without asking|Forget trust/);
 });
 
-it("signs out of an account, and asks first when sessions there would stop", async () => {
+it("switches the default provider and signs out of providers and accounts", async () => {
   const { ask } = open({ ...running, sessions: [session("server-1", "working", 0)] });
   await act(async () => undefined);
+  await act(
+    async () =>
+      void fireEvent.click(
+        within(screen.getByRole("radiogroup", { name: "Default provider" })).getByText("Antigravity"),
+      ),
+  );
+  expect(ask).toHaveBeenLastCalledWith({ word: "provider", provider: "antigravity" });
   await press("Sign out: GitHub");
-  expect(ask.mock.calls.slice(1)).toEqual([[{ word: "sign-out", account: "github" }], [{ word: "about" }]]);
+  expect(ask.mock.calls.slice(2)).toEqual([[{ word: "sign-out", account: "github" }], [{ word: "about" }]]);
   await press("Sign out: Claude");
-  expect(ask).toHaveBeenCalledTimes(3);
-  expect(group("Accounts")[2]).toContain("1 session there can't go on without it.");
+  expect(ask).toHaveBeenCalledTimes(4);
+  expect(group("Providers")[2]).toContain("1 session there can't go on without it.");
   await press("Sign out: Claude");
   expect(ask).toHaveBeenCalledWith({ word: "sign-out", account: "claude" });
+  await press("Sign out: Antigravity");
+  expect(ask).toHaveBeenCalledWith({ word: "sign-out", account: "antigravity" });
 });
 
 it("asks nothing of a server whose MoonVane is too old to answer", () => {
@@ -228,7 +240,7 @@ it("asks how the server is again when it couldn't say, and once it has started a
   await act(async () => undefined);
   expect(group("Accounts")).toEqual(["can't tell", undefined, expect.stringContaining("The line to it was cut")]);
   await press("Try again");
-  expect(group("Accounts")[0]).toBe("2 of 3");
+  expect(group("Accounts")[0]).toBe("1 of 2");
   is({ ...running, since: Date.now() });
   await act(async () => undefined);
   expect(ask).toHaveBeenCalledTimes(3);

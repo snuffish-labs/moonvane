@@ -16,7 +16,16 @@ export const sessionOf = (one: Partial<ServerSession>): ServerSession => ({
 
 /** With no session, as it is right after the setup. */
 export const statusOf = (one: Partial<ServerStatus>): ServerStatus => ({
-  ...{ since: 0, paused: false, limits: LIMITS, limitsChosen: true, alerts: ALERTS, trusted: [], sessions: [] },
+  ...{
+    since: 0,
+    paused: false,
+    limits: LIMITS,
+    limitsChosen: true,
+    alerts: ALERTS,
+    defaultProvider: "claude",
+    trusted: [],
+    sessions: [],
+  },
   ...one,
 });
 

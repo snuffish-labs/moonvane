@@ -1,20 +1,24 @@
-// Checks whether the server itself needs you (disk nearly full, Claude signed out, or started again by itself)
-// so paired phones show a row on top of Needs you and hear of it (plan SV10).
+// Checks whether the server itself needs you (disk nearly full, provider signed out, or started again by itself)
+// so paired phones show a row on top of Needs you and hear of it (plan SV10, Direction D).
 
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import { isProviderId, type ProviderId } from "@moonvane/core/protocol";
 import type { Account } from "@moonvane/core/server-control";
 import type { PhoneNotice } from "../main/phone/phone-list.js";
 
 /** Free space under which the disk counts as nearly full, matching `check` in look-after.ts. */
 export const DISK_LOW_BYTES = 5e9;
-/** How often the server checks disk space, Claude's sign-in and unexpected restarts. */
+/** How often the server checks disk space, provider sign-ins and unexpected restarts. */
 export const ALERT_CHECK_MS = 5 * 60_000;
 /** Timeout for measuring ended worktrees so a large disk never stalls the check. */
 const DU_MS = 10_000;
+
+const PROVIDER_NAME: Record<ProviderId, string> = { claude: "Claude", antigravity: "Antigravity" };
+const PROVIDERS: readonly ProviderId[] = ["claude", "antigravity"];
 
 export type DiskReading = { free: number; total: number };
 
@@ -22,13 +26,28 @@ export type AlertSources = {
   disk: () => DiskReading;
   endedWorktrees: (activeFolders: readonly string[]) => Promise<number>;
   claude: () => Promise<Account>;
+  antigravity?: () => Promise<Account>;
+  defaultProvider?: () => ProviderId;
+  activeProviders?: () => readonly ProviderId[];
   restarts: () => Promise<number>;
 };
 
 type KeptDisk = { since: number; notified: boolean; dismissedFree?: number };
-type KeptClaude = { since: number; notified: boolean; dismissed?: boolean };
+type KeptAuth = {
+  since: number;
+  notified: boolean;
+  out: ProviderId[];
+  dismissedOut: ProviderId[];
+};
 type KeptRestart = { since: number; count: number; notified: boolean; dismissedCount: number };
-type KeptAlerts = { disk?: KeptDisk; claude?: KeptClaude; restart?: KeptRestart };
+type KeptAlerts = { disk?: KeptDisk; auth?: KeptAuth; seenIn?: ProviderId[]; restart?: KeptRestart };
+
+type AuthSnapshot = {
+  installed: Record<ProviderId, boolean>;
+  signedIn: Record<ProviderId, boolean>;
+  defaultProvider: ProviderId;
+  activeProviders: readonly ProviderId[];
+};
 
 const GONE = "This is no longer waiting.";
 
@@ -62,7 +81,16 @@ const isDisk = (v: unknown): v is KeptDisk =>
   typeof v.notified === "boolean" &&
   (v.dismissedFree === undefined || typeof v.dismissedFree === "number");
 
-const isClaude = (v: unknown): v is KeptClaude =>
+const isProviderList = (v: unknown): v is ProviderId[] => Array.isArray(v) && v.every((one) => isProviderId(one));
+
+const isAuth = (v: unknown): v is KeptAuth =>
+  isObject(v) &&
+  typeof v.since === "number" &&
+  typeof v.notified === "boolean" &&
+  isProviderList(v.out) &&
+  isProviderList(v.dismissedOut);
+
+const isLegacyClaude = (v: unknown): v is { since: number; notified: boolean; dismissed?: boolean } =>
   isObject(v) &&
   typeof v.since === "number" &&
   typeof v.notified === "boolean" &&
@@ -77,16 +105,124 @@ const isRestart = (v: unknown): v is KeptRestart =>
 
 function keptOf(raw: unknown): KeptAlerts {
   if (!isObject(raw)) return {};
+  const auth = isAuth(raw.auth)
+    ? raw.auth
+    : isLegacyClaude(raw.claude)
+      ? {
+          since: raw.claude.since,
+          notified: raw.claude.notified,
+          out: ["claude"] as ProviderId[],
+          dismissedOut: raw.claude.dismissed ? (["claude"] as ProviderId[]) : [],
+        }
+      : undefined;
   return {
     ...(isDisk(raw.disk) && { disk: raw.disk }),
-    ...(isClaude(raw.claude) && { claude: raw.claude }),
+    ...(auth && { auth }),
+    ...(isProviderList(raw.seenIn) && { seenIn: raw.seenIn }),
     ...(isRestart(raw.restart) && { restart: raw.restart }),
+  };
+}
+
+function singleProviderNotice(server: string, only: ProviderId, since: number, snap: AuthSnapshot): PhoneNotice {
+  const other: ProviderId = only === "claude" ? "antigravity" : "claude";
+  const name = PROVIDER_NAME[only];
+  if (!snap.installed.claude || !snap.installed.antigravity) {
+    return {
+      id: "server-auth",
+      name: server,
+      title: `${name} is signed out`,
+      lines: [
+        `Your sessions wait until ${name} is signed in again.`,
+        "Sign in from MoonVane, under Settings › Your server › Providers. This goes away by itself once it is signed in.",
+      ],
+      at: since,
+    };
+  }
+  const waiting = snap.activeProviders.filter((p) => p === only).length;
+  const details = [
+    ...(snap.defaultProvider === only ? ["default provider"] : []),
+    ...(waiting > 0 ? [`${waiting} ${waiting === 1 ? "session" : "sessions"} waiting`] : []),
+  ];
+  const paren = details.length > 0 ? ` (${details.join(", ")})` : "";
+  const otherNote = snap.signedIn[other] ? ` ${PROVIDER_NAME[other]} is still signed in.` : "";
+  return {
+    id: "server-auth",
+    name: server,
+    title: `${name} is signed out`,
+    meta: "1 of 2 providers",
+    lines: [
+      `${name} is signed out${paren}.${otherNote}`,
+      "Sign in from MoonVane, under Settings › Your server › Providers. This goes away once active providers are signed in.",
+    ],
+    at: since,
+  };
+}
+
+function authNoticeOf(server: string, auth: KeptAuth, snap: AuthSnapshot): PhoneNotice | null {
+  const activeOut = auth.out.filter((p) => !auth.dismissedOut.includes(p));
+  if (activeOut.length === 0) return null;
+  if (activeOut.length === 1) return singleProviderNotice(server, activeOut[0] as ProviderId, auth.since, snap);
+  return {
+    id: "server-auth",
+    name: server,
+    title: "2 providers signed out",
+    meta: "Claude and Antigravity",
+    lines: [
+      "Your sessions wait until at least one provider is signed in again.",
+      "Sign in from MoonVane, under Settings › Your server › Providers. This goes away once active providers are signed in.",
+    ],
+    at: auth.since,
+  };
+}
+
+function isProviderOut(
+  provider: ProviderId,
+  account: Account | null,
+  ctx: {
+    defaultProvider: ProviderId;
+    activeProviders: readonly ProviderId[];
+    seenIn: Set<ProviderId>;
+    prevOut: ReadonlySet<ProviderId>;
+  },
+): boolean {
+  if (account === null || account.state === "failed") return ctx.prevOut.has(provider);
+  if (account.state === "in") {
+    ctx.seenIn.add(provider);
+    return false;
+  }
+  if (account.state === "missing") return false;
+  return provider === ctx.defaultProvider || ctx.activeProviders.includes(provider) || ctx.seenIn.has(provider);
+}
+
+function nextAuthSnapshot(
+  prev: AuthSnapshot,
+  accounts: Record<ProviderId, Account | null>,
+  defaultProvider: ProviderId,
+  activeProviders: readonly ProviderId[],
+): AuthSnapshot {
+  return {
+    installed: {
+      claude: accounts.claude ? accounts.claude.state !== "missing" : prev.installed.claude,
+      antigravity: accounts.antigravity ? accounts.antigravity.state !== "missing" : prev.installed.antigravity,
+    },
+    signedIn: {
+      claude: accounts.claude ? accounts.claude.state === "in" : prev.signedIn.claude,
+      antigravity: accounts.antigravity ? accounts.antigravity.state === "in" : prev.signedIn.antigravity,
+    },
+    defaultProvider,
+    activeProviders,
   };
 }
 
 export class ServerAlertWatcher {
   private kept: KeptAlerts = {};
   private lastDisk: { reading: DiskReading; endedBytes: number } | null = null;
+  private lastAuth: AuthSnapshot = {
+    installed: { claude: true, antigravity: false },
+    signedIn: { claude: false, antigravity: false },
+    defaultProvider: "claude",
+    activeProviders: [],
+  };
   private lastShown = "";
   private running: Promise<void> | null = null;
   private saving: Promise<void> = Promise.resolve();
@@ -105,7 +241,7 @@ export class ServerAlertWatcher {
   /** Active notices for the phone's Needs you list, in fixed order. */
   notices(server: string): PhoneNotice[] {
     const out: PhoneNotice[] = [];
-    const { disk, claude, restart } = this.kept;
+    const { disk, auth, restart } = this.kept;
     if (disk && disk.dismissedFree === undefined && this.lastDisk) {
       const { reading, endedBytes } = this.lastDisk;
       const freeGb = Math.floor(reading.free / 1e9);
@@ -124,17 +260,9 @@ export class ServerAlertWatcher {
         at: disk.since,
       });
     }
-    if (claude && !claude.dismissed) {
-      out.push({
-        id: "server-claude",
-        name: server,
-        title: "Claude is signed out",
-        lines: [
-          "Your sessions wait until Claude is signed in again.",
-          "Sign in from MoonVane, under Settings › Your server. This goes away by itself once it is signed in.",
-        ],
-        at: claude.since,
-      });
+    if (auth) {
+      const authNotice = authNoticeOf(server, auth, this.lastAuth);
+      if (authNotice) out.push(authNotice);
     }
     if (restart && restart.count > restart.dismissedCount) {
       out.push({
@@ -143,7 +271,7 @@ export class ServerAlertWatcher {
         title: "Started again by itself",
         ...(restart.count > 1 && { meta: `restarted ${restart.count}×` }),
         lines: [
-          "MoonVane stopped on its own and systemd started it again. Your sessions went on, though what Claude was doing at that moment was cut short.",
+          "MoonVane stopped on its own and systemd started it again. Your sessions went on, though what they were doing at that moment was cut short.",
           "Read the logs in MoonVane, under Settings › Your server, to see why.",
         ],
         at: restart.since,
@@ -174,10 +302,13 @@ export class ServerAlertWatcher {
       this.save();
       return null;
     }
-    if (id === "server-claude" && this.kept.claude && !this.kept.claude.dismissed) {
-      this.kept.claude = { ...this.kept.claude, dismissed: true };
-      this.save();
-      return null;
+    if ((id === "server-auth" || id === "server-claude") && this.kept.auth) {
+      const active = this.kept.auth.out.filter((p) => !this.kept.auth?.dismissedOut.includes(p));
+      if (active.length > 0) {
+        this.kept.auth = { ...this.kept.auth, dismissedOut: [...this.kept.auth.out] };
+        this.save();
+        return null;
+      }
     }
     if (id === "server-restart" && this.kept.restart && this.kept.restart.count > this.kept.restart.dismissedCount) {
       this.kept.restart = { ...this.kept.restart, dismissedCount: this.kept.restart.count };
@@ -199,17 +330,23 @@ export class ServerAlertWatcher {
     const before = JSON.stringify(this.kept);
     const now = Date.now();
     await this.checkDisk(now, activeFolders);
-    const [claude, restartCount] = await Promise.all([
+    const [claude, antigravity, restartCount] = await Promise.all([
       this.sources.claude().catch((err: unknown) => {
         this.onError("can't check whether Claude is signed in", err);
         return null;
       }),
+      this.sources.antigravity
+        ? this.sources.antigravity().catch((err: unknown) => {
+            this.onError("can't check whether Antigravity is signed in", err);
+            return null;
+          })
+        : Promise.resolve<Account>({ state: "missing" }),
       this.sources.restarts().catch((err: unknown) => {
         this.onError("can't check whether the server restarted", err);
         return null;
       }),
     ]);
-    if (claude) this.applyClaude(claude, now);
+    this.applyAuth({ claude, antigravity }, now);
     if (restartCount !== null) this.applyRestarts(restartCount, now);
 
     const active = this.notices(server);
@@ -218,8 +355,8 @@ export class ServerAlertWatcher {
       if (notice.id === "server-disk" && this.kept.disk && !this.kept.disk.notified) {
         this.kept.disk.notified = true;
         opened.push(notice);
-      } else if (notice.id === "server-claude" && this.kept.claude && !this.kept.claude.notified) {
-        this.kept.claude.notified = true;
+      } else if (notice.id === "server-auth" && this.kept.auth && !this.kept.auth.notified) {
+        this.kept.auth.notified = true;
         opened.push(notice);
       } else if (notice.id === "server-restart" && this.kept.restart && !this.kept.restart.notified) {
         this.kept.restart.notified = true;
@@ -266,12 +403,38 @@ export class ServerAlertWatcher {
     this.lastDisk = { reading, endedBytes };
   }
 
-  private applyClaude(account: Account, now: number): void {
-    if (account.state === "in") {
-      delete this.kept.claude;
-    } else if (account.state === "out" && !this.kept.claude) {
-      this.kept.claude = { since: now, notified: false };
+  private applyAuth(accounts: Record<ProviderId, Account | null>, now: number): void {
+    const defaultProvider = this.sources.defaultProvider?.() ?? "claude";
+    const activeProviders = this.sources.activeProviders?.() ?? [];
+    const seenIn = new Set<ProviderId>(this.kept.seenIn ?? []);
+    const prevOut = new Set<ProviderId>(this.kept.auth?.out ?? []);
+    const nextOut = PROVIDERS.filter((provider) =>
+      isProviderOut(provider, accounts[provider], { defaultProvider, activeProviders, seenIn, prevOut }),
+    );
+    if (seenIn.size > 0) this.kept.seenIn = [...seenIn];
+    this.lastAuth = nextAuthSnapshot(this.lastAuth, accounts, defaultProvider, activeProviders);
+    this.updateKeptAuth(nextOut, now);
+  }
+
+  private updateKeptAuth(nextOut: ProviderId[], now: number): void {
+    if (nextOut.length === 0) {
+      delete this.kept.auth;
+      return;
     }
+    const prev = this.kept.auth;
+    if (!prev) {
+      this.kept.auth = { since: now, notified: false, out: nextOut, dismissedOut: [] };
+      return;
+    }
+    const newlyOut = nextOut.some((p) => !prev.out.includes(p));
+    // When another provider expires while one was put away, wake the combined card for all signed-out providers.
+    const dismissedOut = newlyOut ? [] : prev.dismissedOut.filter((p) => nextOut.includes(p));
+    this.kept.auth = {
+      since: newlyOut ? now : prev.since,
+      notified: newlyOut ? false : prev.notified,
+      out: nextOut,
+      dismissedOut,
+    };
   }
 
   private applyRestarts(count: number, now: number): void {

@@ -1,7 +1,8 @@
 # Run sessions on your own server
 
 Run sessions on a Linux server of your own, so they go on with this computer closed. MoonVane shows them among those
-here, and you read, write and answer as in any other. They run on your own Claude plan, signed in on the server.
+here, and you read, write and answer as in any other. They run with Claude Code (bundled with MoonVane) or Antigravity
+(`agy`, if installed), signed in on the server.
 
 You need:
 
@@ -17,7 +18,8 @@ This page follows what MoonVane does in its tests. The way over SSH to a real se
    the file. Until a newer one is out, make it from MoonVane's code with `npm ci`, then
    `npm run package:server`, which puts it in `release/` (on macOS, it uses Docker for the Linux steps).
 2. In the folder you unpacked, run `bin/moonvane --remote-control`.
-3. Answer what it asks: Claude's sign-in, then GitHub, Azure DevOps, whose name the commits have, how many sessions may
+3. Answer what it asks: which coding provider(s) to use (Claude Code, Antigravity or both, with your default), sign-in for
+   only the provider(s) you picked, then GitHub, Azure DevOps, whose name the commits have, how many sessions may
    work at the same time and your iPhone. You can skip GitHub,
    Azure DevOps and the iPhone.
 4. When its menu shows, press Q. What you set up goes on without it.
@@ -49,7 +51,7 @@ Then start sessions from home, in your own clone of it:
 
 1. Press ⌘N, pick the folder and write the task.
 2. Press **This folder** in the message box and choose **Run on north** (4), with your server's name.
-3. Pick a mode and a model if you want others than Claude's defaults on the server.
+3. Pick a mode and a model (from Claude or Antigravity) if you want others than the server's default.
 4. Press **Send** (↵).
 
 The server brings its clone up to date, and the session gets a branch and a folder of its own there. It starts from what is
@@ -114,8 +116,10 @@ beside **Sessions**.
 
 - **Pause** stops Claude in every session there and starts nothing new, until you press **Go on**.
 - **Show it** opens the session that waits for you.
-- **Sign out** takes the server's sign-in to Claude, GitHub or Azure DevOps away. Without Claude's no session there can go on,
-  so with sessions there it asks first. **Sign in** signs it in again.
+- **Providers** lets you switch the server's **Default provider** between Claude and Antigravity, and **Sign in** or
+  **Sign out** of each coding agent. Without any signed-in provider, no new session there can go on, so signing out of a
+  provider with active sessions asks first.
+- **Accounts** has **Sign in** and **Sign out** for GitHub and Azure DevOps.
 - **Clone** puts another repository there. Write its address and press ↵.
 - **Forget trust** stands on a repository whose settings load without asking. New sessions there ask again after it. On the
   server, `moonvane --remote-control trusted` and `forget` do the same.
@@ -137,7 +141,8 @@ Under **Limits** on the same page you pick how much the server does:
   takes a gigabyte of memory or two, and its tests more.
 - **Go on without you for.** When no MoonVane, iPhone or terminal has looked at the server for so long, its sessions pause.
   They go on when you look.
-- **Start nothing new at.** Once so much of your plan's 5-hour limit is used, a new session waits until the limit starts over.
+- **Start nothing new at.** Once so much of Claude's 5-hour plan limit is used, a new Claude session waits until the limit
+  starts over. Antigravity sessions aren't held back by Claude's limit.
 
 What you write to a session yourself isn't held back. [The command's reference](../reference/server-command.md#limits) says
 the rest, and there any number can be given.
@@ -164,7 +169,8 @@ When the server itself needs you, it puts a row of its own on top of **Needs you
 (such as `north needs you`):
 
 - **The disk is nearly full** (below 5 GB free), with how much space is in the worktrees of sessions that have ended.
-- **Claude is signed out**, so your sessions wait until you sign in again.
+- **A provider is signed out** (Claude, Antigravity or both), naming which one is out when one of two expires and
+  ignoring providers you haven't installed or used.
 - **The server started again by itself** after MoonVane stopped on its own.
 
 ![The server's own alert row on top of Needs you on your iPhone](images/server-phone-list.png#gh-dark-mode-only)

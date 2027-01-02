@@ -3,8 +3,9 @@
 
 import { hostname } from "node:os";
 import { basename, join } from "node:path";
+import { agyPath } from "@moonvane/core/antigravity-env";
 import { claudePath } from "@moonvane/core/env";
-import type { Doing, FollowMsg, HostMsg, RunningTask, WriteMsg } from "@moonvane/core/protocol";
+import type { Doing, FollowMsg, HostMsg, ProviderId, RunningTask, WriteMsg } from "@moonvane/core/protocol";
 import type {
   ControlOpts,
   ForPhones,
@@ -27,10 +28,10 @@ import type { Waiting } from "../shared/cards.js";
 import { computerOf, type PhoneState } from "../shared/phone.js";
 import { DEFAULT_SETTINGS } from "../shared/settings.js";
 import { restarts } from "./about.js";
-import { claudeAccount } from "./accounts.js";
+import { antigravityAccount, claudeAccount } from "./accounts.js";
 import { ALERT_CHECK_MS, type AlertSources, diskAt, endedWorktreesIn, ServerAlertWatcher } from "./server-alerts.js";
 
-const PAUSED = "The server is paused, so Claude can't take a message until you resume it there.";
+const PAUSED = "The server is paused, so sessions can't take a message until you resume it there.";
 const NO_ADDRESS = "Tailscale doesn't bring your phone to MoonVane yet. `moonvane --remote-control pair` asks it to.";
 
 /** How long what waits has to be answered where MoonVane shows it, before a phone hears of it. */
@@ -86,12 +87,17 @@ export async function phonesHere({
     phones,
     failed("can't send your phone a notification"),
   );
+  let defaultProvider: ProviderId = "claude";
+  let currentRows: ServerStatus["sessions"] = [];
   const watcher = new ServerAlertWatcher(
     join(state, "phone-alerts.json"),
     {
       disk: alertOpts?.disk ?? (() => diskAt(state)),
       endedWorktrees: alertOpts?.endedWorktrees ?? ((active) => endedWorktreesIn(state, active)),
       claude: alertOpts?.claude ?? (() => claudeAccount(claudePath())),
+      antigravity: alertOpts?.antigravity ?? (() => antigravityAccount(agyPath())),
+      defaultProvider: alertOpts?.defaultProvider ?? (() => defaultProvider),
+      activeProviders: alertOpts?.activeProviders ?? (() => currentRows.map((row) => row.provider ?? "claude")),
       restarts: alertOpts?.restarts ?? restarts,
     },
     (what, err) => failed(what)(err),
@@ -244,7 +250,8 @@ export async function phonesHere({
         changed();
       },
       are(now) {
-        ({ paused, sessions: rows } = now);
+        ({ paused, sessions: rows, defaultProvider } = now);
+        currentRows = rows;
         changed();
       },
       tick() {

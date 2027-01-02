@@ -45,6 +45,7 @@ async function forPhones({ folder = stateFolder(), before, goes = { state: "work
     disk: () => ({ free: 50e9, total: 80e9 }),
     endedWorktrees: async () => 0,
     claude: async () => ({ state: "in" as const, as: "the max plan" }),
+    antigravity: async () => ({ state: "missing" as const }),
     restarts: async () => 0,
     ...alerts,
   };
@@ -376,7 +377,7 @@ it("shows disk, sign-in and restart alerts on top of Needs you, notifies north n
   // Put disk and restart away: they leave the list right away.
   expect((await at.ask("/api/dismiss", { card: "server-disk" })).status).toBe(204);
   expect((await at.ask("/api/dismiss", { card: "server-restart" })).status).toBe(204);
-  await until(() => expect(list.now()?.waiting.map((r) => r.id)).toEqual(["server-claude", "c"]));
+  await until(() => expect(list.now()?.waiting.map((r) => r.id)).toEqual(["server-auth", "c"]));
 
   // Disk gets worse (drops to half or less of 2 GB -> 1 GB) and restarts increment to 3: both come back and notify again.
   disk = { free: 1e9, total: 80e9 };
@@ -384,7 +385,7 @@ it("shows disk, sign-in and restart alerts on top of Needs you, notifies north n
   restartCount = 3;
   vi.advanceTimersByTime(5 * 60_000);
   await until(() =>
-    expect(list.now()?.waiting.map((r) => r.id)).toEqual(["server-disk", "server-claude", "server-restart", "c"]),
+    expect(list.now()?.waiting.map((r) => r.id)).toEqual(["server-disk", "server-auth", "server-restart", "c"]),
   );
   await until(() => expect(pushed).toHaveBeenCalledTimes(5));
   await until(() =>
@@ -444,7 +445,7 @@ it("respects the alerts command word for session and server phone notifications"
   at.runs[0]?.say(card);
   claudeState = "out";
   vi.advanceTimersByTime(5 * 60_000);
-  await until(() => expect(list.now()?.waiting.map((r) => r.id)).toEqual(["server-claude", "c"]));
+  await until(() => expect(list.now()?.waiting.map((r) => r.id)).toEqual(["server-auth", "c"]));
   // Both alerts are off, so neither sends a push notification even though both appear on the page.
   await new Promise((r) => setTimeout(r, 80));
   expect(pushed).not.toHaveBeenCalled();

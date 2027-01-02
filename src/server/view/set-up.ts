@@ -93,12 +93,24 @@ export async function setUpHere(
     await runs(said);
   };
 
+  const chooseProviders = async (
+    providers: readonly ("claude" | "antigravity")[],
+    defaultProvider: "claude" | "antigravity",
+  ) => {
+    if (defaultProvider !== "claude") {
+      await askServer({ word: "provider", provider: defaultProvider }, socket).catch(() => undefined);
+    }
+    becomes({ providers, pick: null });
+    return looks();
+  };
+
   const answering = async (): Promise<void> => {
     if (Date.now() - asks.since < READS_MS) return;
     const next = nextStep(setup);
     const answer = next?.answers[next.pick];
     if (!next || !answer) return;
     if (answer.does === "run") return runs(answer.words);
+    if (answer.does === "providers") return chooseProviders(answer.providers, answer.defaultProvider);
     if (answer.does === "look") return looks();
     if (answer.does === "write") return becomes({ words: { before: "", after: "" } });
     becomes({ skipped: [...setup.skipped, next.name], pick: null });

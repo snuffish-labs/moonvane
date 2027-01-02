@@ -1537,7 +1537,11 @@ export function serveOnServer({ line, command, folder, pageOrigin, ...asked }: O
       sessions,
       signIn: ownLogin(join(folder, "no-login")),
       control: (running) => {
-        const control = new ServerControl(running, { kept: sessions, ...asked, titleOf: sessionTitle });
+        const titleOf = (conversation: string, cwd: string, provider?: ProviderId) =>
+          provider === "antigravity"
+            ? Promise.resolve(antigravityHistorySession(conversation)?.title ?? null)
+            : sessionTitle(conversation, cwd);
+        const control = new ServerControl(running, { kept: sessions, ...asked, titleOf });
         serveControl(
           { fd: command },
           (ask) => control.answer(ask),

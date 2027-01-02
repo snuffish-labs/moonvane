@@ -738,7 +738,11 @@ The `SV-*` boards are `moonvane --remote-control` in a server's terminal, drawn 
 Mocha: a server's terminal has the colours of the program you open it in. Snuffish picked a mix of two directions, *E · A live
 menu* and *F · One screen and a command line*. `SV-setup` and `SV-connect` are the first time. `SV-home`, `SV-settings` and
 `SV-command` are 100 columns wide. `SV-narrow` and `SV-narrow-session` are 48, as over SSH from a phone: the menu is then the
-whole screen, and what you choose opens over it.
+whole screen, and what you choose opens over it. `SV-setup`, `SV-home` and `SV-settings` were updated on 2027-01-02 for
+multi-provider servers after direction *D · Providers on desktop, quiet inline in TUI*
+([#3050](https://github.com/snuffish-labs/moonvane/issues/3050)): a branching *Providers* setup step, `Claude 41% · agy ★`
+in the top meter, `Claude + agy` under *Accounts*, quiet `[Claude]` tags on non-default sessions, and *Provider / Default
+provider* above *Limits* in *Settings*.
 
 `SV-window` and `SV-away` are the window with two sessions on a server named north, which can't be reached on the second. They
 are drawn over the build in Mocha and Latte on 2026-12-31, after direction *A · Beside your own*, which Snuffish picked that
@@ -752,8 +756,11 @@ for [#2865](https://github.com/snuffish-labs/moonvane/issues/2865).
 `SV-add` and `SV-server` are Settings › Your server before and after you connect one, and `SV-view` is the page's other half, the
 server's own terminal view. They are drawn over the build in Mocha and Latte on 2026-12-31 and 2027-01-01 for
 [#2864](https://github.com/snuffish-labs/moonvane/issues/2864). `SV-server` and `SV-view` follow *F · Settings' menu says how it is*, a mix
-of three directions that Snuffish picked on 2026-12-31. `SV-server` is 1440px tall, so all its groups show. Its *Limits* come
-with SV11, and so do those in `SV-view`.
+of three directions that Snuffish picked on 2026-12-31, and were updated on 2027-01-02 after direction *D · Providers on
+desktop, quiet inline in TUI* ([#3050](https://github.com/snuffish-labs/moonvane/issues/3050)) with a dedicated *Providers*
+group between *Sessions* and *Limits* (holding *Default provider*, *Claude* and *Antigravity*) and *Accounts* narrowed to
+*GitHub* and *Azure DevOps*. `SV-server` is 1525px tall, so all its groups show. Its *Limits* come with SV11, and so do
+those in `SV-view`.
 
 Forget trust in `SV-server`, and `SV-repositories`, which is the server's own view in the terminal, follow *A · On the
 repository's row*, which Snuffish picked on 2027-01-01 ([#2921](https://github.com/snuffish-labs/moonvane/issues/2921)).

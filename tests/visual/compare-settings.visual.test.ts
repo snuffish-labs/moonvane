@@ -88,6 +88,7 @@ const NORTH: ServerState = {
   ...{ address: "sam@north.example.com", name: "north", reached: true, paused: false, lost: null },
   since: Date.now() - 6.5 * DAY,
   limits: { atOnce: 3, hours: 8, plan: 80 },
+  defaultProvider: "antigravity",
   trusted: ["acme/shop-web"],
   repositories: ["acme/shop-web", "acme/api"].map((name) => ({ name, place: `github.com/${name}` })),
   sessions: [
@@ -99,6 +100,7 @@ const NORTH: ServerState = {
 const ABOUT: ServerAbout = {
   accounts: {
     claude: { state: "in", as: "the max plan" },
+    antigravity: { state: "in", as: "agy 0.14.2" },
     github: { state: "in", as: "sam" },
     azure: { state: "out" },
     commits: { state: "in", as: "sam@example.com" },
@@ -137,12 +139,27 @@ const viewStub = `(() => {
     write: async (_, text) => void wrote.push(text),
   });
 })()`;
-/** In the 256 colours, as over SSH. */
+/** In the 256 colours, as over SSH, matching NORTH's multi-provider state (Antigravity default + Claude signed in). */
+const VIEW_DATA = {
+  ...DATA,
+  status: DATA.status && {
+    ...DATA.status,
+    defaultProvider: "antigravity" as const,
+    sessions: DATA.status.sessions.map((s) =>
+      s.id === "1" ? { ...s, provider: "claude" as const } : { ...s, provider: "antigravity" as const },
+    ),
+  },
+  parts: [
+    ...(DATA.parts ?? []).slice(0, 3),
+    { name: "Antigravity", state: "right" as const, says: "Signed in via agy 0.14.2", word: "sign-in antigravity" },
+    ...(DATA.parts ?? []).slice(3),
+  ],
+};
 const viewOf = (columns: number, rows: number) =>
-  `\x1b[?1049h\x1b[?25l${painted(screen({ data: DATA, state: START, columns, rows, now: NOW }), 8)}`;
+  `\x1b[?1049h\x1b[?25l${painted(screen({ data: VIEW_DATA, state: START, columns, rows, now: NOW }), 8)}`;
 
 /** SV-server is as tall as its page, so that every group of it shows. */
-const TALL: Partial<Record<string, number>> = { "SV-server": 1440 };
+const TALL: Partial<Record<string, number>> = { "SV-server": 1525 };
 
 /** What main says for a board that isn't as the others. */
 const STUBS: Partial<Record<string, string[]>> = {
@@ -232,7 +249,7 @@ it("says in Settings' list how each part of your server is, also after that chan
   await page.getByText("MoonVane 0.41").waitFor();
   const says = () => page.getByRole("group", { name: "Your server" }).getByRole("button").allTextContents();
   expect(await says()).toEqual([
-    ...["Connection reached", "Sessions 1 needs you", "Limits 3 at a time", "Accounts 2 of 3"],
+    ...["Connection reached", "Sessions 1 needs you", "Providers Antigravity", "Limits 3 at a time", "Accounts 1 of 2"],
     ...["Repositories 2", "Logs nothing wrong", "Version 0.42 ready"],
   ]);
   await page.evaluate("window.pauses()");

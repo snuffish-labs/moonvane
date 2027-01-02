@@ -28,6 +28,7 @@ it("lists the server's sessions, hears them and answers them", async () => {
     repositories: null,
     since: null,
     limits: null,
+    defaultProvider: "claude",
     trusted: [],
     sessions: [],
   };
@@ -127,6 +128,14 @@ it("has the server do what Settings asks, and say how it is", async () => {
   expect(about?.accounts).toEqual({ ...accounts, claude: { state: "out" } });
   await sessions.asks({ word: "limits", limits: { hours: null } });
   expect(sessions.state?.limits).toEqual({ atOnce: 3, hours: null, plan: 80 });
+  await sessions.asks({ word: "provider", provider: "antigravity" });
+  expect(sessions.state?.defaultProvider).toBe("antigravity");
+  const agyId = await sessions.startIn(API, "Try Antigravity", { provider: "antigravity" });
+  expect(sessions.list()).toContainEqual(expect.objectContaining({ id: agyId, provider: "antigravity" }));
+  expect(at.kept.all().find((k) => `server-${k.id}` === agyId)?.args).toContain("--provider");
+  expect(at.kept.all().find((k) => `server-${k.id}` === agyId)?.args).toContain("antigravity");
+  sessions.stop(agyId);
+  await soon(() => expect(sessions.list().some((s) => s.id === agyId)).toBe(false));
   at.runs[0]?.say({ type: "trust", cwd: "worktrees-of/repos/acme/api", fingerprint: "f", remember: true });
   await soon(() => expect(sessions.state?.trusted).toEqual(["acme/api"]));
   await sessions.asks({ word: "forget", repository: "acme/api" });

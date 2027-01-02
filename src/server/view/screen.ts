@@ -4,7 +4,7 @@
 import type { ServerSession } from "@moonvane/core/server-control";
 import { HELD_SAYS } from "../../shared/server-limits.js";
 import { MARK } from "../look-after.js";
-import { count, lasted, onlyHereWords, SESSION_MARK } from "../words.js";
+import { count, lasted, onlyHereWords, PROVIDER_LABEL, SESSION_MARK } from "../words.js";
 import { type Choice, choicesOf, questionNow } from "./choices.js";
 import { ready, suggestions } from "./command.js";
 import {
@@ -88,10 +88,17 @@ const SHORT: Record<Item, (data: Data, now: number) => Span> = {
     const here = devices.phones.filter((phone) => isHere(phone, now)).length + (devices.app ? 1 : 0);
     return soft(here > 0 ? `${here} connected` : "none connected");
   },
-  Accounts: ({ parts }) => {
+  Accounts: ({ parts, status }) => {
     const claude = parts?.find(({ name }) => name === "Claude");
-    if (!claude) return soft("");
-    return claude.state === "right" ? soft("signed in") : span("signed out", "waiting");
+    const agy = parts?.find(({ name }) => name === "Antigravity");
+    if (!claude && !agy) return soft("");
+    const defaultProvider = status?.defaultProvider ?? "claude";
+    const claudeIn = claude?.state === "right";
+    const agyIn = agy?.state === "right";
+    const defaultIn = defaultProvider === "antigravity" ? agyIn : claudeIn;
+    if (!defaultIn) return span("signed out", "waiting");
+    if (claudeIn && agyIn) return soft("Claude + agy");
+    return soft(agyIn ? "Antigravity" : "signed in");
   },
   Repositories: ({ look }) => soft(look ? `${look.repositories.length}` : ""),
   Settings: ({ status }) => {
@@ -134,11 +141,19 @@ function age({ state, since, stops, held }: ServerSession, now: number): string 
 
 const placeOf = ({ repository, folder }: ServerSession) => repository ?? folder.split("/").at(-1) ?? folder;
 
-function sessionRow(session: ServerSession, now: number, width: number, on: boolean): Line {
+function sessionRow(
+  session: ServerSession,
+  now: number,
+  width: number,
+  on: boolean,
+  defaultProvider: "claude" | "antigravity",
+): Line {
   const { state, name } = session;
+  const prov = session.provider ?? "claude";
+  const tag = prov !== defaultProvider ? [soft(`[${PROVIDER_LABEL[prov]}] `)] : [];
   const ago = soft(age(session, now).padEnd(11));
   const right = width < 60 ? [ago] : [soft(cut(placeOf(session), 28).padEnd(17)), ago];
-  const line = apart([span(" "), span(SESSION_MARK[state], STATE[state]), span(` ${name} `)], right, width);
+  const line = apart([span(" "), span(SESSION_MARK[state], STATE[state]), span(` ${name} `), ...tag], right, width);
   return on ? filled(line, width, "chosen") : line;
 }
 
@@ -217,7 +232,10 @@ function sessionsPane(model: Model, width: number, height: number): Line[] {
   // The chosen one stays in sight, with as many of the others as leave its details room.
   const most = Math.max(3, Math.floor(height / 3));
   const at = Math.max(0, Math.min(sessions.indexOf(open) - most + 1, sessions.length - most));
-  const list = sessions.slice(at, at + most).map((one) => sessionRow(one, now, width, state.inside && one === open));
+  const defaultProvider = data.status.defaultProvider;
+  const list = sessions
+    .slice(at, at + most)
+    .map((one) => sessionRow(one, now, width, state.inside && one === open, defaultProvider));
   const more = sessions.length > most ? [[soft(` ${sessions.length - most} more`)]] : [];
   const head = [NOTHING, [soft("─".repeat(width))], [bold(` ${open.name}   `), leftOf(open)], NOTHING];
   return [...list, ...more, ...head, ...details(model, open, width, height - list.length - more.length - head.length)];
@@ -233,7 +251,7 @@ function settingLine({ name, says, turns }: Row, on: boolean, width: number): Li
   const named = span(`  ${name}`.padEnd(settingAt(width)));
   if (!turns) return filled([named, span(says)], width, on ? "chosen" : undefined);
   const [less, more] = [turns.less === null ? soft("‹") : span("‹"), turns.more === null ? soft("›") : span("›")];
-  const line = [named, less, span(`  ${says.padEnd(9)}`), more];
+  const line = [named, less, span(`  ${says.padEnd(Math.max(9, says.length + 1))}`), more];
   return filled(line, width, on ? "chosen" : undefined);
 }
 
@@ -285,36 +303,60 @@ function pane(model: Model, width: number, height: number): Line[] {
   const chosen = state.inside ? rows[state.row] : undefined;
   const says = chosen?.says ?? "";
   const saysAt = chosen?.turns === undefined ? ROW_SAYS_AT : settingAt(width);
-  const lines = [
-    ...rows.flatMap((row, i) => [
-      ...(row.under && i > 0 ? [NOTHING] : []),
-      ...(row.under ? [[soft(` ${row.under}`)]] : []),
-      rowLine(
-        row,
-        state.inside && i === state.row,
-        width,
-        rows.some(({ mark }) => mark),
-      ),
-    ]),
-    // The chosen one's words whole, where its row cuts them.
-    ...(widthOf(says) > width - saysAt ? [NOTHING, ...texts(says, width, "soft")] : []),
-  ];
+  let chosenLine = -1;
+  const isMarked = rows.some(({ mark }) => mark);
+  const rowsLines: Line[] = [];
+  rows.forEach((row, i) => {
+    if (row.under && i > 0) rowsLines.push(NOTHING);
+    if (row.under) rowsLines.push([soft(` ${row.under}`)]);
+    if (state.inside && i === state.row) chosenLine = rowsLines.length;
+    rowsLines.push(rowLine(row, state.inside && i === state.row, width, isMarked));
+  });
+  // The chosen one's words whole, where its row cuts them.
+  const wrapped = widthOf(says) > width - saysAt ? [NOTHING, ...texts(says, width, "soft")] : [];
+  const lines = [...rowsLines, ...wrapped];
   const over = LEAD[state.item](data, width);
-  return [...over.slice(Math.max(0, over.length + lines.length - height)), ...lines].slice(0, height);
+  const all = [...over.slice(Math.max(0, over.length + lines.length - height)), ...lines];
+  if (all.length <= height) return all;
+  const lastWanted = wrapped.length > 0 ? all.length - 1 : chosenLine >= 0 ? all.length - lines.length + chosenLine : 0;
+  const from = Math.max(0, Math.min(lastWanted - height + 1, all.length - height));
+  return all.slice(from, from + height);
 }
 
-function meters({ look, memory, disk }: Data, narrow: boolean): Line {
+function bothProvidersMeter(plan: number | null, def: string, gap: string): Line {
+  const claudeVal = plan === null ? "ok" : `${Math.round(plan)}%`;
+  const claudeStar = def === "claude" ? [span(" ★", "accent")] : [];
+  const agyVal = def === "antigravity" ? span("★", "accent") : span("ok");
+  return [soft(" Claude "), span(claudeVal), ...claudeStar, soft(" · agy "), agyVal, soft(gap.slice(1))];
+}
+
+function providerMeter(
+  plan: number | null,
+  agyIn: boolean,
+  claudeIn: boolean,
+  def: string,
+  narrow: boolean,
+  gap: string,
+): Line {
+  if (agyIn && claudeIn) return bothProvidersMeter(plan, def, gap);
+  if (agyIn) return [soft(" Antigravity "), span("★", "accent"), soft(gap.slice(1))];
+  if (plan === null) return [];
+  return [
+    soft(narrow ? " Plan " : " Claude plan "),
+    span(`${Math.round(plan)}%${narrow ? "" : " of 5 hours"}${gap.slice(1)}`),
+  ];
+}
+
+function meters({ look, parts, status, memory, disk }: Data, narrow: boolean): Line {
   const plan = look?.limits.find(({ window }) => window === "five_hour")?.utilization ?? null;
+  const agyIn = parts?.find(({ name }) => name === "Antigravity")?.state === "right";
+  const claudeIn = parts?.find(({ name }) => name === "Claude")?.state === "right";
+  const def = status?.defaultProvider ?? "claude";
   const used = gigabytes(memory.used).toFixed(1);
   const free = Math.floor(gigabytes(disk));
   const gap = narrow ? "  " : "    ";
   return [
-    ...(plan === null
-      ? []
-      : [
-          soft(narrow ? " Plan " : " Claude plan "),
-          span(`${Math.round(plan)}%${narrow ? "" : " of 5 hours"}${gap.slice(1)}`),
-        ]),
+    ...providerMeter(plan, agyIn, claudeIn, def, narrow, gap),
     ...[soft(" Memory "), span(narrow ? `${used} GB` : `${used} of ${Math.round(gigabytes(memory.total))} GB`)],
     ...[soft(`${gap}Disk `), span(`${free} GB${narrow ? "" : " free"}`)],
   ];
@@ -414,8 +456,9 @@ function narrowMenu(model: Model, height: number): Line[] {
   const { data, columns, now } = model;
   const most = Math.max(1, height - ITEMS.length - 3);
   const sessions = sessionsOf(data).slice(0, most);
+  const def = data.status?.defaultProvider ?? "claude";
   return [
-    ...sessions.map((one) => sessionRow(one, now, columns, false)),
+    ...sessions.map((one) => sessionRow(one, now, columns, false, def)),
     ...(sessions.length > 0 ? [NOTHING] : []),
     ...[[soft("─".repeat(columns))], ...menu(model, columns)],
   ];

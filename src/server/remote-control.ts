@@ -2,6 +2,7 @@
 
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { agyPath } from "@moonvane/core/antigravity-env";
 import { claudePath } from "@moonvane/core/env";
 import { PAGE_ORIGIN } from "../main/app/shell.js";
 import { Tailscale } from "../main/phone/tailscale.js";
@@ -55,9 +56,9 @@ async function serve(): Promise<void> {
     onlyHere: workLeftIn,
     pack: packed,
     placeOf: (folder) => whereIs(folder).repository,
-    accounts: () => accountsHere(claudePath()),
-    about: () => aboutHere(claudePath()),
-    signOut: (account) => signOutHere(account, claudePath()),
+    accounts: () => accountsHere(claudePath(), agyPath()),
+    about: () => aboutHere(claudePath(), agyPath()),
+    signOut: (account) => signOutHere(account, claudePath(), agyPath()),
     repositories: () => placedIn(places.folder),
     clone: (address) => cloneInto(places.folder, address),
     remove: (ask, working) => deleteFrom(places.folder, ask, working),

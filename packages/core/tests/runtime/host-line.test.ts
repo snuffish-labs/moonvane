@@ -38,14 +38,33 @@ it("ends the line at news whose sessions or repositories can't be read", () => {
 
 it("takes an ask to forget a repository, and what a server answers", () => {
   takes({ type: "ask", nth: 1, ask: { word: "forget", repository: "acme/api" } });
+  takes({ type: "ask", nth: 2, ask: { word: "provider", provider: "antigravity" } });
   const signedIn = { state: "in" };
   const about = {
-    accounts: { claude: signedIn, github: signedIn, azure: signedIn, commits: signedIn },
+    accounts: { claude: signedIn, antigravity: signedIn, github: signedIn, azure: signedIn, commits: signedIn },
     version: { mine: "0.41", newest: "0.42" },
     restarts: 0,
   };
   const deletes = { repository: "acme/api", left: [], done: true };
   takes({ type: "answer", nth: 1, answer: { started: null, about, deletes } });
+  // An older server omits `antigravity`; fill it as missing so the line stays open.
+  const olderAbout = {
+    ...about,
+    accounts: { claude: signedIn, github: signedIn, azure: signedIn, commits: signedIn },
+  };
+  expect(hears({ type: "answer", nth: 1, answer: { started: null, about: olderAbout } })).toEqual([
+    {
+      to: "host",
+      word: {
+        type: "answer",
+        nth: 1,
+        answer: {
+          started: null,
+          about: { ...about, accounts: { ...about.accounts, antigravity: { state: "missing" } } },
+        },
+      },
+    },
+  ]);
   takes({ type: "answer", nth: 2, answer: { error: "acme/api isn't trusted." } });
   expect(hears({ type: "ask", nth: 1, ask: { word: "forget" } })).toEqual([END]);
   expect(hears({ type: "answer", nth: 1, answer: {} })).toEqual([END]);

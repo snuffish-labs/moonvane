@@ -23,16 +23,22 @@ afterEach(() => {
 const tool = (name: string, script: string) =>
   writeFileSync(join(folder, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
 
-const said = async (claude = join(folder, "claude")) => partsText(accountParts(await accountsHere(claude)));
+const said = async (
+  claude = join(folder, "claude"),
+  agy = join(folder, "agy"),
+  defaultProvider: "claude" | "antigravity" = "claude",
+) => partsText(accountParts(await accountsHere(claude, agy), defaultProvider));
 
 it("says who each account is", async () => {
   tool("claude", `echo '{"loggedIn": true, "subscriptionType": "max"}'`);
+  tool("agy", `[ "$1" = "--version" ] && echo "0.14.2" || echo "Logged in"`);
   tool("gh", "echo sam");
   tool("az", "echo sam@example.com");
   writeFileSync(join(folder, "gitconfig"), "[user]\n\temail = sam@example.com\n");
   expect(await said()).toBe(
     [
       "✓ Claude        Signed in as the max plan",
+      "✓ Antigravity   Signed in via agy 0.14.2",
       "✓ GitHub        Signed in as sam",
       "✓ Azure DevOps  Signed in as sam@example.com",
       "✓ Commits       Made as sam@example.com",
@@ -47,6 +53,7 @@ it("says how to mend what sessions can't work without, and what is only left out
   tool("az", "exit 1");
   expect((await said()).split("\n")).toEqual([
     "✗ Claude        Not signed in. `moonvane --remote-control sign-in claude` does it",
+    "– Antigravity   agy isn't installed",
     "– GitHub        Not signed in. `moonvane --remote-control sign-in github` does it",
     "– Azure DevOps  Not signed in. `moonvane --remote-control sign-in azure` does it",
     "✗ Commits       git doesn't know who makes them. `moonvane --remote-control commits-as <name> <email>` does it",
@@ -54,12 +61,21 @@ it("says how to mend what sessions can't work without, and what is only left out
   expect(await said(join(folder, "nowhere"))).toContain("✗ Claude        claude isn't installed");
 });
 
+it("requires Antigravity instead of Claude when Antigravity is the server default", async () => {
+  tool("claude", `echo '{"loggedIn": false}'; exit 1`);
+  tool("agy", `[ "$1" = "--version" ] && echo "0.14.2" || { echo "Not logged in" >&2; exit 1; }`);
+  const lines = (await said(join(folder, "claude"), join(folder, "agy"), "antigravity")).split("\n");
+  expect(lines[0]).toBe("– Claude        Not signed in. `moonvane --remote-control sign-in claude` does it");
+  expect(lines[1]).toBe("✗ Antigravity   Not signed in. `moonvane --remote-control sign-in antigravity` does it");
+});
+
 it("keeps the others' answers when one tool breaks, and doesn't take one that was ended for signed in", async () => {
   tool("claude", "echo oh no");
   tool("gh", "echo sam");
   tool("az", "kill -9 $$");
-  const [claude, github, azure] = (await said()).split("\n");
+  const [claude, agy, github, azure] = (await said()).split("\n");
   expect(claude).toMatch(/^✗ Claude {8}Can't tell\. /);
+  expect(agy).toBe("– Antigravity   agy isn't installed");
   expect(github).toBe("✓ GitHub        Signed in as sam");
   expect(azure).toBe("– Azure DevOps  Can't tell. It was ended by SIGKILL");
 });
@@ -73,9 +89,12 @@ it("doesn't take GitHub for signed out when it can't be reached", async () => {
 
 it("signs out with the tool that signed in, and says what that says when it can't", async () => {
   tool("claude", `echo "$@" > ${folder}/said`);
+  tool("agy", `echo "$@" > ${folder}/agy-said`);
   tool("gh", "echo 'not logged in to any hosts' >&2; exit 1");
-  await signOutHere("claude", join(folder, "claude"));
+  await signOutHere("claude", join(folder, "claude"), join(folder, "agy"));
   expect(readFileSync(join(folder, "said"), "utf8")).toBe("auth logout\n");
+  await signOutHere("antigravity", join(folder, "claude"), join(folder, "agy"));
+  expect(readFileSync(join(folder, "agy-said"), "utf8")).toBe("logout\n");
   await expect(signOutHere("github", "claude")).rejects.toThrow("not logged in to any hosts");
   await expect(signOutHere("azure", "claude")).rejects.toThrow("az isn't installed on the server.");
 });

@@ -5,7 +5,17 @@ import { dirname } from "node:path";
 import { trustFingerprint, worktreeFingerprint } from "../claude-code/folder-settings.js";
 import { sessionCwd } from "../conversation/cwd.js";
 import { isObject } from "../json-file.js";
-import { type HostMsg, type PoolMainMsg, poolMainMsgOf, trustedMsgOf, worktreesOf } from "../protocol.js";
+import {
+  type HostMsg,
+  isProviderId,
+  type PoolMainMsg,
+  type ProviderId,
+  poolMainMsgOf,
+  trustedMsgOf,
+  worktreesOf,
+} from "../protocol.js";
+import { antigravityTrustFingerprint } from "../providers/antigravity/folder-settings.js";
+import { antigravityHistorySession } from "../providers/antigravity/history.js";
 import { alertsIn, limitsIn, type ServerAlerts, type ServerLimits } from "./server-limits.js";
 
 export type Spawn = Extract<PoolMainMsg, { type: "spawn" }>;
@@ -55,6 +65,13 @@ export function argsAfter(args: string[], cwd: string, msg: HostMsg): string[] {
 /** The repository that MoonVane made the session's folder a worktree of. */
 const repositoryOf = (args: readonly string[]) => args[args.indexOf("--worktree-of") + 1 || args.length];
 
+/** The provider named in a session's spawn args; defaults to Claude. */
+export function providerIn(args: readonly string[]): ProviderId {
+  const at = args.indexOf("--provider");
+  const raw = at >= 0 ? args[at + 1] : args.find((arg) => arg.startsWith("--provider="))?.slice("--provider=".length);
+  return isProviderId(raw) ? raw : "claude";
+}
+
 /** A copy of a past session runs where that one ran, which isn't always the folder it was started with. */
 function whereItRuns(spawn: Kept, folderOf: (id: string) => string): Kept {
   const at = spawn.args.indexOf("--fork");
@@ -62,7 +79,8 @@ function whereItRuns(spawn: Kept, folderOf: (id: string) => string): Kept {
   if (from === undefined) return spawn;
   let cwd: string;
   try {
-    cwd = folderOf(from);
+    cwd =
+      providerIn(spawn.args) === "antigravity" ? (antigravityHistorySession(from)?.cwd ?? spawn.cwd) : folderOf(from);
   } catch {
     // The session looks for the same, so it says so itself and ends.
     return spawn;
@@ -80,6 +98,8 @@ export class KeptSessions {
   limits: Partial<ServerLimits>;
   /** Those of the server's phone alerts that you chose. */
   alerts: Partial<ServerAlerts>;
+  /** Which provider new sessions on this server use when none is picked. */
+  defaultProvider: ProviderId;
   /** What you asked to remember the trust in, each with the fingerprint of its settings. */
   trusted: Readonly<Record<string, string>>;
 
@@ -88,13 +108,14 @@ export class KeptSessions {
     private readonly file: string,
     private readonly folderOf: (id: string) => string = sessionCwd,
   ) {
-    const { sessions, paused, away, limits, alerts, trusted } = readKept(file);
+    const { sessions, paused, away, limits, alerts, defaultProvider, trusted } = readKept(file);
     // The restart ended the turn that these were to stop after.
     this.sessions = new Map(sessions.filter(({ stops }) => !stops).map((spawn) => [spawn.id, spawn]));
     this.paused = paused;
     this.away = away;
     this.limits = limits;
     this.alerts = alerts;
+    this.defaultProvider = defaultProvider;
     this.trusted = trusted;
   }
 
@@ -171,20 +192,31 @@ export class KeptSessions {
     this.save();
   }
 
+  setDefaultProvider(provider: ProviderId): void {
+    this.defaultProvider = provider;
+    this.save();
+  }
+
   /** You asked to remember the trust in `place`'s settings, until they change. */
   trust(place: string, fingerprint: string): void {
     const before = this.trusted[place];
     // One that loads what was trusted until now has no yes of its own, and would ask after a restart with nobody there.
-    if (before !== undefined && before !== fingerprint)
-      for (const [id, spawn] of this.sessions) {
-        const { cwd, args } = spawn;
-        const repository = repositoryOf(args);
-        if (repository === undefined || worktreesOf(repository) !== place) continue;
-        if (!existsSync(cwd) || worktreeFingerprint(cwd, repository) !== before) continue;
-        this.sessions.set(id, { ...spawn, args: replaced(args, "--trusted-before", trustFingerprint(cwd)) });
-      }
+    if (before !== undefined && before !== fingerprint) this.pinTrustedBefore(place, before);
     this.trusted = { ...this.trusted, [place]: fingerprint };
     this.save();
+  }
+
+  private pinTrustedBefore(place: string, before: string): void {
+    for (const [id, spawn] of this.sessions) {
+      const { cwd, args } = spawn;
+      const repository = repositoryOf(args);
+      if (repository === undefined || worktreesOf(repository) !== place || !existsSync(cwd)) continue;
+      const isAgy = providerIn(args) === "antigravity";
+      const current = isAgy ? antigravityTrustFingerprint(cwd) : worktreeFingerprint(cwd, repository);
+      if (current !== before) continue;
+      const fp = isAgy ? current : trustFingerprint(cwd);
+      this.sessions.set(id, { ...spawn, args: replaced(args, "--trusted-before", fp) });
+    }
   }
 
   /**
@@ -226,8 +258,16 @@ export class KeptSessions {
   /** At once, so that the power can go right after. Its folder names and words are for this user alone. */
   private write(): void {
     const tmp = `${this.file}.tmp`;
-    const { paused, away, limits, alerts, trusted } = this;
-    const kept = { sessions: this.all(), paused, ...(away && { away }), limits, alerts, trusted };
+    const { paused, away, limits, alerts, defaultProvider, trusted } = this;
+    const kept = {
+      sessions: this.all(),
+      paused,
+      ...(away && { away }),
+      limits,
+      alerts,
+      ...(defaultProvider !== "claude" && { defaultProvider }),
+      trusted,
+    };
     writeFileSync(tmp, `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600, flush: true });
     renameSync(tmp, this.file);
     // Else the disk may have the new name later than what it stands for.
@@ -242,19 +282,36 @@ const isTrusted = (value: unknown): value is Record<string, string> =>
 
 function readKept(
   file: string,
-): Pick<KeptSessions, "paused" | "away" | "limits" | "alerts" | "trusted"> & { sessions: Kept[] } {
+): Pick<KeptSessions, "paused" | "away" | "limits" | "alerts" | "defaultProvider" | "trusted"> & { sessions: Kept[] } {
   let text: string;
   try {
     text = readFileSync(file, "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT")
-      return { sessions: [], paused: null, away: false, limits: {}, alerts: {}, trusted: {} };
+      return {
+        sessions: [],
+        paused: null,
+        away: false,
+        limits: {},
+        alerts: {},
+        defaultProvider: "claude",
+        trusted: {},
+      };
     throw err;
   }
   const kept: unknown = JSON.parse(text);
-  const { sessions, paused, away, limits = {}, alerts = {}, trusted = {} } = isObject(kept) ? kept : {};
+  const {
+    sessions,
+    paused,
+    away,
+    limits = {},
+    alerts = {},
+    defaultProvider,
+    trusted = {},
+  } = isObject(kept) ? kept : {};
   const limited = limitsIn(limits);
   const alerted = alertsIn(alerts);
+  const provider: ProviderId = isProviderId(defaultProvider) ? defaultProvider : "claude";
   const stopped = Array.isArray(paused) && paused.every((id) => typeof id === "string") ? paused : null;
   if (!Array.isArray(sessions) || (stopped === null && paused !== null) || !limited || !alerted || !isTrusted(trusted))
     throw new Error(`${file} doesn't have the server's sessions`);
@@ -264,5 +321,13 @@ function readKept(
     const { first, stops } = one as { first?: unknown; stops?: unknown };
     return { ...spawn, ...(typeof first === "string" && { first }), ...(stops === true && { stops: true as const }) };
   });
-  return { sessions: spawns, paused: stopped, away: away === true, limits: limited, alerts: alerted, trusted };
+  return {
+    sessions: spawns,
+    paused: stopped,
+    away: away === true,
+    limits: limited,
+    alerts: alerted,
+    defaultProvider: provider,
+    trusted,
+  };
 }

@@ -87,10 +87,37 @@ it("goes in order: the user first, then the accounts that are that user's", () =
     pick: 0,
   });
   const claude = part("Claude", "wrong", "Not signed in", "sign-in claude");
-  // The sessions can't do without it, so it can't be skipped.
-  expect(nextStep(setupOf([...RIGHT.slice(0, 2), claude]))?.answers).toEqual([
+  const agy = part("Antigravity", "out", "Not signed in", "sign-in antigravity");
+  // When neither provider is signed in, setup asks which coding agent to run first (Direction D).
+  expect(nextStep(setupOf([...RIGHT.slice(0, 2), claude, agy]))).toMatchObject({
+    name: "Providers",
+    asks: "Which coding agent should this server run?",
+    answers: [
+      { label: "Claude Code", does: "providers", providers: ["claude"], defaultProvider: "claude" },
+      { label: "Antigravity", does: "providers", providers: ["antigravity"], defaultProvider: "antigravity" },
+      {
+        label: "Both (Antigravity default)",
+        does: "providers",
+        providers: ["claude", "antigravity"],
+        defaultProvider: "antigravity",
+      },
+      {
+        label: "Both (Claude default)",
+        does: "providers",
+        providers: ["claude", "antigravity"],
+        defaultProvider: "claude",
+      },
+    ],
+  });
+  // Once Claude is picked, it asks for Claude sign-in and cannot be skipped.
+  expect(nextStep(setupOf([...RIGHT.slice(0, 2), claude, agy], { providers: ["claude"] }))?.answers).toEqual([
     { label: "Sign in", does: "run", words: ["sign-in", "claude"] },
   ]);
+  // Once Antigravity is picked, it skips Claude and asks only for Antigravity sign-in.
+  expect(nextStep(setupOf([...RIGHT.slice(0, 2), claude, agy], { providers: ["antigravity"] }))).toMatchObject({
+    name: "Antigravity",
+    answers: [{ label: "Sign in", does: "run", words: ["sign-in", "antigravity"] }],
+  });
   const left = [...RIGHT, GITHUB, AZURE, COMMITS];
   expect(nextStep(setupOf(left, { skipped: ["GitHub"] }))).toMatchObject({
     ...{ name: "Azure DevOps", asks: "az isn't installed" },
@@ -145,6 +172,10 @@ it("shows the end of a line that is wider than the terminal, with its cursor", (
 
 it("is for a server that sessions can't work on yet", async () => {
   expect(canWork([...RIGHT, GITHUB, AZURE, COMMITS])).toBe(false);
+  // Antigravity alone is enough for sessions to work without Claude.
+  const claudeOut = part("Claude", "out", "Not signed in", "sign-in claude");
+  const agyIn = part("Antigravity", "right", "Signed in via agy 0.14.2", "sign-in antigravity");
+  expect(canWork([...RIGHT.slice(0, 2), claudeOut, agyIn, GITHUB, { ...COMMITS, state: "right" as const }])).toBe(true);
   // Whether Claude is signed in can't be told, which is no reason to ask for it.
   const claude = part("Claude", "wrong", "Can't tell. It didn't answer within 20 s");
   const parts = [...RIGHT.slice(0, 2), claude, GITHUB, { ...COMMITS, state: "right" as const }];

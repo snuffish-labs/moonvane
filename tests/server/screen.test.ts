@@ -49,10 +49,12 @@ it("shows the menu, the sessions with yours first, and what the first one asks",
 
 it("shows each limit and phone alert with what there is on either side of it", () => {
   const text = shown({ item: "Settings", inside: true });
+  expect(text).toContain("│  Provider\n");
+  expect(text).toContain("│   Default provider                  ‹  Claude   ›\n");
   expect(text).toContain("│  Limits\n");
   expect(text).toContain("│   Sessions at the same time         ‹  3        ›\n");
   expect(text).toContain("│   Go on without you for             ‹  8 hours  ›\n");
-  expect(text).toContain("│   Start nothing new at              ‹  80%      ›\n");
+  expect(text).toContain("│   Start nothing new (Claude)        ‹  80%      ›\n");
   expect(text).toContain("│  Alerts on your phone\n");
   expect(text).toContain("│   A session needs you               ‹  on       ›\n");
   expect(text).toContain("│   The server needs you              ‹  on       ›\n");
@@ -60,10 +62,40 @@ it("shows each limit and phone alert with what there is on either side of it", (
   expect(text).toContain("│  Updates\n");
   expect(text).toContain("│   MoonVane and Claude Code          ‹  ask me   ›\n");
   expect(text).toContain("│   Repositories                      /var/lib/moonvane/repos\n");
-  expect(shown({ item: "Settings", inside: true, row: 3 })).toContain("h l change");
-  expect(shown({ item: "Settings", inside: true, row: 5 })).not.toContain("h l change");
-  expect(shown({ item: "Settings", inside: true, row: 6 }, {}, 48, 20)).toContain("\n /var/lib/moonvane/repos\n");
+  expect(shown({ item: "Settings", inside: true, row: 4 })).toContain("h l change");
+  expect(shown({ item: "Settings", inside: true, row: 6 })).not.toContain("h l change");
+  expect(shown({ item: "Settings", inside: true, row: 7 }, {}, 48, 20)).toContain("\n /var/lib/moonvane/repos\n");
   expect(shown({ item: "Settings", inside: true }, {}, 48, 20)).toMatch(/Go on without you for +‹ {2}8 hours {2}›/);
+});
+
+it("shows Direction D multi-provider meter, Accounts hint, quiet non-default tag, and Antigravity default", () => {
+  const parts = [
+    ...(DATA.parts ?? []),
+    { name: "Antigravity", state: "right" as const, says: "Signed in via agy 0.14.2", word: "sign-in antigravity" },
+  ];
+  const status = statusOf({
+    since: DATA.status?.since ?? 0,
+    defaultProvider: "antigravity",
+    sessions: [
+      sessionOf({ id: "1", name: "Fix the cart total", provider: "claude" }),
+      sessionOf({
+        id: "2",
+        name: "Add order export",
+        repository: "acme/api",
+        state: "working",
+        provider: "antigravity",
+      }),
+    ],
+  });
+  const text = shown({}, { parts, status });
+  expect(text).toContain("Claude 41% · agy ★");
+  expect(text).toMatch(/Accounts +Claude \+ agy/);
+  expect(text).toContain("● Fix the cart total [Claude]");
+  expect(text).toContain("◆ Add order export");
+  expect(text).not.toContain("Add order export [Antigravity]");
+
+  const settings = shown({ item: "Settings", inside: true }, { parts, status });
+  expect(settings).toContain("│   Default provider                  ‹  Antigravity ›\n");
 });
 
 it("says why a session that was started does nothing yet", () => {

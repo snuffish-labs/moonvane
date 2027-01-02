@@ -9,14 +9,16 @@ import { MAX_ANSWER } from "../cards/cards.js";
 import { isObject } from "../json-file.js";
 import {
   type HostMsg,
+  isProviderId,
   type LatestTurn,
   type MainMsg,
   PERMISSION_MODES,
   type PermissionMode,
+  type ProviderId,
   type RateLimit,
 } from "../protocol.js";
 import type { AskedOf, ServerRepository } from "./host-line.js";
-import type { Kept, KeptSessions } from "./kept-sessions.js";
+import { type Kept, type KeptSessions, providerIn } from "./kept-sessions.js";
 import { Leaves } from "./server-home.js";
 import {
   ALERTS,
@@ -59,6 +61,8 @@ export type ServerAsk =
   | { word: "limits"; limits: Partial<ServerLimits> }
   /** Changes which alerts go to paired phones. */
   | { word: "alerts"; alerts: Partial<ServerAlerts> }
+  /** Changes which provider new sessions on this server use by default. */
+  | { word: "provider"; provider: ProviderId }
   | { word: "clone"; address: string }
   /** Until it is `sure` it only says what would be lost. */
   | { word: "delete"; repository: string; sure: boolean }
@@ -67,8 +71,8 @@ export type ServerAsk =
 /** `pair` gives a code for one more phone. */
 export type PhonesAsk = { word: "phones" | "pair" } | { word: "unpair"; phone: string };
 
-/** What a session starts with, where that isn't as Claude Code's settings on the server say. */
-export type StartPicks = { mode?: PermissionMode | null; model?: string | null };
+/** What a session starts with, where that isn't as the server's defaults say. */
+export type StartPicks = { mode?: PermissionMode | null; model?: string | null; provider?: ProviderId | null };
 
 export type SessionState = "needs-you" | "working" | "done" | "idle" | "ended";
 
@@ -94,6 +98,8 @@ export type ServerSession = {
   onlyHere: OnlyHere | null;
   /** Why it hasn't begun on what it was started for; absent once it has. */
   held?: HeldBack;
+  /** Which provider runs this session; absent from older servers (Claude). */
+  provider?: ProviderId;
 };
 
 export type ServerStatus = {
@@ -103,6 +109,8 @@ export type ServerStatus = {
   /** You chose them, or kept them as they are. */
   limitsChosen: boolean;
   alerts: ServerAlerts;
+  /** Which provider new sessions on this server use when none is picked. */
+  defaultProvider: ProviderId;
   /** The repositories whose sessions load its project settings without asking, by name. */
   trusted: string[];
   sessions: ServerSession[];
@@ -112,9 +120,9 @@ export type ServerStatus = {
 export type Account =
   { state: "in"; as: string | null } | { state: "out" | "missing" } | { state: "failed"; why: string };
 /** `commits`: who git says made a commit. */
-export const SIGN_INS = ["claude", "github", "azure"] as const;
+export const SIGN_INS = ["claude", "antigravity", "github", "azure"] as const;
 export type SignIn = (typeof SIGN_INS)[number];
-export type ServerAccounts = Record<"claude" | "github" | "azure" | "commits", Account>;
+export type ServerAccounts = Record<"claude" | "antigravity" | "github" | "azure" | "commits", Account>;
 
 export type ServerLook = {
   /** The latest reading of the plan's windows; empty until a session has one. */
@@ -240,6 +248,10 @@ function alertsAskOf({ alerts }: Record<string, unknown>): ServerAsk | null {
   return known && { word: "alerts", alerts: known };
 }
 
+function providerAskOf({ provider }: Record<string, unknown>): ServerAsk | null {
+  return isProviderId(provider) ? { word: "provider", provider } : null;
+}
+
 const unpairOf = ({ phone }: Record<string, unknown>): ServerAsk | null =>
   typeof phone === "string" ? { word: "unpair", phone } : null;
 
@@ -251,11 +263,19 @@ function repositoryAskOf({ word, address, repository, sure }: Record<string, unk
 const forgetOf = ({ repository }: Record<string, unknown>): ServerAsk | null =>
   typeof repository === "string" ? { word: "forget", repository } : null;
 
-function startOf({ repository, task, mode = null, model = null }: Record<string, unknown>): ServerAsk | null {
+function startOf({ repository, task, mode = null, model = null, provider }: Record<string, unknown>): ServerAsk | null {
   if (typeof repository !== "string" || typeof task !== "string") return null;
   const known = PERMISSION_MODES.find((one) => one === mode) ?? null;
   if (known !== mode || (model !== null && typeof model !== "string")) return null;
-  return { word: "start", repository, task, mode: known, model };
+  if (provider !== undefined && provider !== null && !isProviderId(provider)) return null;
+  return {
+    word: "start",
+    repository,
+    task,
+    mode: known,
+    model,
+    ...(provider !== undefined && { provider }),
+  };
 }
 
 /** The words that need more looking at. */
@@ -269,6 +289,7 @@ const ASKS: Record<string, (value: Record<string, unknown>) => ServerAsk | null>
   unpair: unpairOf,
   limits: limitsAskOf,
   alerts: alertsAskOf,
+  provider: providerAskOf,
   clone: repositoryAskOf,
   delete: repositoryAskOf,
   forget: forgetOf,
@@ -325,8 +346,8 @@ export type ControlOpts = {
   phones: (sessions: ForPhones) => PhoneSide;
   /** What goes home with a session in `folder`: its work, and its conversation once it has one. */
   pack: (folder: string, conversation: string | null) => Promise<object>;
-  /** What Claude Code calls a conversation; null while it has no name. */
-  titleOf: (conversation: string, folder: string) => Promise<string | null>;
+  /** What the provider calls a conversation; null while it has no name. */
+  titleOf: (conversation: string, folder: string, provider?: ProviderId) => Promise<string | null>;
 };
 
 export class ServerControl implements HostControl {
@@ -457,6 +478,7 @@ export class ServerControl implements HostControl {
           paused,
           sessions,
           limits: status.limits,
+          defaultProvider: status.defaultProvider,
           repositories: this.opts.repositories(),
           reviews: true as const,
           homes: true as const,
@@ -546,8 +568,10 @@ export class ServerControl implements HostControl {
     const kept = this.keptAs(id);
     if (!kept) throw new Error("That session isn't running.");
     const { cwd, args, first } = kept;
+    const provider = providerIn(args);
     return {
       ...(await this.opts.pack(cwd, flagIn(args, "--resume"))),
+      provider,
       mode: flagIn(args, "--permission-mode"),
       model: flagIn(args, "--model"),
       effort: flagIn(args, "--effort"),
@@ -617,6 +641,9 @@ export class ServerControl implements HostControl {
         return {};
       case "alerts":
         this.opts.kept.alert(ask.alerts);
+        return {};
+      case "provider":
+        this.opts.kept.setDefaultProvider(ask.provider);
         return {};
       default:
         return {};
@@ -715,7 +742,13 @@ export class ServerControl implements HostControl {
     this.sessions.tell(id, answer);
   }
 
-  private async start({ repository, task, mode, model }: Extract<ServerAsk, { word: "start" }>): Promise<string> {
+  private async start({
+    repository,
+    task,
+    mode,
+    model,
+    provider,
+  }: Extract<ServerAsk, { word: "start" }>): Promise<string> {
     const refuses = () => {
       if (this.opts.kept.paused) throw new Error("The server is paused, so nothing new starts. Resume it first.");
     };
@@ -726,21 +759,29 @@ export class ServerControl implements HostControl {
     refuses();
     // In one word: it may look like a flag.
     const args = [`--title=${task.trim().split("\n")[0]}`, "--worktree-of", place.repository];
+    const chosen = provider ?? this.opts.kept.defaultProvider;
+    if (chosen !== "claude") args.push("--provider", chosen);
     if (mode) args.push("--permission-mode", mode);
     if (model) args.push(`--model=${model}`);
     return this.sessions.start({ cwd: place.cwd, args, trusted: JSON.stringify(this.opts.kept.trusted), first: task });
   }
 
-  /** Has a session begin on its task as soon as it can hear, also after a restart that came before Claude had it. */
+  /** Has a session begin on its task as soon as it can hear, also after a restart that came before the agent had it. */
   private tellFirst(id: string, said: readonly HostMsg[]): void {
-    const first = this.keptAs(id)?.first;
-    if (first === undefined || this.opts.kept.paused || this.told.has(id) || !said.some(({ type }) => type === "ready"))
+    const kept = this.keptAs(id);
+    if (
+      !kept ||
+      kept.first === undefined ||
+      this.opts.kept.paused ||
+      this.told.has(id) ||
+      !said.some(({ type }) => type === "ready")
+    )
       return;
     // You wrote to it while it waited, so it works already, and a limit holds only what hasn't begun.
-    if (stateOf(said) !== "working" && this.holdsNew() !== null) return;
+    if (stateOf(said) !== "working" && this.holdsNew(providerIn(kept.args)) !== null) return;
     this.told.add(id);
     this.begins.add(id);
-    this.sessions.tell(id, { type: "write", id: "first", text: first });
+    this.sessions.tell(id, { type: "write", id: "first", text: kept.first });
   }
 
   /** Has those that wait for it begin, in the order they were started, as far as your limits let them. */
@@ -764,12 +805,13 @@ export class ServerControl implements HostControl {
   }
 
   /** What holds back a session that hasn't begun; null for nothing. */
-  private holdsNew(): HeldBack | null {
+  private holdsNew(provider: ProviderId = "claude"): HeldBack | null {
     if (this.updates) return "update";
     const { atOnce, plan } = this.limits;
     // One that waits for your answer does nothing meanwhile, and a night of waiting must not hold up the others.
     const working = this.sessions.all().filter(({ id, said }) => this.begins.has(id) || stateOf(said) === "working");
     if (atOnce !== null && working.length >= atOnce) return "others";
+    if (provider !== "claude") return null;
     return planFullUntil(this.readings, plan, Date.now()) === null ? null : "plan";
   }
 
@@ -836,19 +878,21 @@ export class ServerControl implements HostControl {
       limits: this.limits,
       limitsChosen: this.opts.kept.limits.atOnce !== undefined,
       alerts: this.alerts,
+      defaultProvider: this.opts.kept.defaultProvider,
       trusted: [...new Set(Object.keys(this.opts.kept.trusted).map(nameOf))].sort(),
       sessions: await Promise.all(kept.map((spawn) => this.row(spawn, soon))),
     };
   }
 
-  /** What a row has that isn't known here: the name Claude Code gave, and what git says. */
+  /** What a row has that isn't known here: the name the provider gave, and what git says. */
   private async slowOf({
     cwd,
     args,
   }: Kept): Promise<[title: string | null, onlyHere: OnlyHere | null, place: ServerSession["place"]]> {
     const conversation = flagIn(args, "--resume");
+    const provider = providerIn(args);
     return Promise.all([
-      conversation === null ? null : this.opts.titleOf(conversation, cwd),
+      conversation === null ? null : this.opts.titleOf(conversation, cwd, provider),
       this.opts.onlyHere(cwd).catch((err: Error) => {
         process.stderr.write(`moonvane: can't read what is only in ${cwd}: ${err.message}\n`);
         return null;
@@ -878,7 +922,8 @@ export class ServerControl implements HostControl {
     const name = title ?? flagIn(args, "--title") ?? before ?? NEW_SESSION;
     this.names.set(id, name);
     const said = this.saidOf(id);
-    const held = !this.opts.kept.paused && this.waitsToBegin(kept) ? this.holdsNew() : null;
+    const provider = providerIn(args);
+    const held = !this.opts.kept.paused && this.waitsToBegin(kept) ? this.holdsNew(provider) : null;
     const why = said.flatMap((msg) => (msg.type === "failed" ? [msg.error] : []))[0] ?? null;
     const of = flagIn(args, "--worktree-of");
     return {
@@ -893,6 +938,7 @@ export class ServerControl implements HostControl {
       since,
       stops: this.keptAs(id)?.stops === true && !this.ending.has(id),
       onlyHere,
+      provider,
       ...(held && { held }),
     };
   }

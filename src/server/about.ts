@@ -26,7 +26,7 @@ export async function versions(): Promise<ServerVersion> {
 export const restarts = async (): Promise<number> =>
   Number((await said("systemctl", "show", "moonvane", "--property", "NRestarts", "--value")) ?? 0);
 
-export async function aboutHere(claude: string): Promise<ServerAbout> {
-  const [accounts, version, again] = await Promise.all([accountsHere(claude), versions(), restarts()]);
+export async function aboutHere(claude: string, agy?: string): Promise<ServerAbout> {
+  const [accounts, version, again] = await Promise.all([accountsHere(claude, agy), versions(), restarts()]);
   return { accounts, version, restarts: again };
 }

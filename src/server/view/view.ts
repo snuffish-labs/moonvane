@@ -22,7 +22,19 @@ const VERSIONS_MS = 60 * 60_000;
 /** How long the session may take to put away a card that you answered. */
 const CLOSES_MS = 5000;
 /** Those that the host does, whose answer is a line. The others take the terminal: they ask, or print more. */
-const IN_VIEW = ["start", "stop", "pause", "resume", "clone", "sign-out", "unpair", "limits", "alerts", "forget"];
+const IN_VIEW = [
+  "start",
+  "stop",
+  "pause",
+  "resume",
+  "clone",
+  "sign-out",
+  "unpair",
+  "limits",
+  "alerts",
+  "provider",
+  "forget",
+];
 /** After these the view would be of a MoonVane that is no longer there. */
 const ENDS = ["update", "update --now", "remove --yes"];
 

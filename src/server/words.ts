@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { connect, type Socket } from "node:net";
 import { hostname } from "node:os";
 import { text } from "node:stream/consumers";
+import { isProviderId, type ProviderId } from "@moonvane/core/protocol";
 import {
   type PhonesAsk,
   type ServerAlerts,
@@ -60,16 +61,29 @@ function table(rows: string[][]): string[] {
   );
 }
 
-export function statusText({ since, paused, sessions }: ServerStatus, now: number, server = hostname()): string {
-  const rows = sessions.map((session) => [
-    `${SESSION_MARK[session.state]} ${session.id}`,
-    session.name,
-    session.held
-      ? HELD_SAYS[session.held].toLowerCase()
-      : `${SAYS[session.state]}${session.stops ? ", stops after its turn" : ""}`,
-    lasted(now - session.since),
-    onlyHereWords(session) ?? "",
-  ]);
+export const PROVIDER_LABEL: Record<ProviderId, string> = {
+  claude: "Claude",
+  antigravity: "Antigravity",
+};
+
+export function statusText(
+  { since, paused, defaultProvider, sessions }: ServerStatus,
+  now: number,
+  server = hostname(),
+): string {
+  const rows = sessions.map((session) => {
+    const prov = session.provider ?? "claude";
+    const tag = prov !== defaultProvider ? ` [${PROVIDER_LABEL[prov]}]` : "";
+    return [
+      `${SESSION_MARK[session.state]} ${session.id}`,
+      `${session.name}${tag}`,
+      session.held
+        ? HELD_SAYS[session.held].toLowerCase()
+        : `${SAYS[session.state]}${session.stops ? ", stops after its turn" : ""}`,
+      lasted(now - session.since),
+      onlyHereWords(session) ?? "",
+    ];
+  });
   return [
     `MoonVane on ${server} has run for ${lasted(now - since)}${paused ? ", and is paused" : ""}.`,
     ...(rows.length > 0 ? ["", ...table(rows)] : ["No sessions."]),
@@ -147,12 +161,43 @@ async function stop(named: string, socket: string): Promise<string> {
   ].join("\n");
 }
 
-async function start(repository: string, task: string, socket: string): Promise<string> {
-  const { status, started } = await askServer({ word: "start", repository, task }, socket);
+async function start(repository: string, task: string, socket: string, provider?: ProviderId): Promise<string> {
+  const { status, started } = await askServer(
+    { word: "start", repository, task, ...(provider ? { provider } : {}) },
+    socket,
+  );
   const session = status.sessions.find(({ id }) => id === started);
   if (!session)
     throw new Error("The session ended as it started. `moonvane --remote-control status` lists the others.");
   return `Session ${session.id} starts on it, in ${session.folder}.`;
+}
+
+function parseStart(rest: readonly string[]): { repository: string; task: string; provider?: ProviderId } | null {
+  let provider: ProviderId | undefined;
+  let at = 0;
+  if (rest[0] === "--provider" && rest[1] !== undefined) {
+    if (!isProviderId(rest[1])) throw new Error(`It uses claude or antigravity, not ${rest[1]}.`);
+    provider = rest[1];
+    at = 2;
+  } else if (rest[0]?.startsWith("--provider=")) {
+    const raw = rest[0].slice("--provider=".length);
+    if (!isProviderId(raw)) throw new Error(`It uses claude or antigravity, not ${raw}.`);
+    provider = raw;
+    at = 1;
+  }
+  const [repository, ...taskWords] = rest.slice(at);
+  if (repository === undefined || taskWords.length === 0) return null;
+  return { repository, task: taskWords.join(" "), ...(provider ? { provider } : {}) };
+}
+
+async function defaultProviderWord(named: string | undefined, socket: string): Promise<string> {
+  if (named === undefined) {
+    const { status } = await askServer({ word: "status" }, socket);
+    return `New sessions on this server use ${PROVIDER_LABEL[status.defaultProvider]} by default.`;
+  }
+  if (!isProviderId(named)) throw new Error(`It uses claude or antigravity, not ${named}.`);
+  await askServer({ word: "provider", provider: named }, socket);
+  return `New sessions on this server use ${PROVIDER_LABEL[named]} by default.`;
 }
 
 async function remove(repository: string, sure: boolean, socket: string): Promise<string> {
@@ -322,6 +367,20 @@ const OF_ONE: Record<string, (named: string, socket: string) => Promise<string>>
   delete: (named, socket) => remove(named, false, socket),
 };
 
+const NO_ARG: Record<string, (socket: string) => Promise<string>> = {
+  phones: async (socket) => phonesText(await askPhones({ word: "phones" }, socket), Date.now()),
+  status: async (socket) => statusText((await askServer({ word: "status" }, socket)).status, Date.now()),
+  trusted: async (socket) => trustedText((await askServer({ word: "status" }, socket)).status),
+  pause: async (socket) => {
+    await askServer({ word: "pause" }, socket);
+    return "Sessions that worked are stopped, and no new one starts. `moonvane --remote-control resume` goes on.";
+  },
+  resume: async (socket) => {
+    await askServer({ word: "resume" }, socket);
+    return "The sessions that worked go on.";
+  },
+};
+
 /** What the word `words[0]` prints. Null when there is no such word, or it takes something else. */
 export async function wordText(words: readonly string[], socket: string): Promise<string | null> {
   const [word = "", named, ...more] = words;
@@ -329,20 +388,13 @@ export async function wordText(words: readonly string[], socket: string): Promis
   if (ofOne && named !== undefined && more.length === 0) return ofOne(named, socket);
   if (word === "limits") return limit(words.slice(1), socket);
   if (word === "alerts") return alert(words.slice(1), socket);
+  if (word === "provider" && more.length === 0) return defaultProviderWord(named, socket);
   // Its words may come in one or in several, as you would type them.
-  if (word === "start" && named !== undefined && more.length > 0) return start(named, more.join(" "), socket);
+  if (word === "start") {
+    const parsed = parseStart(words.slice(1));
+    return parsed ? start(parsed.repository, parsed.task, socket, parsed.provider) : null;
+  }
   if (word === "delete" && named !== undefined && more.join(" ") === "--yes") return remove(named, true, socket);
-  if (named !== undefined) return null;
-  if (word === "phones") return phonesText(await askPhones({ word }, socket), Date.now());
-  if (word === "status") return statusText((await askServer({ word }, socket)).status, Date.now());
-  if (word === "trusted") return trustedText((await askServer({ word: "status" }, socket)).status);
-  if (word === "pause") {
-    await askServer({ word }, socket);
-    return "Claude is stopped in the sessions that worked, and no new one starts. `moonvane --remote-control resume` goes on.";
-  }
-  if (word === "resume") {
-    await askServer({ word }, socket);
-    return "The sessions that worked go on.";
-  }
-  return null;
+  const noArg = named === undefined && Object.hasOwn(NO_ARG, word) && NO_ARG[word];
+  return noArg ? noArg(socket) : null;
 }

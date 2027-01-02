@@ -1,5 +1,6 @@
 // What the full-screen view of `moonvane --remote-control` shows, and what a person has chosen and typed in it.
 
+import type { ProviderId } from "@moonvane/core/protocol";
 import type {
   ServerAlerts,
   ServerLimits,
@@ -13,7 +14,7 @@ import { LIMIT_CHOICES } from "../../shared/server-limits.js";
 import { SERVICE_HOME } from "../install.js";
 import type { Part } from "../look-after.js";
 import { placesIn } from "../repositories.js";
-import { count, lasted, numberOf, type ServerPhone } from "../words.js";
+import { count, lasted, numberOf, PROVIDER_LABEL, type ServerPhone } from "../words.js";
 import type { Typed } from "./text.js";
 
 export const ITEMS = [
@@ -163,6 +164,16 @@ function beside(to: number | null, choices: readonly (number | null)[], word: (t
   return { less: less === undefined ? null : word(less), more: more === undefined ? null : word(more) };
 }
 
+const providerRow = (defaultProvider: ProviderId): Row => ({
+  under: "Provider",
+  name: "Default provider",
+  says: PROVIDER_LABEL[defaultProvider],
+  turns:
+    defaultProvider === "claude"
+      ? { less: null, more: "provider antigravity" }
+      : { less: "provider claude", more: null },
+});
+
 const limitRows = ({ atOnce, hours, plan }: ServerLimits): Row[] => [
   {
     under: "Limits",
@@ -174,7 +185,7 @@ const limitRows = ({ atOnce, hours, plan }: ServerLimits): Row[] => [
     turns: beside(hours, LIMIT_CHOICES.hours, (to) => `limits hours ${to ?? "always"}`),
   },
   {
-    ...{ name: "Start nothing new at", says: `${plan}%` },
+    ...{ name: "Start nothing new (Claude)", says: `${plan}%` },
     turns: beside(plan, LIMIT_CHOICES.plan, (to) => `limits plan ${to}`),
   },
 ];
@@ -192,7 +203,8 @@ const alertRows = ({ sessions, server }: ServerAlerts): Row[] => [
   { name: "The server needs you", says: server ? "on" : "off", turns: onOff(server, "server") },
 ];
 
-const settingRows = ({ limits, alerts }: ServerStatus): Row[] => [
+const settingRows = ({ limits, alerts, defaultProvider }: ServerStatus): Row[] => [
+  providerRow(defaultProvider),
   ...limitRows(limits),
   ...alertRows(alerts),
   // Claude Code comes with MoonVane, and root alone can put another in place, so neither updates by itself.
@@ -232,7 +244,7 @@ function ofServer(item: Item, status: ServerStatus | null): Row[] {
 function stopRows(status: ServerStatus | null): Row[] {
   const pause = status?.paused
     ? { name: "Go on", says: "The sessions that worked go on", word: "resume" }
-    : { name: "Pause all", says: "Claude stops where it works", word: "pause" };
+    : { name: "Pause all", says: "Sessions stop where they work", word: "pause" };
   return [
     ...(status ? [pause] : []),
     { name: "Remove MoonVane", says: "It says first what is only here", word: "remove" },

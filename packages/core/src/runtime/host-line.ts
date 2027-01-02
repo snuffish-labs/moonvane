@@ -2,15 +2,15 @@
 // process of its own, so Electron's message ports don't reach it: a line says which session or tab it is for instead.
 
 import type { Duplex } from "node:stream";
-import { type HostMsg, hostMsgOf } from "../protocol.js";
+import { type HostMsg, hostMsgOf, isProviderId, type ProviderId } from "../protocol.js";
 import {
+  type Account,
   askOf,
   type Deletes,
   type ServerAbout,
   type ServerAsk,
   type ServerSession,
   type SessionState,
-  SIGN_INS,
 } from "./server-control.js";
 import type { HomePart } from "./server-home.js";
 import { HELD_BACK, limitsIn, type ServerLimits } from "./server-limits.js";
@@ -42,6 +42,8 @@ export type ServerNews = {
   reviews?: true;
   homes?: true;
   limits?: ServerLimits;
+  /** Which provider new sessions on this server use when none is picked. */
+  defaultProvider?: ProviderId;
   /** The repositories whose settings load without asking, by name. */
   trusted?: string[];
 };
@@ -103,7 +105,7 @@ const STATES: readonly SessionState[] = ["needs-you", "working", "done", "idle",
 
 /** What a server says of one of its sessions, checked for what this side uses. */
 function isServerSession(value: unknown): value is ServerSession {
-  const { id, name, folder, repository, place, state, since, onlyHere, held } = recordOf(value);
+  const { id, name, folder, repository, place, state, since, onlyHere, held, provider } = recordOf(value);
   const { commits, files } = recordOf(onlyHere);
   const { id: placeId, name: placeName } = recordOf(place);
   return (
@@ -112,6 +114,7 @@ function isServerSession(value: unknown): value is ServerSession {
     STATES.some((one) => one === state) &&
     typeof since === "number" &&
     (held === undefined || HELD_BACK.some((one) => one === held)) &&
+    (provider === undefined || isProviderId(provider)) &&
     (onlyHere === null || (typeof commits === "number" && typeof files === "number"))
   );
 }
@@ -138,6 +141,7 @@ function newsOf(news: Record<string, unknown>): ServerNews | null {
     ...(reviews === true && { reviews: true as const }),
     ...(news.homes === true && { homes: true as const }),
     ...(limits && { limits }),
+    ...(isProviderId(news.defaultProvider) && { defaultProvider: news.defaultProvider }),
     ...(Array.isArray(trusted) && { trusted: trusted.filter((one) => typeof one === "string") }),
   };
   if (!Array.isArray(repositories) || !repositories.every(isServerRepository)) return null;
@@ -145,16 +149,33 @@ function newsOf(news: Record<string, unknown>): ServerNews | null {
 }
 
 const ACCOUNT_STATES = ["in", "out", "missing", "failed"];
+const REQUIRED_ACCOUNTS = ["claude", "github", "azure", "commits"] as const;
+const isAccount = (value: unknown): value is Account => ACCOUNT_STATES.includes(String(recordOf(value).state));
 
-function isAbout(value: unknown): value is ServerAbout {
+function aboutOf(value: unknown): ServerAbout | null {
   const { accounts, version, restarts } = recordOf(value);
   const { mine, newest, why } = recordOf(version);
-  return (
-    [...SIGN_INS, "commits"].every((one) => ACCOUNT_STATES.includes(String(recordOf(recordOf(accounts)[one]).state))) &&
-    typeof mine === "string" &&
-    typeof (newest ?? why) === "string" &&
-    typeof restarts === "number"
-  );
+  const acc = recordOf(accounts);
+  const agy = acc.antigravity;
+  if (
+    !REQUIRED_ACCOUNTS.every((one) => isAccount(acc[one])) ||
+    (agy !== undefined && !isAccount(agy)) ||
+    typeof mine !== "string" ||
+    typeof (newest ?? why) !== "string" ||
+    typeof restarts !== "number"
+  )
+    return null;
+  return {
+    accounts: {
+      claude: acc.claude as Account,
+      antigravity: agy ? (agy as Account) : { state: "missing" },
+      github: acc.github as Account,
+      azure: acc.azure as Account,
+      commits: acc.commits as Account,
+    },
+    version: version as ServerAbout["version"],
+    restarts,
+  };
 }
 
 function isDeletes(value: unknown): value is Deletes {
@@ -171,9 +192,10 @@ function askedOf(value: unknown): AskedOf | null {
   const { started, about, deletes, review, home, error } = recordOf(value);
   if (typeof error === "string") return { error };
   if (started !== null && typeof started !== "string") return null;
+  const parsedAbout = aboutOf(about);
   return {
     started,
-    ...(isAbout(about) && { about }),
+    ...(parsedAbout && { about: parsedAbout }),
     ...(isDeletes(deletes) && { deletes }),
     ...(review !== undefined && { review }),
     ...(isHomePart(home) && { home }),

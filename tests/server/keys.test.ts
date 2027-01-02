@@ -155,11 +155,23 @@ it("pauses and goes on, stops and starts, and leaves", () => {
   expect(press(typing, { name: "c", ctrl: true }).act).toEqual({ does: "leave" });
 });
 
+it("changes the default provider with h and l", () => {
+  expect(pressed(["↵", "l"], { item: "Settings" }).act).toEqual(run("provider", "antigravity"));
+  expect(pressed(["↵", "h"], { item: "Settings" })).toMatchObject({ act: undefined, state: { inside: true } });
+  const agyDefault = { status: statusOf({ defaultProvider: "antigravity" }) };
+  expect(pressed(["↵", "h"], { item: "Settings" }, agyDefault).act).toEqual(run("provider", "claude"));
+  expect(pressed(["↵", "l"], { item: "Settings" }, agyDefault)).toMatchObject({
+    act: undefined,
+    state: { inside: true },
+  });
+});
+
 it("gives a limit less or more with h and l, as far as there is", () => {
   const limited = (atOnce: number | null) => ({
     status: statusOf({ limits: { atOnce, hours: null, plan: 60 } }),
   });
-  const at = (keys: string[], atOnce: number | null) => pressed(["↵", ...keys], { item: "Settings" }, limited(atOnce));
+  const at = (keys: string[], atOnce: number | null) =>
+    pressed(["↵", "j", ...keys], { item: "Settings" }, limited(atOnce));
   expect(at(["l"], 3).act).toEqual(run("limits", "at-once", "4"));
   expect(at(["←"], 3).act).toEqual(run("limits", "at-once", "2"));
   // One that was typed, and isn't among the choices.
@@ -177,7 +189,7 @@ it("turns phone alerts on and off with h and l", () => {
     status: statusOf({ alerts: { sessions, server } }),
   });
   const at = (keys: string[], sessions: boolean, server: boolean) =>
-    pressed(["↵", "j", "j", "j", ...keys], { item: "Settings" }, withAlerts(sessions, server));
+    pressed(["↵", "j", "j", "j", "j", ...keys], { item: "Settings" }, withAlerts(sessions, server));
   expect(at(["h"], true, true).act).toEqual(run("alerts", "sessions", "off"));
   expect(at(["l"], true, true)).toMatchObject({ act: undefined, state: { inside: true } });
   expect(at(["l"], false, true).act).toEqual(run("alerts", "sessions", "on"));

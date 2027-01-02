@@ -1180,10 +1180,14 @@ export function serveSessions<
     return { ...read, coordinator: { folder: its ?? coordinator.cwd, running, ...coordinator.coordinator } };
   });
   handle(OWN_SERVER_START, (arg) => {
-    const { cwd, task, mode, model } = recordOf(arg);
+    const { cwd, task, mode, model, provider } = recordOf(arg);
     if (typeof task !== "string" || task.trim() === "") throw new Error("A session on your server needs a task");
     const { repository } = whereIs(knownFolders.check(cwd, home));
-    return server.startIn(repository, task, { mode: modeOf(mode), model: modelOf(model) });
+    return server.startIn(repository, task, {
+      mode: modeOf(mode),
+      model: modelOf(model),
+      ...(isProviderId(provider) && { provider }),
+    });
   });
   const leaving = new Map<string, Promise<string>>();
   let lastLeaves: Promise<unknown> = Promise.resolve();

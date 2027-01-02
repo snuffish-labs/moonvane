@@ -17,8 +17,9 @@ and git. To set a server up, unpack the file there and run `bin/moonvane --remot
 | `status` | How the server and its sessions are doing |
 | `start <repository> <task>` | Start a session on a branch of its own |
 | `stop <session>` | Stop one after its turn, by its number or name |
-| `pause` | Stop Claude where it works, and start nothing new |
+| `pause` | Stop sessions where they work, and start nothing new |
 | `resume` | Go on after a pause |
+| `provider [<provider>]` | Show or change the server's default provider (claude or antigravity) |
 | `limits [at-once 3] [hours 8] [plan 80]` | How much goes on at once, without you, and of your plan |
 | `alerts [sessions on] [server on]` | Which alerts go to your iPhone |
 | `clone <address>` | Put a repository on the server |
@@ -30,7 +31,7 @@ and git. To set a server up, unpack the file there and run `bin/moonvane --remot
 | `logs` | The last 200 lines the service logged |
 | `setup` | Put MoonVane on this server, or do so again |
 | `update [--now]` | Get the newest release, once the sessions that work are done |
-| `sign-in <account>` | Sign the server in to claude, github or azure |
+| `sign-in <account>` | Sign the server in to claude, antigravity, github or azure |
 | `sign-out <account>` | Sign the server out of one of them |
 | `pair` | Let your iPhone reach the server, over Tailscale |
 | `phones` | The phones that may reach it, and when each was here last |
@@ -45,7 +46,8 @@ A word that fails says why on stderr and exits with 1. With no word, the command
 ## The setup
 
 On a server where MoonVane isn't yet, the command goes through what the server needs, one question at a time: the server
-itself, MoonVane, Claude, GitHub, Azure DevOps, who the sessions' commits are made by, how many sessions work at the
+itself, MoonVane, which coding agent to run (`Claude Code`, `Antigravity` or both, with a default), sign-in for only the
+provider(s) you picked, GitHub, Azure DevOps, who the sessions' commits are made by, how many sessions work at the
 same time and your iPhone. ↑ ↓ choose an answer, ↵ goes on and esc stops. You can skip GitHub, Azure DevOps and the
 iPhone. When all is done, the view opens.
 
@@ -81,7 +83,7 @@ and an item opens over it.
   *Pair an iPhone* shows a code to scan. ↵ on a phone writes `unpair` and its number on the command line, and a second ↵
   takes it off.
 - **Repositories** says which load their settings without asking. ↵ on one writes a `start` in it.
-- **Settings** has the server's [limits](#limits) and *Alerts on your phone* (*A session needs you* and *The server needs
+- **Settings** has the server's default provider (`Claude` or `Antigravity`), [limits](#limits) and *Alerts on your phone* (*A session needs you* and *The server needs
   you*, each `on` or `off`). h and l change the chosen one. Under them it says that an update waits for your word, and
   where the repositories are.
 - **A key you press within half a second after a question comes up doesn't answer it,** since you pressed it for what stood
@@ -95,7 +97,8 @@ and an item opens over it.
 - **`status`** prints a line per session: its state, number, name, how long it has been in that state, and which work is
   only on this server (commits not pushed, files not committed, or no remote to push to).
 - **`start`** takes a repository in `~/repos` of the service's user, as `owner/name`, or as `name` when only one owner has
-  it. It pulls the clone first, and starts nothing when that fails. The session gets a
+  it, with an optional `--provider claude|antigravity` before it (defaulting to the server's default provider). It pulls
+  the clone first, and starts nothing when that fails. The session gets a
   [worktree](../glossary.md) in the service's state folder, on a branch named after the task. The task is the rest of the
   line, in quotes or not.
 - **`clone`** takes the address of a repository on GitHub, in Azure DevOps or anywhere else that the service's user can
@@ -116,6 +119,8 @@ and an item opens over it.
   background, but no dev server. A session that waits for you keeps its question. Until `resume` no session starts, and
   one that begins to work is stopped within 2 seconds, also after a restart.
 - **`resume`** tells the sessions that were stopped to go on.
+- **`provider`** prints the server's default provider (`Claude` or `Antigravity`), or switches it when given `claude` or
+  `antigravity`.
 - **`limits`** says the server's [limits](#limits). With one or more of them and a number each, it changes those.
 - **`alerts`** says which alerts go to your iPhone (`sessions` for a session that needs you, `server` for the server
   itself, both `on` at first). With `sessions on|off` or `server on|off`, it changes those.
@@ -131,10 +136,11 @@ and an item opens over it.
   first. MoonVane runs it for the buttons under Settings › **Your server**. It needs a terminal.
 - **`check`** exits with 1 when something is wrong that sessions can't work without. GitHub, Azure DevOps
   and an iPhone aren't, since not every server needs them.
-- **`sign-in`** runs `claude auth login`, `gh auth login` or `az login` as the service's user, in your terminal. MoonVane
-  sees neither the password nor the sign-in. git then uses it too, for GitHub and for `https://dev.azure.com`. The server
-  needs `gh` and `az` only for the accounts you use.
-- **`sign-out`** has the same tools sign out, for claude, github or azure. Without Claude's, no session there can go on.
+- **`sign-in`** runs `claude auth login`, `agy login --no-browser`, `gh auth login` or `az login` as the service's user,
+  in your terminal. MoonVane sees neither the password nor the sign-in. git then uses it too, for GitHub and for
+  `https://dev.azure.com`. The server needs `agy`, `gh` and `az` only for the accounts you use.
+- **`sign-out`** has the same tools sign out, for claude, antigravity, github or azure. Without a signed-in provider, no
+  new session there can go on.
 - **`pair`** shows a QR code and a code to type, for one phone, for two minutes. The server needs
   [Tailscale](https://tailscale.com/download/linux), signed in with the account that the iPhone uses. The first time,
   root has Tailscale carry the server's address on your own network to MoonVane, and nobody outside that network gets
@@ -152,8 +158,8 @@ and an item opens over it.
   It takes a number or `none`.
 - **`hours`** is how long the sessions go on without you, 8 at first. Then they pause until you look. It takes a number or
   `always`.
-- **`plan`** is the share of the plan's 5-hour limit from which no new session begins, 80 at first. It waits until the limit
-  starts over. It takes a percentage.
+- **`plan`** is the share of Claude's 5-hour limit from which no new Claude session begins, 80 at first. It waits until
+  the limit starts over, and does not hold back Antigravity sessions. It takes a percentage.
 
 What counts:
 
