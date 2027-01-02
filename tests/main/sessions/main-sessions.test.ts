@@ -1910,6 +1910,25 @@ describe("serveSessions History channels", () => {
   it.each([
     ["history:reopen", "reopen"],
     ["history:continue", "continueFrom"],
+  ] as const)("%s forwards the provider for an Antigravity session", async (channel, method) => {
+    const agyId = "agy-session-42";
+    const h = createHarness();
+    const past = {
+      sessionId: agyId,
+      cwd: h.repoB,
+      title: "Antigravity task",
+      lastModified: 2,
+      gitBranch: "main",
+      provider: "antigravity" as const,
+    };
+    const h2 = createHarness({ history: [past] });
+    await h2.invoke(channel, agyId);
+    expect(h2.sessions[method]).toHaveBeenCalledWith(past.cwd, agyId, "antigravity");
+  });
+
+  it.each([
+    ["history:reopen", "reopen"],
+    ["history:continue", "continueFrom"],
   ] as const)("%s refuses an id it can't use and a folder that is gone", async (channel, method) => {
     const h = createHarness();
     await expect(h.invoke(channel, "../../etc")).rejects.toThrow(/Not a Claude Code session id/);

@@ -4,6 +4,7 @@
 // `session/request_permission` through `CardBroker.decide` with send and read-only guards.
 
 import { randomUUID } from "node:crypto";
+import type { UIMessage } from "@tanstack/ai";
 import type { AgentEvents } from "../../agent/agent.js";
 import { suggestCommentToolGroup } from "../../agent/suggest-comment.js";
 import type { ToolGroup } from "../../feature.js";
@@ -15,6 +16,7 @@ import type { AcpContentBlock, AcpPermissionRequest, AcpSessionResult, AcpSessio
 import { AcpTurnTranslator } from "../acp/translate.js";
 import type { ProviderLaunchConfig, ProviderSessionAgent, SessionProvider } from "../provider.js";
 import { agyPath } from "./env.js";
+import { antigravityHistoryMessages, recordAntigravitySession } from "./history.js";
 import { handleAcpPermission } from "./permissions.js";
 
 const AUTH_ERROR = /not logged in|unauthenticated|login required|auth(entication)?\s+(failed|required)|sign in/i;
@@ -97,6 +99,8 @@ class AntigravityAgent implements ProviderSessionAgent {
   private queue: QueuedTurn[] = [];
   private running = false;
   private closeAbort = new AbortController();
+  private recordedMessages: UIMessage[] = [];
+  private turnAssistantText = "";
 
   constructor(
     private readonly deps: AntigravityProviderDeps,
@@ -106,7 +110,10 @@ class AntigravityAgent implements ProviderSessionAgent {
     this.localGroups = config.readOnly ? [suggestCommentToolGroup(config.cwd)] : (config.feature?.toolGroups ?? []);
     this.translator = new AcpTurnTranslator({
       threadId: config.threadId,
-      onChunk: (chunk) => events.onChunk(chunk),
+      onChunk: (chunk) => {
+        if (chunk.type === "TEXT_MESSAGE_CONTENT") this.turnAssistantText += chunk.delta;
+        events.onChunk(chunk);
+      },
       onMode: (next) => {
         const before = this.mode;
         this.mode = next;
@@ -159,6 +166,7 @@ class AntigravityAgent implements ProviderSessionAgent {
 
   private async applyInitialSessionState(session: AcpSessionResult): Promise<void> {
     this.sessionId = session.sessionId;
+    this.recordedMessages = antigravityHistoryMessages(session.sessionId) ?? [];
     const models = modelsFromSession(session);
     this.modelConfigId = models.configId;
     this.currentModel = models.current;
@@ -256,9 +264,36 @@ class AntigravityAgent implements ProviderSessionAgent {
     }
   }
 
+  private persistTurn(userText: string): void {
+    if (!this.sessionId) return;
+    this.recordedMessages.push({
+      id: randomUUID(),
+      role: "user",
+      parts: [{ type: "text", content: userText }],
+    });
+    if (this.turnAssistantText) {
+      this.recordedMessages.push({
+        id: randomUUID(),
+        role: "assistant",
+        parts: [{ type: "text", content: this.turnAssistantText }],
+      });
+    }
+    try {
+      recordAntigravitySession({
+        sessionId: this.sessionId,
+        cwd: this.config.cwd,
+        firstPrompt: userText,
+        messages: this.recordedMessages,
+      });
+    } catch {
+      // History persistence is best-effort and must never fail an active turn.
+    }
+  }
+
   private async runTurn(turn: QueuedTurn): Promise<void> {
     if (!this.client || !this.sessionId) return;
     this.events.onBusy(true);
+    this.turnAssistantText = "";
     this.translator.start(turn.runId, this.currentModel ?? "");
     try {
       const injected = await this.beforeTurnContext();
@@ -269,6 +304,7 @@ class AntigravityAgent implements ProviderSessionAgent {
       });
       if (this.currentModel) this.events.onAnsweredBy?.(this.currentModel);
       this.translator.finish(res.stopReason);
+      this.persistTurn(turn.text);
       this.events.onAnswered?.();
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));

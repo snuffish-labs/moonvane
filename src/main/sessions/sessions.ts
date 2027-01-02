@@ -1046,8 +1046,21 @@ export class Sessions {
     item: SessionItem | null = null,
     coordinator: StartsWith | null = null,
     folders: string[] = [],
+    provider?: ProviderId,
   ): Promise<string> {
-    const start = { ...FRESH, cwd, mode, resume, title, model, handoff, item, coordinator, folders };
+    const start = {
+      ...FRESH,
+      cwd,
+      ...withProvider(provider),
+      mode,
+      resume,
+      title,
+      model,
+      handoff,
+      item,
+      coordinator,
+      folders,
+    };
     const led = handoff && ledIn(cwd, this.list());
     if (!led) return this.begin(start, null);
     const { startedBy, startedIn = null, workLink } = led;
@@ -1397,8 +1410,8 @@ export class Sessions {
    * History's Continue in a new session: a new session in `cwd` that starts with a copy of the Claude Code session
    * `from`'s conversation and goes on as a session of its own, leaving `from` as it was.
    */
-  continueFrom(cwd: string, from: string): Promise<string> {
-    return this.begin({ ...FRESH, cwd }, from);
+  continueFrom(cwd: string, from: string, provider?: ProviderId): Promise<string> {
+    return this.begin({ ...FRESH, cwd, ...withProvider(provider) }, from);
   }
 
   /** Lists a session; `startedBy` is the coordinator that started it, since the place in `start` is a saved list's. */
@@ -2274,9 +2287,9 @@ export class Sessions {
    * History's Reopen: the session already going on with the Claude Code session `resume` (started again if it
    * stopped), or a new one resuming it in `cwd`. Resolves with its id once it runs.
    */
-  async reopen(cwd: string, resume: string): Promise<string> {
+  async reopen(cwd: string, resume: string, provider?: ProviderId): Promise<string> {
     const entry = [...this.entries.values()].find((e) => e.resume === resume);
-    if (!entry) return this.start(cwd, null, resume);
+    if (!entry) return this.start(cwd, null, resume, null, null, null, null, null, [], provider);
     if (entry.info.state === "stopped") await this.restart(entry.info.id);
     return entry.info.id;
   }

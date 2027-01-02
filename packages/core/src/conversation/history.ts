@@ -27,6 +27,14 @@ import {
   type TurnEnd,
   type TurnInfo,
 } from "../protocol.js";
+import {
+  antigravityFolderHistory,
+  antigravityHistoryMessages,
+  antigravityHistoryPreview,
+  antigravityHistorySession,
+  listAntigravityHistory,
+  searchAntigravityHistory,
+} from "../providers/antigravity/history.js";
 import { capResult } from "../session/caps.js";
 import { askedLines, withoutLines } from "./asked-lines.js";
 import { PROJECTS_ROOT } from "./cwd.js";
@@ -47,6 +55,12 @@ const PREVIEW_TEXT = 400;
 const AROUND_TEXT = 4000;
 
 export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PROVIDER_SESSION_ID = /^[^\s/\\.\0][^\r\n/\\\0]{0,199}$/;
+
+/** True for either a Claude Code UUID or a safe non-empty provider session id (such as an ACP session id). */
+export function isHistorySessionId(id: string): boolean {
+  return SESSION_ID.test(id) || (PROVIDER_SESSION_ID.test(id) && !id.includes(".."));
+}
 
 export type ListFn = (opts: { limit?: number; dir?: string; includeWorktrees?: boolean }) => Promise<SDKSessionInfo[]>;
 export type InfoFn = (id: string, opts: { dir?: string }) => Promise<SDKSessionInfo | undefined>;
@@ -113,6 +127,13 @@ async function goesOn(path: string): Promise<boolean> {
 /** With more transcripts changed than this, one read of them all is quicker than one of each. */
 const FEW = 20;
 
+function mergeStored(primary: StoredSession[], extra: StoredSession[]): StoredSession[] {
+  if (extra.length === 0) return primary;
+  const seen = new Set(primary.map((s) => s.sessionId));
+  const merged = [...primary, ...extra.filter((s) => !seen.has(s.sessionId))];
+  return merged.sort((a, b) => b.lastModified - a.lastModified).slice(0, LIST_LIMIT);
+}
+
 /**
  * Reads every project's sessions, newest first, and asks the disk again only about those whose transcript in `root`
  * changed since the last time. Sessions with no folder are left out (nothing to continue in), and so are those another
@@ -122,6 +143,7 @@ export function historyReader(
   root: string,
   list: ListFn = async (o) => (await agentSdk()).listSessions(o),
   info: InfoFn = async (i, o) => (await agentSdk()).getSessionInfo(i, o),
+  extra: () => Promise<StoredSession[]> | StoredSession[] = () => [],
 ): () => Promise<StoredSession[]> {
   let kept: { stamps: Map<string, Stamp>; sessions: Map<string, SDKSessionInfo> } | null = null;
 
@@ -150,14 +172,19 @@ export function historyReader(
     // A folder that can't be read is Claude Code's to skip.
     const stamps = await stampsIn(root).catch(() => null);
     const updated = stamps && (await update(stamps).catch(() => null));
-    if (updated) return newest(updated);
-    const all = await list({ limit: LIST_LIMIT });
-    // Claude Code may keep them elsewhere, where a change wouldn't be seen.
-    kept =
-      stamps && all.length > 0 && all.every((s) => stamps.has(s.sessionId))
-        ? { stamps, sessions: new Map(all.map((s) => [s.sessionId, s])) }
-        : null;
-    return newest(all);
+    let primary: StoredSession[];
+    if (updated) {
+      primary = newest(updated);
+    } else {
+      const all = await list({ limit: LIST_LIMIT });
+      // Claude Code may keep them elsewhere, where a change wouldn't be seen.
+      kept =
+        stamps && all.length > 0 && all.every((s) => stamps.has(s.sessionId))
+          ? { stamps, sessions: new Map(all.map((s) => [s.sessionId, s])) }
+          : null;
+      primary = newest(all);
+    }
+    return mergeStored(primary, await extra());
   };
   const newest = (all: SDKSessionInfo[]) =>
     stored(all.sort((a, b) => b.lastModified - a.lastModified).slice(0, LIST_LIMIT));
@@ -171,40 +198,51 @@ export function historyReader(
   };
 }
 
-/** Every project's sessions, as `historyReader` reads them. */
-export const listHistory = historyReader(PROJECTS_ROOT);
+/** Every project's sessions, as `historyReader` reads them, merged with recorded Antigravity sessions. */
+export const listHistory = historyReader(PROJECTS_ROOT, undefined, undefined, listAntigravityHistory);
 
 /**
- * All the sessions Claude Code kept for `dir`, a real path, its other worktrees' left out. Claude Code names a
+ * All the sessions kept for `dir`, a real path, its other worktrees' left out. Claude Code names a
  * project's folder with some characters replaced, so one for a folder with a similar path can be among them.
  */
 export async function folderHistory(
   dir: string,
-  list: ListFn = async (o) => (await agentSdk()).listSessions(o),
+  list?: ListFn,
+  extra?: (cwd: string) => StoredSession[],
 ): Promise<StoredSession[]> {
-  return stored(await list({ dir, includeWorktrees: false }));
+  const readClaude = list ?? (async (o) => (await agentSdk()).listSessions(o));
+  const primary = stored(await readClaude({ dir, includeWorktrees: false }));
+  const others = extra ? extra(dir) : list === undefined ? antigravityFolderHistory(dir) : [];
+  return mergeStored(primary, others);
 }
 
 /** The past session `id`, however old and in whichever folder; null when it's gone or History wouldn't list it. */
 export async function historySession(
   id: string,
-  info: InfoFn = async (i, o) => (await agentSdk()).getSessionInfo(i, o),
+  info?: InfoFn,
+  extra?: (id: string) => StoredSession | null,
 ): Promise<StoredSession | null> {
-  const s = await info(id, {});
-  return (s && stored([s])[0]) ?? null;
+  if (SESSION_ID.test(id)) {
+    const readInfo = info ?? (async (i, o) => (await agentSdk()).getSessionInfo(i, o));
+    const s = await readInfo(id, {});
+    const found = s ? stored([s])[0] : undefined;
+    if (found) return found;
+  }
+  if (extra) return extra(id);
+  return info === undefined ? antigravityHistorySession(id) : null;
 }
 
 /**
- * What the Claude Code session `id`, working in `dir`, is about, named as History will name it: the sidebar's row
+ * What the session `id`, working in `dir`, is about, named as History will name it: the sidebar's row
  * for a live session. Null while it has no title yet, or no transcript.
  */
-export async function sessionTitle(
-  id: string,
-  dir: string,
-  info: InfoFn = async (i, o) => (await agentSdk()).getSessionInfo(i, o),
-): Promise<string | null> {
-  const s = await info(id, { dir });
-  return s ? titleOf(s) : null;
+export async function sessionTitle(id: string, dir: string, info?: InfoFn): Promise<string | null> {
+  if (SESSION_ID.test(id)) {
+    const readInfo = info ?? (async (i, o) => (await agentSdk()).getSessionInfo(i, o));
+    const s = await readInfo(id, { dir });
+    if (s) return titleOf(s);
+  }
+  return info === undefined ? (antigravityHistorySession(id)?.title ?? null) : null;
 }
 
 /**
@@ -840,6 +878,8 @@ function findInFile(
 export type SearchOptions = {
   root?: string;
   read?: (file: string) => Promise<string>;
+  /** Optional override for Antigravity session records directory (used in tests). */
+  antigravityDir?: string;
   /** True once a newer search started: the workers stop and the partial answer is dropped by the tab. */
   stale?: () => boolean;
 };
@@ -870,6 +910,12 @@ export async function searchHistory(query: string, ids: string[], opts: SearchOp
     }
   };
   await Promise.all(Array.from({ length: SEARCH_WORKERS }, worker));
+  if (opts.root === undefined || opts.antigravityDir !== undefined) {
+    const remaining = ids.filter((id) => !hits.has(id));
+    for (const m of searchAntigravityHistory(remaining, q, opts.antigravityDir)) {
+      hits.set(m.sessionId, m.snippet);
+    }
+  }
   return ids.flatMap((id) => {
     const snippet = hits.get(id);
     return snippet === undefined ? [] : [{ sessionId: id, snippet }];
@@ -887,13 +933,13 @@ function signed(messages: UIMessage[]): UIMessage[] {
   });
 }
 
-export async function historyMessages(
-  id: string,
-  read: MessagesFn = wholeConversation,
-  limit = MESSAGE_LIMIT,
-): Promise<UIMessage[]> {
+export async function historyMessages(id: string, read?: MessagesFn, limit = MESSAGE_LIMIT): Promise<UIMessage[]> {
+  if (!read) {
+    const agy = antigravityHistoryMessages(id, limit);
+    if (agy !== null) return agy;
+  }
   if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
-  return signed(toUIMessages(await read(id), limit));
+  return signed(toUIMessages(await (read ?? wholeConversation)(id), limit));
 }
 
 /** A message's words for a preview: its text parts only, cut to `longest`. */
@@ -917,9 +963,13 @@ function previewLine(m: UIMessage, longest = PREVIEW_TEXT): PreviewLine | null {
  * History's preview of a past session (plan M2 H2): the message it started with and the last few after it, as plain
  * text, so the window gets a few lines rather than the whole conversation.
  */
-export async function historyPreview(id: string, read: MessagesFn = wholeConversation): Promise<SessionPreview> {
+export async function historyPreview(id: string, read?: MessagesFn): Promise<SessionPreview> {
+  if (!read) {
+    const agy = antigravityHistoryPreview(id);
+    if (agy !== null) return agy;
+  }
   if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
-  const lines = signed(toUIMessages(await read(id), Number.POSITIVE_INFINITY))
+  const lines = signed(toUIMessages(await (read ?? wholeConversation)(id), Number.POSITIVE_INFINITY))
     .flatMap((m) => previewLine(m) ?? [])
     // What Claude was given to know isn't what the session was asked.
     .filter((line) => !isToKnow(line.by));

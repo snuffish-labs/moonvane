@@ -6,7 +6,7 @@ import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { assertSubscription } from "../claude-code/env.js";
 import { sumModelUsage } from "../conversation/stored-usage.js";
 import { isObject } from "../json-file.js";
-import type { SignIn, UsageInfo } from "../protocol.js";
+import type { ProviderId, SignIn, UsageInfo } from "../protocol.js";
 
 export { isMarkedReadOnly } from "../session/read-only-mark.js";
 
@@ -39,6 +39,8 @@ export type ReadOnlyRequest = {
   kind: AskKind;
   cwd: string;
   prompt: string;
+  /** Provider to run the read-only query under; absent defaults to `"claude"`. */
+  provider?: ProviderId;
   schema?: Record<string, unknown>;
   resume?: string;
   forkSession?: boolean;
