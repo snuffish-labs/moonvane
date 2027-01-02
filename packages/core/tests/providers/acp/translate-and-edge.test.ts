@@ -5,7 +5,7 @@ import type { StreamChunk } from "@tanstack/ai";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { UsageUpdate } from "../../../src/agent/agent.js";
 import { CardBroker } from "../../../src/cards/cards.js";
-import type { SlashCommandInfo } from "../../../src/protocol.js";
+import type { ApprovalCard, Card, SlashCommandInfo } from "../../../src/protocol.js";
 import { AcpTurnTranslator, normalizeAcpTool } from "../../../src/providers/acp/translate.js";
 import {
   antigravityFolderSettings,
@@ -367,5 +367,86 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       { command: process.execPath, args: [script] },
     );
     expect(roForked.structuredOutput).toEqual([1, 2, 3]);
+  });
+
+  it("offers wider Always patterns and matches saved patterns on ACP shell and edit requests", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "moonvane-agy-wider-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+
+    const opened: Card[] = [];
+    const cards = new CardBroker(
+      { onCard: (c) => opened.push(c), onClosed: () => undefined, onAlways: () => undefined },
+      MOONVANE_AUTO_ALLOWED_TOOLS,
+      dir,
+      () => [],
+    );
+    const bridge = { cards, localGroups: [], asksToSend: false, scheduled: false, readOnly: false };
+    const options = [
+      { optionId: "once", name: "Allow once", kind: "allow_once" as const },
+      { optionId: "deny", name: "Deny", kind: "reject_once" as const },
+    ];
+    const ac = new AbortController();
+
+    const first = handleAcpPermission(
+      {
+        sessionId: "s1",
+        toolCall: {
+          toolCallId: "t1",
+          title: "run_command",
+          kind: "execute",
+          rawInput: { CommandLine: "git ls-remote --heads origin" },
+        },
+        options,
+      },
+      bridge,
+      ac.signal,
+    );
+    const card = opened[0] as ApprovalCard | undefined;
+    expect(card?.kind).toBe("approval");
+    expect(card?.rule).toBe("git ls-remote --heads origin");
+    expect(card?.exact).toBe(true);
+    expect(card?.wider?.map((k) => k.text)).toEqual(["git ls-remote *"]);
+
+    const widerKey = card?.wider?.[0]?.key;
+    expect(cards.answer(card?.id ?? "", { decision: "always", wider: widerKey })).toBe(true);
+    expect(await first).toEqual({ outcome: { outcome: "selected", optionId: "once" } });
+
+    // A later command matching the saved wider pattern passes without opening another card.
+    const second = await handleAcpPermission(
+      {
+        sessionId: "s1",
+        toolCall: {
+          toolCallId: "t2",
+          title: "run_command",
+          kind: "execute",
+          rawInput: { CommandLine: "git ls-remote --tags origin" },
+        },
+        options,
+      },
+      bridge,
+      ac.signal,
+    );
+    expect(second).toEqual({ outcome: { outcome: "selected", optionId: "once" } });
+    expect(opened).toHaveLength(1);
+
+    // Workspace edits get the shared "file edits" kind rather than exact-call-only.
+    const edit = handleAcpPermission(
+      {
+        sessionId: "s1",
+        toolCall: {
+          toolCallId: "t3",
+          title: "edit_file",
+          kind: "edit",
+          rawInput: { TargetFile: join(dir, "a.ts"), TargetContent: "a", ReplacementContent: "b" },
+        },
+        options,
+      },
+      bridge,
+      ac.signal,
+    );
+    const editCard = opened[1] as ApprovalCard | undefined;
+    expect(editCard?.rule).toBe("file edits");
+    expect(cards.answer(editCard?.id ?? "", { decision: "always" })).toBe(true);
+    expect(await edit).toEqual({ outcome: { outcome: "selected", optionId: "once" } });
   });
 });

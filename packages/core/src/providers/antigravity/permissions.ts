@@ -77,6 +77,8 @@ export async function handleAcpPermission(
     kind: toolKindOf(norm.name),
     input: norm.input,
     fromMoonVaneMcp,
+    // ACP has no provider-suggested rules or user PreToolUse hooks; empty array keeps Always wider patterns active.
+    suggestedRules: [],
     matchedAskRule: opensApp && opts.scheduled,
     suppressAlways: opensApp && opts.scheduled,
     ...(decisionReason ? { decisionReason } : {}),
