@@ -39,6 +39,7 @@ export {
   historyMessages,
   historyPreview,
   type InfoFn,
+  isHistorySessionId,
   type ListFn,
   listHistory,
   type MessagesFn,
@@ -127,6 +128,21 @@ export {
   surfaceActionMsgOf,
   surfaceReplyMsgOf,
 } from "./protocol.js";
+export { type AgyStatus, agyPath, checkAgyStatus } from "./providers/antigravity/env.js";
+export {
+  antigravityFolderSettings,
+  antigravityTrustFingerprint,
+} from "./providers/antigravity/folder-settings.js";
+export {
+  antigravityHistoryDir,
+  listAntigravityHistory,
+  recordAntigravitySession,
+} from "./providers/antigravity/history.js";
+export {
+  type AntigravityProviderDeps,
+  createAntigravityProvider,
+} from "./providers/antigravity/provider.js";
+export { type AntigravityReadOnlyConfig, runAntigravityReadOnly } from "./providers/antigravity/read-only.js";
 export { type ClaudeProviderDeps, createClaudeProvider } from "./providers/claude.js";
 export type { ProviderLaunchConfig, ProviderSessionAgent, SessionProvider } from "./providers/provider.js";
 export { askHost, type Host, type HostProcess, WATCHDOG_GRACE_MS } from "./read-only/host-ask.js";

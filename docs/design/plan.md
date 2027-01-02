@@ -252,13 +252,13 @@ each land as one pull request ([decision 1572](../decisions/1572-big-features-la
 - ✓ **MP3.** `SessionProvider` seam, `ProviderCapabilities` and `ClaudeProvider`
   ([#3024](https://github.com/snuffish-labs/moonvane/issues/3024)).
 
-- **MP4.** JSON-RPC 2.0 stdio ACP client and AG-UI stream translator
+- ✓ **MP4.** JSON-RPC 2.0 stdio ACP client and AG-UI stream translator
   ([#3025](https://github.com/snuffish-labs/moonvane/issues/3025)).
 
-- **MP5.** Antigravity (`agy acp`) provider, permission bridging and folder trust
+- ✓ **MP5.** Antigravity (`agy acp`) provider, permission bridging and folder trust
   ([#3026](https://github.com/snuffish-labs/moonvane/issues/3026)).
 
-- **MP6.** Provider-aware read-only queries and History
+- ✓ **MP6.** Provider-aware read-only queries and History
   ([#3027](https://github.com/snuffish-labs/moonvane/issues/3027)).
 
 - **MP7.** Draw three directions for provider UI (Settings A and New session & sidebar E picked) and record boards `MP-*`

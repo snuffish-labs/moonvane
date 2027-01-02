@@ -15,6 +15,7 @@ import {
   historyMessages,
   historyPreview,
   historySession,
+  isHistorySessionId,
   listHistory,
   recentFolders,
   SESSION_ID,
@@ -814,7 +815,7 @@ export function serveSessions<
   };
 
   const pastSession = async (id: unknown): Promise<StoredSession> => {
-    if (typeof id !== "string" || !SESSION_ID.test(id)) throw new Error("Not a Claude Code session id");
+    if (typeof id !== "string" || !isHistorySessionId(id)) throw new Error("Not a Claude Code session id");
     const stored = await findPast(id);
     if (!stored) throw new Error("That session is no longer in Claude Code's history");
     return stored;
@@ -1502,12 +1503,17 @@ export function serveSessions<
       const title = talkTitle(templates.drafts.dir, makes);
       return sessions.startMaking(folder, makes, title, { resume: past.sessionId });
     }
-    return sessions.reopen(folder, past.sessionId);
+    return past.provider
+      ? sessions.reopen(folder, past.sessionId, past.provider)
+      : sessions.reopen(folder, past.sessionId);
   });
   handle(HISTORY_CONTINUE, async (id) => {
     const past = await pastSession(id);
     if (reviewedIn(past.cwd)) throw new Error("A pull request has one review session. Reopen goes on with it.");
-    return sessions.continueFrom(await folderAgain(past.cwd), past.sessionId);
+    const folder = await folderAgain(past.cwd);
+    return past.provider
+      ? sessions.continueFrom(folder, past.sessionId, past.provider)
+      : sessions.continueFrom(folder, past.sessionId);
   });
 
   handle(HISTORY_KEPT, async () => worktrees.keptFor(await readHistory(), openFolders()));

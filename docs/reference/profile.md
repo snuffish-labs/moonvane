@@ -11,7 +11,8 @@ The first launch after the rename moves Klådler's folder (`Klådler` on macOS, 
 logs folder to these names, when the new folder doesn't exist yet ([decision 0038](../decisions/0038-rename-to-moonvane.md)).
 A move that fails stops the launch with a message, rather than starting on an empty profile.
 
-Deleting the folder resets MoonVane. Claude Code's own files (`~/.claude`) and its session history are not in it.
+Deleting the folder resets MoonVane. Claude Code's own files (`~/.claude`), its session history, and MoonVane's recorded
+Antigravity session history (`~/.moonvane/antigravity-sessions`) are not in it.
 
 `tests/docs/profile-reference.test.ts` fails when `src/main/main.ts` names a file or folder in the profile that this page
 doesn't list, or one listed here is gone from it.

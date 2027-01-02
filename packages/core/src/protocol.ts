@@ -1860,6 +1860,8 @@ export type StoredSession = {
   cwd: string;
   lastModified: number;
   gitBranch: string | null;
+  /** Session provider; absent for Claude Code sessions. */
+  provider?: ProviderId;
 };
 
 /**

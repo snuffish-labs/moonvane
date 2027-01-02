@@ -5,7 +5,8 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 import { buildSdkEnv, checkClaudeAccount, claudePath, loadToken, onOwnLogin } from "./claude-code/env.js";
 import { storedUsage, type UsageTotals } from "./conversation/stored-usage.js";
 import { isObject } from "./json-file.js";
-import { isSignIn } from "./protocol.js";
+import { isProviderId, isSignIn } from "./protocol.js";
+import { runAntigravityReadOnly } from "./providers/antigravity/read-only.js";
 import { STOP } from "./read-only/host-ask.js";
 import { type ReadOnlyReply, type ReadOnlyRequest, runReadOnly, type Spent } from "./read-only/read-only.js";
 
@@ -28,6 +29,7 @@ function requestOf(data: unknown): ReadOnlyRequest {
     !Number.isFinite(data.timeoutMs) ||
     data.timeoutMs <= 0 ||
     typeof data.what !== "string" ||
+    (data.provider !== undefined && !isProviderId(data.provider)) ||
     (data.schema !== undefined && !isObject(data.schema)) ||
     (data.resume !== undefined && typeof data.resume !== "string") ||
     (data.forkSession !== undefined && typeof data.forkSession !== "boolean") ||
@@ -81,6 +83,10 @@ port.on("message", ({ data }) => {
   const reply = (msg: ReadOnlyReply) => port.postMessage(spent ? { ...msg, spent } : msg);
   const run = async (): Promise<ReadOnlyReply> => {
     const request = requestOf(data);
+    if (request.provider === "antigravity") {
+      const done = await runAntigravityReadOnly(request, { env: process.env }, abort);
+      return { type: "done", ...done };
+    }
     const env = buildSdkEnv(process.env, request.signIn ?? { token: loadToken() });
     // A query of one prompt sends it at once, so who pays is asked first. A token needs no asking: nothing outranks it.
     if (onOwnLogin(env)) await checkClaudeAccount(env);

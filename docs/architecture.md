@@ -181,7 +181,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`, `packages/core/src/claude-code/feature.ts`, `packages/core/src/mcp/local-bridge.ts`. Provider-neutral `ToolGroup`, `SessionFeature` and `beforeTurn` hooks that a feature adds to a session, adapted to Claude Agent SDK in-process MCP servers or served over loopback Streamable HTTP (`LocalMcpBridge`) for non-Claude providers. [Core and features](#core-and-features)
 
-- **Session providers.** `packages/core/src/providers/provider.ts`, `packages/core/src/providers/claude.ts`, `ProviderId` and `ProviderCapabilities` in `packages/core/src/protocol.ts`. The seam that lets `SessionHost` and `SessionHub` run different agent backends behind `SessionAgent` and `CardBroker.decide`, advertising each provider's capabilities on `hello`. [Core and features](#core-and-features)
+- **Session providers.** `packages/core/src/providers/provider.ts`, `packages/core/src/providers/claude.ts`, `packages/core/src/providers/acp/` (`protocol.ts`, `client.ts`, `translate.ts`), `packages/core/src/providers/antigravity/` (`env.ts`, `folder-settings.ts`, `permissions.ts`, `provider.ts`, `read-only.ts`, `history.ts`), and `ProviderId` / `ProviderCapabilities` in `packages/core/src/protocol.ts`. The seam that lets `SessionHost`, `SessionHub`, the read-only host and History run Claude Code or Antigravity (`agy acp`) behind `SessionAgent` and `CardBroker.decide`, advertising each provider's capabilities on `hello` and keeping Antigravity session records in `~/.moonvane/antigravity-sessions/`. [Core and features](#core-and-features)
 
 ## Sessions
 

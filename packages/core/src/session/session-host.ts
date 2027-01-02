@@ -59,6 +59,8 @@ import {
   type TemplateDraftEditedMsg,
   worktreesOf,
 } from "../protocol.js";
+import { antigravityFolderSettings, antigravityTrustFingerprint } from "../providers/antigravity/folder-settings.js";
+import { createAntigravityProvider } from "../providers/antigravity/provider.js";
 import { createClaudeProvider } from "../providers/claude.js";
 import type { ProviderLaunchConfig, ProviderSessionAgent, SessionProvider } from "../providers/provider.js";
 import { followClaudeCode } from "../runtime/claude-process.js";
@@ -419,8 +421,13 @@ function sessionProviderFor(
   compact: ReturnType<typeof createCompactHold>,
   cards: CardBroker,
   readAskRules: () => Promise<void>,
-): SessionProvider | null {
-  if (args.provider !== "claude") return null;
+): SessionProvider {
+  if (args.provider === "antigravity") {
+    return createAntigravityProvider({
+      asksToSend: args.startedByCoordinator || args.scheduled,
+      scheduled: args.scheduled,
+    });
+  }
   const hooks = args.coordinator
     ? undefined
     : buildClaudeHooks(compact, cards, readAskRules, args.startedByCoordinator || args.scheduled, args.scheduled);
@@ -583,7 +590,8 @@ function trustedMeanwhile(
   setAutoTrusting: (on: boolean) => void,
 ) {
   const card = hub.cards.cards().find((c) => c.kind === "trust");
-  const said = card && trustedAlready(cwd, whose, remembered, planTrusted, trustFingerprint(cwd));
+  const fp = hub.provider === "antigravity" ? antigravityTrustFingerprint(cwd) : trustFingerprint(cwd);
+  const said = card && trustedAlready(cwd, whose, remembered, planTrusted, fp);
   if (!said) return;
   setAutoTrusting(true);
   try {
@@ -602,9 +610,9 @@ async function askFolderTrust(
   planTrusted: ReadonlyMap<string, string>,
   onTrust: (said: Omit<Extract<HostMsg, { type: "trust" }>, "type">) => void,
 ): Promise<boolean> {
-  const settings = folderSettings(cwd);
+  const settings = hub.provider === "antigravity" ? antigravityFolderSettings(cwd) : folderSettings(cwd);
   if (settings.files.length === 0) return false;
-  const fp = trustFingerprint(cwd);
+  const fp = hub.provider === "antigravity" ? antigravityTrustFingerprint(cwd) : trustFingerprint(cwd);
   const said = trustedAlready(cwd, whose, remembered, planTrusted, fp);
   if (said) {
     hub.notice(said);
@@ -1019,7 +1027,7 @@ type GoesOn = {
 };
 
 type Launcher = {
-  provider: SessionProvider | null;
+  provider: SessionProvider;
   hub: SessionHub;
   folders: () => readonly string[];
   boot: SessionBootstrap;
@@ -1174,13 +1182,6 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
   };
 
   const launch = async (start: AgentStart): Promise<void> => {
-    if (!l.provider) {
-      const msg = `Provider "${boot.args.provider}" is not available yet.`;
-      l.host.postMessage({ type: "up", ok: false });
-      hub.setAuth("failed", msg);
-      hub.notice(msg);
-      return;
-    }
     const running = createSessionAgent(l.provider, hub, boot, start, trusted, l.feature(), (err) => {
       if (!l.stopping()) hub.onAgentExit(err);
     });
